@@ -1,0 +1,34 @@
+/* Movixio's way in over Lampa's loading screen. The same rules as in the Android and home-screen apps. */
+.welcome{background:#09080d!important;overflow:hidden}
+.welcome:not(.mx-w){background:#09080d url(/lampa-main/movixio/wordmark.png) no-repeat 50% 42%/60vw auto!important}
+.mx-in,.mx-in i{position:absolute;display:block;pointer-events:none}
+.mx-in{inset:0;transition:transform .5s cubic-bezier(0.23,1,0.32,1)}
+.mx-out .mx-in{transform:scale(1.08)}
+.mx-logo{position:absolute;left:50%;top:42%;width:60vw;height:12.5625vw;margin:-6.28125vw 0 0 -30vw;animation:mx-shift .7s cubic-bezier(0.77,0,0.175,1) .9s both}
+@media (min-aspect-ratio:1/1){.mx-logo{width:30vw;height:6.28125vw;margin:-3.140625vw 0 0 -15vw}}
+.mx-p{inset:0;background:url(/lampa-main/movixio/wordmark.png) no-repeat 0 0/100% 100%;will-change:transform,opacity}
+.mx-m{-webkit-clip-path:inset(0 76.9% 0 0);clip-path:inset(0 76.9% 0 0);animation:mx-focus .6s cubic-bezier(0.23,1,0.32,1) .35s both}
+.mx-l{animation:mx-letter .5s cubic-bezier(0.23,1,0.32,1) both}
+.mx-beam{left:15%;right:15%;top:42%;height:2px;margin-top:-1px;background:linear-gradient(90deg,rgba(255,59,71,0),#ff3b47 35%,#ffd0d3 50%,#ff3b47 65%,rgba(255,59,71,0));box-shadow:0 0 18px 2px rgba(255,59,71,.55);animation:mx-beam .9s cubic-bezier(0.23,1,0.32,1) both}
+.mx-glow{left:50%;top:42%;width:120vmin;height:70vmin;margin:-35vmin 0 0 -60vmin;background:radial-gradient(closest-side,rgba(232,48,56,.24),rgba(232,48,56,.08) 55%,rgba(232,48,56,0));animation:mx-glow 1s cubic-bezier(0.23,1,0.32,1) .3s both,mx-breathe 2.6s ease-in-out 1.3s infinite alternate}
+.mx-shine{inset:0;overflow:hidden;-webkit-mask:url(/lampa-main/movixio/wordmark.png) 0 0/100% 100%;mask:url(/lampa-main/movixio/wordmark.png) 0 0/100% 100%}
+.mx-shine i{top:0;bottom:0;left:0;width:35%;background:linear-gradient(105deg,rgba(255,255,255,0),rgba(255,255,255,.75) 50%,rgba(255,255,255,0));animation:mx-shine .8s ease-in-out 1.75s both}
+.mx-bar{left:35%;right:35%;top:100%;height:2px;margin-top:4.5%;border-radius:2px;overflow:hidden;background:rgba(255,255,255,.08);animation:mx-fade .4s ease 1.9s both}
+.mx-bar i{top:0;bottom:0;left:0;width:40%;border-radius:2px;background:#e8303a;animation:mx-load 1.3s ease-in-out 1.9s infinite}
+@keyframes mx-beam{0%{opacity:0;transform:scaleX(.02)}35%{opacity:1}55%{opacity:1;transform:scaleX(1)}100%{opacity:0;transform:scaleX(1) scaleY(6)}}
+@keyframes mx-glow{from{opacity:0;transform:scale(.7)}to{opacity:1;transform:scale(1)}}
+@keyframes mx-breathe{from{opacity:1}to{opacity:.55}}
+@keyframes mx-focus{from{opacity:0;transform:scale(1.25);filter:blur(10px)}to{opacity:1;transform:none;filter:blur(0)}}
+@keyframes mx-shift{from{transform:translateX(38.45%)}to{transform:none}}
+@keyframes mx-letter{from{opacity:0;transform:translateX(-5%);filter:blur(6px)}to{opacity:1;transform:none;filter:blur(0)}}
+@keyframes mx-shine{from{transform:translateX(-110%)}to{transform:translateX(300%)}}
+@keyframes mx-load{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+@keyframes mx-fade{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.mx-logo,.mx-m,.mx-l,.mx-glow,.mx-bar{animation:mx-fade .4s ease both}
+.mx-beam,.mx-shine{display:none!important}
+.mx-bar i{animation:none;width:100%;opacity:.5}
+.mx-out .mx-in{transform:none}}
+.head__logo-icon img,.lang__logo img{content:url(/lampa-main/movixio/mark.png)}
+.lang{background:#09080d}
+.card .card__img{background:#15131b url(/lampa-main/img/img_load.svg) 50% 50%/contain no-repeat}
+.card .card__img-broken{top:62%;bottom:auto;left:.8em;right:.8em;background:none;color:#a19eae;line-height:1.3;font-weight:600;text-align:center;word-break:normal;justify-content:center;max-height:5.2em;overflow:hidden}

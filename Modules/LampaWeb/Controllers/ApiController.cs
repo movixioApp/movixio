@@ -338,7 +338,7 @@ public class ApiController : BaseController
             string replaceHost = WidgetHost(overwritehost);
             bool legacy = double.TryParse(tizen, System.Globalization.CultureInfo.InvariantCulture, out double tizenver) && tizenver <= 3;
 
-            string cache = $"cache/widgets/samsung/{Shared.Services.Utilities.CrypTo.md5($"{replaceHost}|v5|{legacy}")}";
+            string cache = $"cache/widgets/samsung/{Shared.Services.Utilities.CrypTo.md5($"{replaceHost}|v6|{legacy}")}";
             string wgt = $"{cache}.wgt";
 
             lock (WidgeLock)
@@ -462,7 +462,7 @@ public class ApiController : BaseController
         {
             string replaceHost = WidgetHost(overwritehost);
 
-            string cache = $"cache/widgets/lg/{Shared.Services.Utilities.CrypTo.md5($"{replaceHost}|v02")}";
+            string cache = $"cache/widgets/lg/{Shared.Services.Utilities.CrypTo.md5($"{replaceHost}|v03")}";
             string ipk = $"{cache}.ipk";
 
             if (!IO.File.Exists(ipk))

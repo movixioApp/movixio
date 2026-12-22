@@ -23,6 +23,32 @@ RUN npm run build --prefix player-ui \
     && cp -r movixio-ui/dist/movixio-ui.js movixio-ui/dist/movixio-ui /out/plugins/ \
     && cp player-ui/pwa/*.png player-ui/pwa/manifest.webmanifest /out/movixio/
 
+# ── Клиент Lampa (GPL-2.0) ────────────────────────────────────────────────────
+# Версия — та, что указана в Modules/LampaWeb/ModInit.cs. Что изменено:
+#   index.html подключает /lampainit.js, как это делает Modules/LampaWeb/Services/LampaCron.cs при обновлении;
+#   название, заставка, иконки и цвета фона — Movixio (tools/movixio-brand). --strict останавливает сборку, если
+#   в новой версии Lampa появился рисунок, которого мы не знаем.
+FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS client
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /client
+COPY Modules/LampaWeb/ModInit.cs .
+RUN TREE="$(sed -n 's/.*tree = "\([0-9a-f]\{40\}\)".*/\1/p' ModInit.cs)" \
+    && test -n "$TREE" \
+    && mkdir -p /out \
+    && curl -fSL --retry 3 "https://github.com/yumata/lampa/archive/${TREE}.tar.gz" | tar -xz -C /out --strip-components=1 \
+    && cd /out \
+    && sed -i 's#</body>#<script src="/lampainit.js"></script></body>#' index.html \
+    && grep -q '/lampainit.js' index.html \
+    && mkdir -p plugins \
+    && touch personal.lampa plugins/modification.js \
+    && printf '[]' > plugins_black_list.json \
+    && printf '%s' "$TREE" > tree
+COPY tools/movixio-brand movixio-brand
+COPY tools/player-ui/pwa player-ui/pwa
+RUN node movixio-brand/apply.mjs /out --strict
+
 # ── Сервер ────────────────────────────────────────────────────────────────────
 FROM --platform=$BUILDPLATFORM debian:13-slim AS builder
 ARG BUILDARCH
@@ -80,20 +106,6 @@ RUN RID="linux-$([ "$TARGETARCH" = amd64 ] && echo x64 || echo arm64)" \
     && touch /out/lampac/isdocker \
     && cp LICENSE NOTICE.md /out/lampac/
 
-# Клиент Lampa (GPL-2.0) той версии, что указана в Modules/LampaWeb/ModInit.cs. Изменена одна строка index.html:
-# подключается /lampainit.js, как это делает Modules/LampaWeb/Services/LampaCron.cs при обновлении.
-RUN TREE="$(sed -n 's/.*tree = "\([0-9a-f]\{40\}\)".*/\1/p' Modules/LampaWeb/ModInit.cs)" \
-    && test -n "$TREE" \
-    && mkdir -p /out/lampac/wwwroot/lampa-main \
-    && curl -fSL "https://github.com/yumata/lampa/archive/${TREE}.tar.gz" | tar -xz -C /out/lampac/wwwroot/lampa-main --strip-components=1 \
-    && cd /out/lampac/wwwroot/lampa-main \
-    && sed -i 's#</body>#<script src="/lampainit.js"></script></body>#' index.html \
-    && grep -q '/lampainit.js' index.html \
-    && mkdir -p plugins \
-    && touch personal.lampa plugins/modification.js \
-    && printf '[]' > plugins_black_list.json \
-    && printf '%s' "$TREE" > tree
-
 # ── Готовый образ ─────────────────────────────────────────────────────────────
 # forky, а не trixie: нужен GStreamer 1.28.5 или новее
 FROM debian:forky-slim AS runner
@@ -147,6 +159,7 @@ RUN apt-get update \
     && useradd -r -u 1000 -g lampac -d /lampac lampac
 
 COPY --chown=lampac:lampac --from=builder /out /
+COPY --chown=lampac:lampac --from=client /out /lampac/wwwroot/lampa-main
 COPY --chown=lampac:lampac --from=ui /out /lampac/wwwroot/lampa-main
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=15m --retries=5 \

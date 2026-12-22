@@ -235,6 +235,14 @@
     return !m || m >= 2;
   }
 
+  /** Our own pictures that did not come leave their place empty: no broken-image sign of the browser. */
+  function noPicture(e) {
+    var img = e.target;
+    if (!img || img.tagName !== 'IMG' || !img.parentNode) return;
+    if (!/\b(mxu|mvx)-/.test(img.className + ' ' + img.parentNode.className)) return;
+    img.style.visibility = e.type === 'error' ? 'hidden' : '';
+  }
+
   /** TMDB's backdrop size for a picture covering this share of the screen's width: sharp, not heavier than needed
    *  (TMDB has 780, 1280 and the original; the original only where it shows and the box has the room). */
   function backdropSize(share) {
@@ -6402,6 +6410,8 @@
     headHeight();
     window.addEventListener('resize', safe(headHeight));
     document.addEventListener('scroll', safe(onScroll), true);
+    document.addEventListener('error', safe(noPicture), true);
+    document.addEventListener('load', safe(noPicture), true);
 
     try { Lampa.Listener.follow('activity', safe(function () { setTimeout(safe(updatePage), 0); })); } catch (e) { /* old Lampa */ }
     try { Lampa.Listener.follow('full', safe(fullPage)); } catch (e) { /* old Lampa */ }

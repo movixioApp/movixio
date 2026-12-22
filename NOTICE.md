@@ -12,7 +12,7 @@ Movixio — изменённая версия [Lampac NextGen](https://github.co
 
 ## Клиент Lampa
 
-[Lampa](https://github.com/yumata/lampa), автор Yumata, **GPL-2.0**. Образ содержит неизменённую копию, кроме одной строки `index.html`, которая подключает `/lampainit.js`. Точная версия записана в `Modules/LampaWeb/ModInit.cs` (поле `tree`), исходный код: `https://github.com/yumata/lampa/tree/<версия>`. Части Lampa есть также в `Modules/LampaWeb/widgets` и `Core/wwwroot/sisi`. Это отдельная программа, которая работает в браузере.
+[Lampa](https://github.com/yumata/lampa), автор Yumata, **GPL-2.0**. Образ содержит изменённую копию. При сборке в ней меняются название, заставка, иконки, цвета фона и подпись карточки без постера, а `index.html` подключает `/lampainit.js`. Всё это делают `Dockerfile` и `tools/movixio-brand`, остальной код Lampa не тронут. Точная версия записана в `Modules/LampaWeb/ModInit.cs` (поле `tree`), исходный код: `https://github.com/yumata/lampa/tree/<версия>`. Части Lampa, тоже с нашими картинками, есть в `Modules/LampaWeb/widgets` и `Core/wwwroot/sisi`. Это отдельная программа, которая работает в браузере.
 
 ## Входит в репозиторий
 

@@ -130,7 +130,7 @@ function lampacDoramaSections() {
 
 var LAMPAC_DORAMA_SOURCE_VERSION = '2026-05-16-expanded-sections';
 var lampacDoramaNetwork;
-var LAMPAC_DORAMA_MENU_ICON = '<svg class="lampac-dorama-menu-icon" height="38" viewBox="0 0 38 38" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M7 8.5H31" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M19 8.5V30" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M8 30H30" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="12.5" cy="20" r="5" stroke="currentColor" stroke-width="3"/><path d="M25 14V26" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M25 20H31" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>';
+var LAMPAC_DORAMA_MENU_ICON = '<svg class="lampac-dorama-menu-icon" height="38" viewBox="2 2 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8v2.8M12 18.4v2.8M8.4 5.6h7.2M8.4 18.4h7.2"/><path d="M8.4 5.6C6 7 4.6 9.3 4.6 12s1.4 5 3.8 6.4M15.6 5.6C18 7 19.4 9.3 19.4 12s-1.4 5-3.8 6.4M12 5.6v12.8"/></svg>';
 
 function lampacDoramaAddParam(url, param) {
   return url + (/\?/.test(url) ? '&' : '?') + param;

@@ -1,7 +1,7 @@
 {
-  "name": "Lampac",
+  "name": "Movixio",
   "type": "list",
-  "headline": "Lampa Media Station",
+  "headline": "Movixio",
   "version": "1.0.0",
   "parameter": "content:{localhost}/msx/start.json",
   "action": "[settings:validate_links:0|home]",
@@ -13,7 +13,7 @@
   },
   "items": [
     {
-      "title": "Lampa",
+      "title": "Movixio",
       "image": "{localhost}/lampa-main/msx-logo.png",
       "action": "link:{localhost}/lampa-main/index.html"
     },

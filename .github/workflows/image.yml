@@ -62,6 +62,12 @@ jobs:
             /lampa-main/plugins/movixio-ui.js /lampa-main/plugins/movixio-ui/desk.js; do
             curl -fsS -o /dev/null -w "%{http_code} %{size_download} $path\n" "http://127.0.0.1:9118$path"
           done
+          # страница, код и картинки — Movixio, а не Lampa
+          has() { curl -fsS "http://127.0.0.1:9118$1" > "$RUNNER_TEMP/page"; grep -q -- "$2" "$RUNNER_TEMP/page" || { echo "$1: нет «$2»"; return 1; }; }
+          has / '<title>Movixio'
+          has / 'id="mx-brand"'
+          has /lampa-main/app.min.js 'data-mx='
+          has /lampa-main/img/logo-icon.svg '#ff3b3b'
           docker stats --no-stream
           test "$(docker inspect -f '{{.State.OOMKilled}} {{.RestartCount}}' movixio)" = 'false 0'
       - name: Проверить перекодирование

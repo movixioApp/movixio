@@ -145,7 +145,7 @@
       sapi.addComponent({
         component: 'mx_auto',
         name: 'Автопоиск',
-        icon: '<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M9 7.8v5.4l4.4-2.7z" fill="currentColor"/></svg>'
+        icon: '<svg viewBox="2 2 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7.3"/><path d="m20.5 20.5-4.2-4.2"/><path d="m9.4 8.2 4.3 2.8-4.3 2.8z" fill="currentColor"/></svg>'
       });
     }
     var component = typeof sapi.addComponent === 'function' ? 'mx_auto' : 'player';

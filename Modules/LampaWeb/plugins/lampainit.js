@@ -566,7 +566,7 @@
         var list = body && body.find ? body.find('.menu__list').eq(0) : null;
         if (!list || !list.length || list.find('.lampac-recommend-refresh').length) return;
         var item = $('<li class="menu__item selector lampac-recommend-refresh">' +
-          '<div class="menu__ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M20 11a8 8 0 10-2.3 5.6M20 4v4h-4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>' +
+          '<div class="menu__ico"><svg width="24" height="24" viewBox="2 2 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M19.6 9A8.3 8.3 0 1 0 20.3 12.4"/><path d="M20 4.6V9h-4.4"/></svg></div>' +
           '<div class="menu__text">Обновить рекомендации</div></li>');
         item.on('hover:enter', function () { rebuild(true); });
         list.append(item);

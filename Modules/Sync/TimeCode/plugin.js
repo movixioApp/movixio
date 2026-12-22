@@ -729,7 +729,7 @@
     if (!Lampa.SettingsApi) return;
     try {
       Lampa.SettingsApi.addComponent({ component: 'lampac_skip', name: 'Пропуск заставок и титров',
-        icon: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 5v14l8-7zM13 5v14l8-7z"/></svg>' });
+        icon: '<svg viewBox="2 2 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.2v11.6l7.6-5.8zM12.6 6.2v11.6l7.6-5.8z"/></svg>' });
       TYPES.forEach(function(t) {
         Lampa.SettingsApi.addParam({
           component: 'lampac_skip',
