@@ -1539,6 +1539,28 @@
         } catch (e) { return false; }
     }
 
+    // Android в браузере: Lampa на нажатие файла раздачи отвечает «установите Lampa APK» (сам браузер MKV не потянет).
+    // Здесь поток готовит сервер. Проверка в Lampa: «не наше приложение и Torserver.gstWork() == false» - на время
+    // самого нажатия отвечаем ей «да»; остальным, кто спрашивает gstWork (адреса потоков, статистика), - как было.
+    function allowAndroidBrowser() {
+        var ts = Lampa.Torserver, pressed = false;
+        if (!ts || typeof ts.gstWork !== 'function') return;
+        if (!/android/i.test(navigator.userAgent) || Lampa.Platform.is('android') || !webPlayer()) return;
+        var gstWork = ts.gstWork;
+        ts.gstWork = function () { return pressed || gstWork.apply(this, arguments); };
+        Lampa.Listener.follow('torrent_file', function (e) {
+            try {
+                if (!e || e.type !== 'render' || !e.item || !e.item[0]) return;
+                e.item.on('hover:enter', function () {
+                    pressed = true;
+                    setTimeout(function () { pressed = false; }, 0);
+                });
+                var list = $._data(e.item[0], 'events')['hover:enter'];
+                list.unshift(list.pop());   // раньше обработчика Lampa
+            } catch (x) {}
+        });
+    }
+
     if (!window.lampac_transcoding_plugin) {
         window.lampac_transcoding_plugin = true;
         installHlsHook();
@@ -1557,6 +1579,7 @@
         Lampa.Player.listener.follow('destroy', function () { _gstTracksSeq++; _gstSwitchSeek = 0; _gstSubs = null; _gstKeepSub = -1; });
         // fork: API для abr.js (⚡ сжатие): «Оригинал» MKV-торрента идёт через /gst/ с выбранной дорожкой
         window.lampac_gst = { wants: gstWants, startUrl: gstStartUrl };
+        try { allowAndroidBrowser(); } catch (e) {}
 
         // Красивый плейлист серий (кадр + прогресс) при открытии панели «Плейлист».
         if (typeof Lampa.Select !== 'undefined' && Lampa.Select.listener && Lampa.Select.listener.follow) {
