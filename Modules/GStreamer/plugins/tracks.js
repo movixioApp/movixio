@@ -94,6 +94,14 @@
         return video.textTracks || [];
       }
 
+      // The file has the track, the player does not (a browser gives no way to change the audio of an MKV or MP4):
+      // such a row did nothing when chosen, so the menu does not offer it.
+      function switchable(list) {
+        return list.filter(function (elem) {
+          return !elem.ghost;
+        });
+      }
+
       log('Tracks', 'start');
 
       function setTracks() {
@@ -143,7 +151,8 @@
             });
             new_tracks.push(elem);
           });
-          if (parse_tracks.length) Lampa.PlayerPanel.setTracks(new_tracks);
+          new_tracks = switchable(new_tracks);
+          if (new_tracks.length) Lampa.PlayerPanel.setTracks(new_tracks);
         }
       }
 
@@ -193,7 +202,8 @@
             });
             new_subs.push(elem);
           });
-          if (parse_subs.length) Lampa.PlayerPanel.setSubs(new_subs);
+          new_subs = switchable(new_subs);
+          if (new_subs.length) Lampa.PlayerPanel.setSubs(new_subs);
         }
       }
 

@@ -13,6 +13,7 @@ public partial class GStask
     readonly Dictionary<int, GstApp.AppSink> subsSinks = new();
     public readonly Dictionary<int, SubtitleStore> subtitles = new();
     readonly List<TrackInfo> subtitleTracks = new();
+    readonly HashSet<int> subtitleSegments = new();
 
     static readonly Regex VttCueRegex = new(
         @"(?:^|\n)(?:[^\n]*\n)?(?<start>\d{2,}:\d{2}:\d{2}[.,]\d{3})[ \t]+-->[ \t]+(?<end>\d{2,}:\d{2}:\d{2}[.,]\d{3})[^\n]*\n(?<text>.*?)(?:\n[ \t]*\n)",
@@ -21,6 +22,28 @@ public partial class GStask
         RegexOptions.Singleline
     );
 
+    /// <summary>Файл прочитан до конца этого сегмента: его реплики уже собраны.</summary>
+    void MarkSubtitlesRead(int seg)
+    {
+        lock (subtitleSegments)
+            subtitleSegments.Add(seg);
+    }
+
+    bool SubtitlesRead(int seg)
+    {
+        lock (subtitleSegments)
+        {
+            if (subtitleSegments.Contains(seg))
+                return true;
+        }
+
+        return SegmentFileReady(seg);
+    }
+
+    /// <summary>
+    /// Пишет реплики сегмента, известные на этот момент. false - чтение файла до сегмента ещё не дошло,
+    /// ответ может быть неполным: плеер берёт каждый кусок субтитров один раз, поэтому отдавать его рано.
+    /// </summary>
     public bool GetSubtitleVtt(StringBuilder sb, int subtitleIndex, int seg)
     {
         ulong fromNs;
@@ -48,12 +71,12 @@ public partial class GStask
         if (!subtitles.TryGetValue(subtitleIndex, out var store))
             return true;
 
+        // Позицию нельзя судить по последней реплике: перед долгой тишиной она остаётся позади сегмента,
+        // и его реплики терялись. Надёжный признак - готовый видеосегмент.
+        bool complete = SubtitlesRead(seg);
+
         lock (store.Cues)
         {
-            // subtitle reader еще не дошел до этого сегмента
-            if (store.ParsedToNs > 0 && store.ParsedToNs < toNs)
-                return false;
-
             foreach (var cue in store.Cues)
             {
                 if (cue.EndNs <= fromNs || cue.StartNs >= toNs)
@@ -79,7 +102,7 @@ public partial class GStask
             }
         }
 
-        return true;
+        return complete;
     }
 
     void DrainSubtitles(CancellationToken ct, int readGeneration)
@@ -191,10 +214,6 @@ public partial class GStask
                                 endNs = AddClockTime(seekPosition, endNs);
                             }
                         }
-
-                        // позиция subtitle reader
-                        if (endNs > store.ParsedToNs)
-                            store.ParsedToNs = endNs;
 
                         var key = new SubtitleCueKey(startNs, endNs, text);
 

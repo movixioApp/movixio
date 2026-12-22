@@ -6,7 +6,6 @@ namespace GStreamer.Models;
 public class SubtitleStore
 {
     public string Pending;
-    public ulong ParsedToNs;
     public readonly List<SubtitleCue> Cues = new(256);
     public readonly HashSet<SubtitleCueKey> Seen = new();
 }

@@ -187,12 +187,18 @@
 
             // "positive" id-lists: union local ids the server lacks (the continue row = history minus
             // viewed/thrown). viewed/thrown stay server-authoritative so a card watched elsewhere stays out.
+            // A card has ONE status: when the server has one for it, the local one is older (it was changed elsewhere).
+            var marks = ['look', 'viewed', 'scheduled', 'continued', 'thrown'];
+            var marked = {};
+            marks.forEach(function (cat) {
+              if (Array.isArray(data[cat])) data[cat].forEach(function (id) { marked[id] = true; });
+            });
             ['history', 'like', 'watch', 'wath', 'book', 'look', 'continued', 'scheduled'].forEach(function (cat) {
               var srv = Array.isArray(data[cat]) ? data[cat] : [];
               var loc = Array.isArray(local[cat]) ? local[cat] : [];
               var seen = {};
               srv.forEach(function (id) { seen[id] = true; });
-              loc.forEach(function (id) { if (!seen[id]) srv.push(id); });
+              loc.forEach(function (id) { if (!seen[id] && !(marked[id] && marks.indexOf(cat) >= 0)) srv.push(id); });
               data[cat] = srv;
             });
           } catch (e) {}

@@ -315,8 +315,8 @@ public class CoreInit
     {
         api_key = "4ef0d7355d9ffb5151e987764708ce96",
         scheme = "https",
-        domain = "cub.best",
-        mirror = "cub.best"
+        domain = "cubnotrip.top", // cub.best hangs on several requests at once
+        mirror = "cubnotrip.top"
     };
 
     public PosterApiConf posterApi = new PosterApiConf()

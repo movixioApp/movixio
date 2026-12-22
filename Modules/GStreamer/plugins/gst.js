@@ -198,6 +198,7 @@
     var _gstProbes = {};       // сырой /ts/ -> проба /gst/ (дорожки)
     var _gstRawByTask = {};    // id задачи /gst/ -> сырой /ts/
     var _gstTracksSeq = 0, _gstSwitchSeek = 0;
+    var _gstSubs = null, _gstKeepSub = -1;   // субтитры текущего потока; номер включённых на время смены дорожки
 
     function gstAudioOf(url) {
         var m = String(url || '').match(/[?&]audio=(\d+)/);
@@ -314,11 +315,34 @@
             }
             pd.url = url;
             _gstSwitchSeek = t;
+            _gstKeepSub = activeSub();
             try { window.lampac_hls_start = t > 1 ? { t: t, at: Date.now() } : null; } catch (e) {}
             Lampa.PlayerVideo.destroy(true);
             Lampa.PlayerVideo.url(url, true);
         };
         xhr.send();
+    }
+
+    // номер включённых субтитров потока (-1 - выключены)
+    function activeSub() {
+        var list = _gstSubs || [];
+        for (var i = 0; i < list.length; i++)
+            if (list[i] && list[i].mode === 'showing' && list[i].index >= 0) return list[i].index;
+        return -1;
+    }
+
+    // смена дорожки открывает новый поток, субтитры в нём выключены: возвращаем те, что были на экране
+    function keepSubs(subs) {
+        _gstSubs = subs;
+        var keep = _gstKeepSub;
+        _gstKeepSub = -1;
+        if (keep < 0 || !subs) return;
+        for (var i = 0; i < subs.length; i++) {
+            if (!subs[i] || subs[i].index !== keep) continue;
+            subs[i].mode = 'showing';
+            subs[i].selected = true;
+            Lampa.PlayerVideo.subsview(true);
+        }
     }
 
     // запасной путь, если hls.js не стартовал с нужной секунды (нет abr.js с его startPosition)
@@ -329,7 +353,7 @@
         setTimeout(function () {
             try {
                 var v = Lampa.PlayerVideo.video();
-                if (v && Math.abs((v.currentTime || 0) - t) > 4) Lampa.PlayerVideo.to(t);
+                if (v && Math.abs((v.currentTime || 0) - t) > 2) Lampa.PlayerVideo.to(t);
             } catch (e) {}
         }, 300);
     }
@@ -343,10 +367,21 @@
         } catch (e) { return false; }
     }
 
+    // Where the page's own <video> plays the file: it knows neither AC3/DTS nor a second audio track of an MKV.
+    // Lampa names only Windows and Mac computers «browser»; Chrome on Android, Linux and ChromeOS has no name there
+    // ('' / 'noname'). They play the same way, so they need /gst/ too: without it the track menu did nothing.
+    function webPlayer() {
+        var P = window.Lampa && Lampa.Platform;
+        if (!P) return false;
+        if (P.is('browser') || P.desktop() || P.is('android')) return true;
+        var name = String(P.get ? P.get() || '' : '');
+        return (name === '' || name === 'noname') && !P.tv() && !!window.MediaSource;
+    }
+
     function gstWants(data) {
         try {
             if (nativeVideo(data)) return false;
-            if (!(Lampa.Platform && (Lampa.Platform.is('browser') || Lampa.Platform.desktop() || Lampa.Platform.is('android')))) return false;
+            if (!webPlayer()) return false;
             var u = String(data && data.url || '');
             var isTorrent = (data && data.torrent_hash) || /\/ts\//.test(u);
             var need = isTorrent ? 'player_torrent' : 'player';
@@ -582,7 +617,7 @@
         // Transcode AC3/EAC3/DTS → AAC for the players that can't decode it: the browser HTML5 player AND the
         // Android built-in player (its ExoPlayer build here has no AC3 → no sound). Apple / Tizen / WebOS
         // native players handle these directly, so we skip them.
-        var isSupported = Lampa.Platform && (Lampa.Platform.is('browser') || Lampa.Platform.desktop() || Lampa.Platform.is('android'));
+        var isSupported = webPlayer();
         if (!isSupported) return;
         if (e && e.data && nativeVideo(e.data)) return;
 
@@ -1518,7 +1553,8 @@
         // fork: «Дорожки» для /gst/ (после встроенного обработчика, который ставит единственную дорожку hls.js)
         Lampa.PlayerVideo.listener.follow('tracks', function () { setTimeout(showGstTracks, 0); });
         Lampa.PlayerVideo.listener.follow('canplay', function () { showGstTracks(); gstSwitchSeekCheck(); });
-        Lampa.Player.listener.follow('destroy', function () { _gstTracksSeq++; _gstSwitchSeek = 0; });
+        Lampa.PlayerVideo.listener.follow('subs', function (e) { try { keepSubs(e && e.subs); } catch (x) {} });
+        Lampa.Player.listener.follow('destroy', function () { _gstTracksSeq++; _gstSwitchSeek = 0; _gstSubs = null; _gstKeepSub = -1; });
         // fork: API для abr.js (⚡ сжатие): «Оригинал» MKV-торрента идёт через /gst/ с выбранной дорожкой
         window.lampac_gst = { wants: gstWants, startUrl: gstStartUrl };
 

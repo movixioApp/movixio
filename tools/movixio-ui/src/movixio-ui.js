@@ -978,17 +978,31 @@
       fullTrailer(start, root);
       setTimeout(safe(function () { fullTrailer(start, root); }), 1500);
     }
-    if (!document.body.classList.contains('true--mobile') || !movie.backdrop_path) return;
+    if (!document.body.classList.contains('true--mobile')) return;
     var img = start.querySelector('.full-start-new__img');
     if (!img) return;
-    var url = image(movie.backdrop_path, 'w1280');
+    // a title without a wide picture gets its poster in the same frame
+    var url = movie.backdrop_path ? image(movie.backdrop_path, 'w1280') : image(movie.poster_path, 'w780');
     if (!url) return;
     var pre = new Image();
     pre.onload = function () {
-      img.src = url;
+      start.classList.toggle('mxu-by-poster', !movie.backdrop_path);
       start.classList.add('mxu-has-backdrop');
+      keepPicture(img, url);
     };
     pre.src = url;
+  }
+
+  /** Lampa sets its own smaller picture when that one has loaded, often after ours: ours goes back at once. */
+  function keepPicture(img, url) {
+    img.src = url;
+    var ours = img.src;
+    if (!window.MutationObserver) return;
+    var watch = new MutationObserver(function () {
+      if (!img.isConnected) return watch.disconnect();
+      if (img.src !== ours) img.src = ours;
+    });
+    watch.observe(img, { attributes: true, attributeFilter: ['src'] });
   }
 
   function plural(n, one, few, many) {
@@ -3012,6 +3026,7 @@
         var v = el.querySelector('.settings-param__value');
         var on = v && /^(да|вкл|yes|on|true)/i.test((v.textContent || '').trim()) ? '1' : '0';
         if (el.getAttribute('data-mxu-on') !== on) el.setAttribute('data-mxu-on', on);
+        el.classList.toggle('mxu-one', !el.querySelector('.settings-param__descr'));
       }
     });
     flush();
@@ -3079,11 +3094,156 @@
           params.title = picked.name;
         }
       } catch (e) { /* a picker of its own */ }
+      safe(addStatuses)(params);
       var out = show.apply(this, arguments);
       if (phone || tv) safe(sheetHead)(fresh ? picked.descr : '');
       picked.name = '';
       return out;
     };
+  }
+
+  // ------------------------------------------------------------------ the bookmarks menu: the statuses
+
+  // Lampa shows «Смотрю», «Просмотрено», «Запланировано»… only with a paid CUB account. Its lists are the same as the
+  // bookmarks (kept here, carried between the devices by Sync), so the menu of a card and of a title page has them.
+  var STATUSES = ['look', 'viewed', 'scheduled', 'continued', 'thrown'];
+  var checkedCard = null; // the card the menu is about: Lampa looks its lists up right before the menu
+
+  function watchCheck() {
+    var F = Lampa.Favorite;
+    if (!F || typeof F.check !== 'function' || F.check.mxu) return;
+    var check = F.check;
+    F.check = function (card) {
+      checkedCard = card;
+      return check.apply(this, arguments);
+    };
+    F.check.mxu = true;
+  }
+
+  function addStatuses(params) {
+    var items = params && params.items;
+    var card = checkedCard;
+    if (!items || !items.length || !card || !card.id) return;
+    var at = -1;
+    var book = false;
+    for (var i = 0; i < items.length; i++) {
+      var list = items[i] && (items[i].where || items[i].type);
+      if (!list) continue;
+      if (STATUSES.indexOf(list) >= 0) return; // Lampa's own are there
+      if (list === 'book' && items[i].checkbox) book = true;
+      if (list === 'history' && items[i].checkbox) at = i;
+    }
+    if (!book || at < 0) return;
+    var now = Lampa.Favorite.check(card) || {};
+    var from = '';
+    try { from = Lampa.Controller.enabled().name; } catch (e) { /* old Lampa */ }
+    var add = [{ title: 'Статус', separator: true }];
+    each(STATUSES, function (m) {
+      add.push({
+        title: Lampa.Lang.translate('title_' + m),
+        picked: !!now[m],
+        mxu_status: m,
+        onSelect: safe(function (a) {
+          Lampa.Favorite.toggle(m, card);
+          Lampa.Noty.show(now[m] ? 'Статус убран' : 'Статус: ' + a.title);
+          if (from) Lampa.Controller.toggle(from);
+        })
+      });
+    });
+    // the online plugin tells its own name in a card's menu; here it is what it does
+    each(items, function (it) {
+      if (it && it.title === 'Lampac' && it.onSelect) {
+        it.title = 'Смотреть онлайн';
+        it.subtitle = '';
+      }
+    });
+    params.items = items.slice(0, at + 1).concat(add, items.slice(at + 1));
+  }
+
+  // ------------------------------------------------------------------ «Скрывать просмотренное»
+
+  function hideWatched() {
+    try {
+      return Lampa.Storage.field('mxu_hide_watched') === true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /** Marked «Просмотрено», or a film seen to its end (a series has no end to tell: its status says it). */
+  function seenCard(c) {
+    if (!c || !c.id || !(c.title || c.name) || c.results || c.profile_path || c.known_for) return false;
+    try {
+      if ((Lampa.Favorite.check(c) || {}).viewed) return true;
+      return !c.original_name && !!c.original_title && +Lampa.Timeline.watched(c) >= 90;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function unseen(list) {
+    var left = (list || []).filter(function (c) { return !seenCard(c); });
+    return left.length ? left : list; // all seen: an empty row tells nothing
+  }
+
+  function unseenRows(data) {
+    if (!hideWatched() || !data || !data.length) return data;
+    var own = continueTitles().concat([TOP_TITLE]); // the person's own rows; the numbered ten
+    each(data, function (line) {
+      if (line && line.results && line.results.length && own.indexOf(line.title) < 0) line.results = unseen(line.results);
+    });
+    return data;
+  }
+
+  /** The rows of the main page and the sections, and the lists they open: Lampa's loaders with the seen ones out. */
+  function hideWatchedApi() {
+    var api = Lampa.Api;
+    if (!api || (api.main && api.main.mxuSeen)) return;
+    each(['main', 'category'], function (name) {
+      var orig = api[name];
+      if (typeof orig !== 'function') return;
+      var rows = function (cb) {
+        return typeof cb === 'function' ? function (data) {
+          arguments[0] = safe(unseenRows)(data) || data;
+          return cb.apply(this, arguments);
+        } : cb;
+      };
+      api[name] = function (params, ok, fail) {
+        var next = orig.call(api, params, rows(ok), fail);
+        return typeof next === 'function' ? function (more, stop) { return next(rows(more), stop); } : next;
+      };
+      extend(api[name], orig);
+      api[name].mxuSeen = true;
+    });
+    var list = api.list;
+    if (typeof list === 'function') {
+      api.list = function (params, ok, fail) {
+        return list.call(api, params, function (json) {
+          if (hideWatched() && json && json.results) json.results = unseen(json.results);
+          return ok.apply(this, arguments);
+        }, fail);
+      };
+    }
+  }
+
+  function hideWatchedParam() {
+    var api = Lampa.SettingsApi;
+    if (!api || typeof api.addParam !== 'function') return;
+    api.addParam({
+      component: 'interface',
+      param: { name: 'mxu_hide_watched', type: 'trigger', 'default': false },
+      field: { name: 'Скрывать просмотренное', description: 'На главной и в разделах не показывать то, что вы уже посмотрели. В «Моём» и в поиске всё остаётся' },
+      // Lampa puts added settings last: this one belongs with the look of the pages, right after their size
+      onRender: function (item) {
+        setTimeout(safe(function () {
+          var size = item.parent().find('[data-name="interface_size"]');
+          if (size.length) item.insertAfter(size.first());
+        }), 0);
+      },
+      onChange: function () {
+        try { Lampa.Activity.refresh(true); } catch (e) { /* old Lampa: with the next page */ }
+      }
+    });
   }
 
   function sheetHead(descr) {
@@ -3298,6 +3458,7 @@
     bodyClass('mxu-main', c === 'main');
     bodyClass('mxu-full', c === 'full');
     bodyClass('mxu-rows', rowsPage());
+    if (activeBody()) activeBody().classList.toggle('mxu-marks-page', c === 'bookmarks');
     if (rowsPage()) {
       infoPanel();
       ensureTvHero();
@@ -5610,11 +5771,20 @@
     return { title: title, cat: a.mvx_cat || null, component: a.component, back: back };
   }
 
+  /** A page without Lampa's list: «Загрузки» (it scrolls by itself), an empty one (a schedule with nothing yet). */
+  function deskPlainPage(act) {
+    var own = act.querySelector('.activity__body > .mxd-activity');
+    var empty = own ? null : act.querySelector('.activity__body > div > .empty');
+    var page = own || (empty && empty.parentNode);
+    if (page) page.classList.add('mvx-head-plain');
+    return page;
+  }
+
   /** The host at the top of the page's own list (it moves with the page, the keys reach it from the first row). */
   function deskHeadHost() {
     var info = deskHeadInfo();
     var act = activeBody();
-    var body = info && act && act.querySelector('.activity__body .scroll__body');
+    var body = info && act && (act.querySelector('.activity__body .scroll__body') || deskPlainPage(act));
     if (!body) {
       if (deskHeadEl && !document.body.contains(deskHeadEl)) {
         deskHeadEl = null;
@@ -6013,14 +6183,15 @@
     }
     if (deskObs) deskObs.disconnect();
     deskObsEl = body;
-    deskScrolled(deskPos(sc));
-    deskObs = new MutationObserver(safe(function () {
+    var top = safe(function (first) {
       var y = deskPos(sc);
       deskScrolled(y);
       // our own moves (the wheel, a page's top) are not the keys'
-      if (dsc.own || dsc.glide || Math.abs(y - dsc.mine) < 1 || !deskHost || !sc.contains(deskHost)) return;
-      // the keys came down from the hero to the first row: the hero stays in view (no glide, the keys want it now)
-      if (y > 0 && y <= deskHost.offsetHeight + 80) {
+      if (dsc.own || dsc.glide || (!first && Math.abs(y - dsc.mine) < 1)) return;
+      // the first row took the focus (a page just opened, the keys came down from the hero): what is over it — the hero,
+      // the page's name — stays in view (no glide, the keys want it now)
+      var over = deskHost && sc.contains(deskHost) ? deskHost : deskHeadEl && sc.contains(deskHeadEl) ? deskHeadEl : null;
+      if (over && y > 0 && y <= over.offsetHeight + 80) {
         dsc.own = true;
         try {
           sc.Scroll.shift(-y);
@@ -6029,7 +6200,9 @@
         }
         deskScrolled(0);
       }
-    }));
+    });
+    top(true);
+    deskObs = new MutationObserver(function () { top(false); });
     deskObs.observe(body, { attributes: true, attributeFilter: ['style'] });
   }
 
@@ -6350,6 +6523,154 @@
     }
   }
 
+  // ------------------------------------------------------------------ the sections of «Ещё»: ours, never a dead end
+
+  var SEC_WAIT = 9000; // CUB silent for so long: TMDB answers instead
+
+  function secDay(back) {
+    return new Date(Date.now() - back * 864e5).toISOString().slice(0, 10);
+  }
+
+  function secSource(json) {
+    each((json && json.results) || [], function (c) { if (!c.source) c.source = 'tmdb'; });
+    return json;
+  }
+
+  /** «Релизы» come from CUB. Nothing from it (an error, silence, an empty first page): what came out on digital and
+   *  disc in the last three months, from TMDB. A list begun from one source goes on from it. */
+  function secReleases() {
+    var api = Lampa.Api;
+    if (!api || typeof api.relise !== 'function' || api.relise.mxu) return;
+    var orig = api.relise;
+    var own = function (params, ok, fail) {
+      params.mxu_tmdb = true;
+      tmdb('discover/movie?with_release_type=4|5&release_date.gte=' + secDay(90) + '&release_date.lte=' + secDay(0) +
+        '&include_adult=false&sort_by=popularity.desc&page=' + (params.page || 1), function (json) { ok(secSource(json)); }, fail);
+    };
+    api.relise = function (params, ok, fail) {
+      if (params.mxu_tmdb) return own(params, ok, fail);
+      if ((params.page || 1) > 1) return orig.call(api, params, ok, fail);
+      secFirst(function (got, no) {
+        orig.call(api, params, function (data) {
+          if (data && data.results && data.results.length) got(data);
+          else no();
+        }, no);
+      }, ok, function () { own(params, ok, fail); });
+    };
+    api.relise.mxu = true;
+  }
+
+  /** ask(got, no): the first answer wins; no() or SEC_WAIT without one: instead(), and a late answer is dropped. */
+  function secFirst(ask, ok, instead) {
+    var done = false;
+    var timer = 0;
+    var end = function (fn, arg) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      fn(arg);
+    };
+    timer = setTimeout(function () { end(instead); }, SEC_WAIT);
+    ask(function (data) { end(ok, data); }, function () { end(instead); });
+  }
+
+  /** A CUB section («Аниме», «Каталог» with CUB as the source): when CUB is silent the page is TMDB's, not a spinner. */
+  function secCategory() {
+    var api = Lampa.Api;
+    if (!api || typeof api.category !== 'function' || api.category.mxu) return;
+    var orig = api.category;
+    api.category = function (params, ok, fail) {
+      if (!params || params.source !== 'cub') return orig.apply(api, arguments);
+      var next = null;
+      secFirst(function (got, no) {
+        next = orig.call(api, params, got, no);
+      }, ok, function () {
+        next = null;
+        if (params.url === 'anime') return secAnime(ok, fail);
+        next = orig.call(api, extend(extend({}, params), { source: 'tmdb' }), ok, fail);
+      });
+      return function (more, stop) {
+        if (typeof next === 'function') next(more, stop);
+        else if (stop) stop();
+      };
+    };
+    api.category.mxu = true;
+  }
+
+  function extend(to, from) {
+    for (var k in from) if (Object.prototype.hasOwnProperty.call(from, k)) to[k] = from[k];
+    return to;
+  }
+
+  function secAnime(ok, fail) {
+    var ja = 'with_genres=16&with_original_language=ja&include_adult=false';
+    var rows = [
+      { title: 'Сейчас смотрят', url: 'discover/tv?' + ja + '&air_date.gte=' + secDay(45) + '&air_date.lte=' + secDay(0) + '&sort_by=popularity.desc' },
+      { title: 'Новые сериалы', url: 'discover/tv?' + ja + '&first_air_date.gte=' + secDay(200) + '&first_air_date.lte=' + secDay(0) + '&sort_by=popularity.desc' },
+      { title: 'С высоким рейтингом', url: 'discover/tv?' + ja + '&vote_count.gte=500&sort_by=vote_average.desc' },
+      { title: 'Полнометражные', url: 'discover/movie?' + ja + '&sort_by=popularity.desc' },
+      { title: 'Лучшие фильмы', url: 'discover/movie?' + ja + '&vote_count.gte=500&sort_by=vote_average.desc' }
+    ];
+    var left = rows.length;
+    var one = function () {
+      if (--left) return;
+      var list = rows.filter(function (r) { return r.results && r.results.length; });
+      if (list.length) ok(list);
+      else if (fail) fail();
+    };
+    each(rows, function (r) {
+      tmdb(r.url, function (json) {
+        secSource(json);
+        r.results = json.results || [];
+        r.page = 1;
+        r.total_pages = json.total_pages || 1;
+        r.source = 'tmdb';
+        one();
+      }, one);
+    });
+  }
+
+  /** Lampa's own words and windows there: its feed's advert, «О приложении», the console's «send to the developers»
+   *  (it would send this app's log to Lampa's). */
+  function secTemplates() {
+    var T = Lampa.Template;
+    if (!T || typeof T.add !== 'function' || typeof T.string !== 'function') return;
+    T.add('feed_head', '<div class="feed-head hide"><div class="feed-head__title"></div><div class="feed-head__info"></div></div>');
+    T.add('console', T.string('console').replace(/<div class="console__button selector" data-action="send">[^<]*<\/div>/, ''));
+    // "1.0.0+5878411.202612221735" -> "22.12.2026 (5878411)"
+    var ver = String(window.__movixio_ui || '').replace(/^.*\+(\w+)\.(\d{4})(\d\d)(\d\d).*$/, '$4.$3.$2 ($1)');
+    T.add('about', '<div class="about mxu-about">' +
+      '<img class="mxu-about__logo" src="' + ASSETS + 'wordmark.png" alt="Movixio" width="192" height="40">' +
+      '<p>Фильмы, сериалы и аниме в одном месте: поиск, просмотр, загрузки и продолжение с того же места на любом устройстве.</p>' +
+      '<div class="about__contacts">' +
+        '<div><small>Сборка Movixio</small><br><span>' + (ver || '—') + '</span></div>' +
+        '<div><small>Основа: Lampa</small><br><span class="version_app"></span></div>' +
+        '<div class="hide platform_android"><small>Приложение для Android</small><br><span class="version_android"></span></div>' +
+      '</div>' +
+      '<div class="mxu-about__rules">' +
+        '<h3>Правила</h3>' +
+        '<p>Movixio ищет видео в сторонних источниках и показывает то, что они отдают. Своих фильмов и сериалов у сервиса нет, материалы источников он не выбирает и не проверяет.</p>' +
+        '<p>Что искать и смотреть, решаете вы. Соблюдайте законы своей страны и смотрите только то, на что у вас есть право.</p>' +
+        '<p>Описания, постеры и оценки берутся из TMDB. Movixio использует TMDB API, но не одобрен и не сертифицирован TMDB.</p>' +
+      '</div></div>');
+    if (!desk) return;
+    // a computer's feed: tiles with a wide picture, the same for a trailer, an episode and a film
+    var item = '<div class="feed-item layer--visible">' +
+      '<div class="feed-item__image-box"><img class="feed-item__image-img" alt=""></div>' +
+      '<div class="feed-item__label"></div>' +
+      '<div class="feed-item__poster-box hide"><img class="feed-item__poster-img" alt=""></div>' +
+      '<div class="feed-item__body"><div class="feed-item__title"></div><div class="feed-item__info"></div>' +
+      '<div class="feed-item__descr"></div><div class="feed-item__tags"></div><div class="feed-item__buttons"></div></div></div>';
+    T.add('feed_item', item);
+    T.add('feed_episode', item);
+    // the whole tile opens what its button does
+    document.addEventListener('click', safe(function (e) {
+      var tile = e.target && e.target.closest && e.target.closest('.activity--active .feed-item');
+      var btn = tile && !e.target.closest('.selector') && tile.querySelector('.feed-item__buttons .selector');
+      if (btn) fire(btn, 'hover:enter');
+    }));
+  }
+
   // ------------------------------------------------------------------ start
 
   function start() {
@@ -6407,6 +6728,12 @@
     headerLogo();
     safe(tabIcon)();
     safe(personApi)();
+    safe(secReleases)();
+    safe(secCategory)();
+    safe(secTemplates)();
+    safe(watchCheck)();
+    safe(hideWatchedApi)();
+    safe(hideWatchedParam)();
     headHeight();
     window.addEventListener('resize', safe(headHeight));
     document.addEventListener('scroll', safe(onScroll), true);
@@ -6416,6 +6743,8 @@
     try { Lampa.Listener.follow('activity', safe(function () { setTimeout(safe(updatePage), 0); })); } catch (e) { /* old Lampa */ }
     try { Lampa.Listener.follow('full', safe(fullPage)); } catch (e) { /* old Lampa */ }
     if (phone) {
+      // Lampa redraws the title's picture blurred, at one dot per CSS pixel: ours stays sharp
+      if (window.lampa_settings) window.lampa_settings.blur_poster = false;
       try { Lampa.Settings.listener.follow('open', safe(onSettings)); } catch (e) { /* old Lampa */ }
       safe(patchSelect)();
       document.addEventListener('click', safe(onTabCapture), true);

@@ -32,3 +32,4 @@
 .lang{background:#09080d}
 .card .card__img{background:#15131b url(/lampa-main/img/img_load.svg) 50% 50%/contain no-repeat}
 .card .card__img-broken{top:62%;bottom:auto;left:.8em;right:.8em;background:none;color:#a19eae;line-height:1.3;font-weight:600;text-align:center;word-break:normal;justify-content:center;max-height:5.2em;overflow:hidden}
+.feed-item__tags::before{content:"";background:url(/lampa-main/img/icons/menu/bookmark.svg) 50% 50%/contain no-repeat}

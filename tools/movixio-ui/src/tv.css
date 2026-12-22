@@ -9,10 +9,19 @@
 body.mxu.mxu-tv {
   --u: calc(100vw / 1920);
   --u: min(calc(100vw / 1920), calc(100vh / 1080));
+  --mxu-k: 1; /* «Размер интерфейса»: every card of every page follows it */
   --mxu-plate: #f4f2f7;
   --mxu-quiet: rgba(255, 255, 255, 0.12);
   --mxu-find: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='m16 16 4.5 4.5'/%3E%3C/svg%3E");
   --mxu-chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9.5 6 6 6-6 6'/%3E%3C/svg%3E");
+}
+
+body.mxu.mxu-tv.size--small {
+  --mxu-k: 0.86;
+}
+
+body.mxu.mxu-tv.size--bigger {
+  --mxu-k: 1.12;
 }
 
 /* ------------------------------------------------------------------ focus: one white plate / ring */
@@ -849,8 +858,58 @@ body.mxu.mxu-tv.mxu-hero-on .mxu-thero.is-ready {
 }
 
 /* the rows: posters only (the panel tells the rest), smaller, so a row and the next row's title fit under it */
-body.mxu.mxu-tv .mxu-rows-page .items-line .card:not(.card--wide):not(.card--collection) {
-  width: calc(222 * var(--u));
+body.mxu.mxu-tv .mxu-rows-page .items-line .card:not(.card--wide):not(.card--collection),
+body.mxu.mxu-tv .mxu-marks-page .items-line .card:not(.card--wide):not(.card--collection) {
+  width: calc(222 * var(--u) * var(--mxu-k));
+}
+
+/* a list's page: six posters across, seven with the small interface (five with the big one: Lampa's own rule) */
+body.mxu.mxu-tv.size--small .cols--6 > * {
+  width: 14.2857%;
+}
+
+/* Lampa's wide cards (a still with the name): two posters wide, not a third of the screen. The panel above tells the
+   story, so the still keeps its name only, and its marks go to the top corners, off the words */
+body.mxu.mxu-tv .mxu-rows-page .items-line .card--wide,
+body.mxu.mxu-tv .mxu-rows-page .items-line .card--collection {
+  width: calc(464 * var(--u) * var(--mxu-k));
+}
+
+body.mxu.mxu-tv .mxu-rows-page .card--wide .card__promo {
+  padding: calc(60 * var(--u)) calc(24 * var(--u)) calc(20 * var(--u));
+}
+
+body.mxu.mxu-tv .mxu-rows-page .card--wide .card__promo-title {
+  font-size: calc(28 * var(--u));
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+body.mxu.mxu-tv .mxu-rows-page .card--wide .card__promo-text {
+  display: none;
+}
+
+/* Lampa's «TV» on a series hangs off its poster: inside the corner here; a wide card has its quality there */
+body.mxu.mxu-tv .card__type {
+  left: calc(12 * var(--u));
+  top: calc(12 * var(--u));
+  border-radius: calc(8 * var(--u));
+}
+
+body.mxu.mxu-tv .mxu-rows-page .card--wide .card__type {
+  display: none;
+}
+
+body.mxu.mxu-tv .mxu-rows-page .card--wide .card__vote {
+  top: calc(14 * var(--u));
+  right: calc(14 * var(--u));
+  bottom: auto;
+}
+
+body.mxu.mxu-tv .mxu-rows-page .card--wide .card__quality {
+  top: calc(14 * var(--u));
+  left: calc(14 * var(--u));
+  bottom: auto;
 }
 
 body.mxu.mxu-tv .mxu-rows-page .items-line .card:not(.card--wide):not(.card--collection) .card__title,
@@ -860,15 +919,15 @@ body.mxu.mxu-tv .mxu-rows-page .items-line .card:not(.card--wide):not(.card--col
 
 /* «Топ-10 за неделю» (movixio-ui.css numbers it): the card is wider by the number's room, the poster stays 222 */
 body.mxu.mxu-tv .mxu-rows-page .mxu-line--top .card {
-  width: calc(348 * var(--u)) !important;
-  padding-left: calc(126 * var(--u));
+  width: calc(348 * var(--u) * var(--mxu-k)) !important;
+  padding-left: calc(126 * var(--u) * var(--mxu-k));
   box-sizing: border-box;
 }
 
 body.mxu.mxu-tv .mxu-rows-page .mxu-line--top .card::before {
   left: 0;
-  bottom: calc(-22 * var(--u));
-  font-size: calc(260 * var(--u));
+  bottom: calc(-22 * var(--u) * var(--mxu-k));
+  font-size: calc(260 * var(--u) * var(--mxu-k));
   line-height: 1;
   letter-spacing: -0.06em;
   color: transparent;
@@ -881,7 +940,7 @@ body.mxu.mxu-tv .mxu-rows-page .mxu-line--top .card.focus::before {
 
 /* «Продолжить просмотр»: wide cards — the still, the title, what comes next, the bar (src/movixio-ui.js wideCard) */
 body.mxu.mxu-tv .mxu-line--continue .card.mxu-wide {
-  width: calc(384 * var(--u)) !important;
+  width: calc(384 * var(--u) * var(--mxu-k)) !important;
 }
 
 body.mxu.mxu-tv .mxu-line--continue .card.mxu-wide .card__view {
@@ -2528,6 +2587,11 @@ body.mxu.mxu-tv .settings__body .settings-param__value {
   white-space: nowrap;
 }
 
+/* a switch with no line under its name: one row, the name level with the switch */
+body.mxu.mxu-tv .settings__body .settings-param.mxu-one .settings-param__value {
+  grid-row: 1;
+}
+
 body.mxu.mxu-tv .settings__body .settings-param__value:empty {
   display: none;
 }
@@ -2773,6 +2837,8 @@ body.mxu.mxu-tv .mxu-sheet-descr {
 }
 
 body.mxu.mxu-tv .selectbox-item {
+  --mxu-cb: calc(34 * var(--u));
+  --mxu-cb-right: calc(24 * var(--u));
   margin: 0 calc(32 * var(--u)) calc(6 * var(--u));
   padding: calc(20 * var(--u)) calc(24 * var(--u));
   border-radius: calc(18 * var(--u));
@@ -2931,6 +2997,11 @@ body.mxu.mxu-tv .search__history {
   min-width: 0;
 }
 
+/* the last searches start under the keyboard's edge */
+body.mxu.mxu-tv .search__history .scroll__content {
+  padding-left: 0;
+}
+
 body.mxu.mxu-tv .search-history-key,
 body.mxu.mxu-tv .search-history-empty {
   margin-right: calc(10 * var(--u));
@@ -2999,8 +3070,14 @@ body.mxu.mxu-tv .search__results {
   min-width: 0;
 }
 
+/* the names of the rows over their first poster, level with the source tabs (Lampa's rows start 1.5em in) */
 body.mxu.mxu-tv .search__results .items-line__head {
-  padding-left: 0;
+  padding-left: 1.5em;
+}
+
+/* the rows are named «Фильмы» and «Сериалы»: Lampa's red «TV» on every series, hanging off its poster, says it twice */
+body.mxu.mxu-tv .search__results .card__type {
+  display: none;
 }
 
 body.mxu.mxu-tv .search__results .items-line__body > .scroll,
@@ -3009,7 +3086,7 @@ body.mxu.mxu-tv .search__results .items-line__head {
 }
 
 body.mxu.mxu-tv .search__results .card:not(.card--wide):not(.card--collection) {
-  width: calc(200 * var(--u));
+  width: calc(200 * var(--u) * var(--mxu-k));
 }
 
 body.mxu.mxu-tv .search__results .items-line__title {

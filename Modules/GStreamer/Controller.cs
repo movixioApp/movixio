@@ -632,18 +632,24 @@ public class GStreamerController : BaseController
 
         try
         {
-            if (!gstask.GetSubtitleVtt(sb, index, seg))
+            // ждём, пока чтение дойдёт до сегмента; меньше 9 с, после которых hls.js считает запрос потерянным
+            for (int i = 0; i < 28 && !gstask.GetSubtitleVtt(sb, index, seg) && !gstask.IsDead; i++)
             {
-                await Task.Delay(TimeSpan.FromSeconds(1));
-
+                await Task.Delay(250, HttpContext.RequestAborted);
                 sb.Clear();
-                gstask.GetSubtitleVtt(sb, index, seg);
             }
+
+            if (sb.Length == 0)
+                gstask.GetSubtitleVtt(sb, index, seg);
 
             return ContentTo(
                 sb,
                 "text/vtt; charset=utf-8"
             );
+        }
+        catch (OperationCanceledException) when (HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            return new EmptyResult();
         }
         finally
         {

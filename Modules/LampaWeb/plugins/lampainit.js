@@ -543,7 +543,12 @@
         if (_refT) return;                              // обновление уже запланировано — коалесцируем
         _refT = setTimeout(function () {
           _refT = null;
-          try { var b = Lampa.Activity.active && Lampa.Activity.active(); if (b && b.component === 'main') Lampa.Activity.refresh(); } catch (e) {}
+          try {
+            var b = Lampa.Activity.active && Lampa.Activity.active();
+            // поверх главной уже открыли окно, меню или настройки: refresh() отобрал бы у них управление и закрыл
+            var c = (Lampa.Controller.enabled() || {}).name;
+            if (b && b.component === 'main' && (c === 'content' || c === 'items_line' || c === 'menu' || c === 'head')) Lampa.Activity.refresh();
+          } catch (e) {}
         }, 1500);
       } catch (e) {}
     }
@@ -551,9 +556,11 @@
     // Пересобрать рекомендации из САМЫХ СВЕЖИХ данных (история + счётчики пересмотров + поиск).
     function rebuild(notify) {
       recs = null; building = false;
+      // подбор идёт до 10 секунд: сразу видно, что пункт меню сработал
+      if (notify) try { Lampa.Noty.show('Подбираем рекомендации…'); } catch (e) {}
       build(function (list) {
-        if (notify) refresh();
-        try { if (notify && Lampa.Noty) Lampa.Noty.show((list && list.length) ? 'Рекомендации обновлены' : 'Пока мало данных — посмотрите ещё пару тайтлов'); } catch (e) {}
+        if (notify && list && list.length) refresh();       // показывать нечего -> главную не трогаем
+        try { if (notify && Lampa.Noty) Lampa.Noty.show((list && list.length) ? 'Рекомендации обновлены, они на главной' : 'Пока мало данных: посмотрите пару фильмов или сериалов'); } catch (e) {}
       });
     }
 

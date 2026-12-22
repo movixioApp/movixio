@@ -12,8 +12,8 @@
 body.mxu.mxu-desk {
   --mvx-top-h: 72px;
   --mvx-pad: clamp(24px, 3.4vw, 72px);
-  --mvx-poster: clamp(140px, 9.2vw, 236px);
-  --mvx-grid: clamp(150px, 11.2vw, 260px);
+  --mvx-poster: calc(clamp(140px, 9.2vw, 236px) * var(--mxu-k, 1));
+  --mvx-grid: calc(clamp(150px, 11.2vw, 260px) * var(--mxu-k, 1));
   --mvx-gap: clamp(12px, 0.85vw, 20px);
   --mvx-ease: cubic-bezier(0.23, 1, 0.32, 1);
   --mvx-glass: rgba(24, 21, 32, 0.62);
@@ -467,6 +467,39 @@ body.mxu.mxu-desk .mvx-head-host:empty {
   display: none;
 }
 
+/* a page without a list of Lampa's: «Загрузки» scrolls under its head, an empty page is as tall as its note */
+body.mxu.mxu-desk .mvx-head-plain {
+  box-sizing: border-box;
+  padding-top: calc(var(--mvx-top-h) + 12px);
+}
+
+body.mxu.mxu-desk .mxd-activity.mvx-head-plain {
+  display: flex;
+  flex-direction: column;
+}
+
+body.mxu.mxu-desk .mxd-activity .mxd-root {
+  position: relative;
+  inset: auto;
+  flex: 1;
+  min-height: 0;
+  font-size: 16px;
+}
+
+body.mxu.mxu-desk .mxd-activity .mxd-page {
+  max-width: 1080px;
+  margin: 0;
+  padding: 4px var(--mvx-pad) 48px;
+}
+
+body.mxu.mxu-desk .mxd-activity .mxd-h1 {
+  display: none; /* the head over it has the name */
+}
+
+body.mxu.mxu-desk .mxd-activity .mxd-page__head {
+  margin: 0;
+}
+
 /* ------------------------------------------------------------------ the title page under the top bar */
 
 /* «Назад» under the bar (the wordmark holds the bar's corner), the page at the bar's margin */
@@ -850,6 +883,8 @@ body.mxu.mxu-tv.mxu-desk .mxu-sheet-descr {
 }
 
 body.mxu.mxu-tv.mxu-desk .selectbox-item {
+  --mxu-cb: 20px;
+  --mxu-cb-right: 16px;
   margin: 0 14px 2px;
   padding: 12px 16px;
   border-radius: 12px;
@@ -880,6 +915,10 @@ body.mxu.mxu-tv.mxu-desk:not(.mxu-kbd) .selectbox-item.focus {
   transform: none;
   background: rgba(255, 255, 255, 0.09) !important;
   color: var(--mxu-text) !important;
+}
+
+body.mxu.mxu-tv.mxu-desk:not(.mxu-kbd) .selectbox-item.focus:not(.selectbox-item--checked) .selectbox-item__checkbox {
+  border-color: rgba(255, 255, 255, 0.5);
 }
 
 /* an empty page (history with nothing yet, a list that came back empty): a quiet note, not a poster-size picture */
@@ -950,6 +989,178 @@ body.mxu.mxu-desk.mxu-kbd .simple-button.focus {
   body.mxu.mxu-desk:not(.mxu-kbd) .simple-button:hover {
     background: rgba(255, 255, 255, 0.18) !important;
   }
+}
+
+/* «Лента»: tiles with a wide picture (the markup is secTemplates'), the whole tile opens the title */
+body.mxu.mxu-desk .feed .scroll__body.mvx-head-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(280px, 21vw, 480px), 1fr));
+  gap: calc(var(--mvx-gap) * 1.6);
+  padding: 0 var(--mvx-pad);
+}
+
+body.mxu.mxu-desk .feed .mvx-head-host {
+  grid-column: 1 / -1;
+}
+
+body.mxu.mxu-desk .feed > .scroll > .scroll__content {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+body.mxu.mxu-desk .activity .feed {
+  padding: 0 !important;
+}
+
+body.mxu.mxu-desk .feed > .scroll {
+  width: 100% !important;
+  margin: 0 !important;
+}
+
+body.mxu.mxu-desk .feed .feed-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin: 0 !important;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--mxu-s1);
+  cursor: pointer;
+}
+
+body.mxu.mxu-desk .feed .feed-item::after {
+  display: none;
+}
+
+body.mxu.mxu-desk .feed .feed-item__image-box {
+  padding-bottom: 56.25%;
+  border-radius: 0;
+  background: var(--mxu-s2);
+}
+
+body.mxu.mxu-desk .feed .feed-item__image-img {
+  border-radius: 0;
+  object-fit: cover;
+}
+
+body.mxu.mxu-desk .feed .feed-item__label {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(9, 8, 13, 0.78);
+  color: var(--mxu-text);
+  font: 700 12px / 1.2 var(--mxu-text-font);
+}
+
+/* red is for what is new */
+body.mxu.mxu-desk .feed .feed-item__label--episode,
+body.mxu.mxu-desk .feed .feed-item__label--now {
+  background: #e02f2f;
+}
+
+body.mxu.mxu-desk .feed .feed-item__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: auto !important;
+  padding: 16px 18px 18px;
+}
+
+body.mxu.mxu-desk .feed .feed-item__title {
+  font: 800 17px / 1.3 var(--mxu-display);
+}
+
+body.mxu.mxu-desk .feed .feed-item__info {
+  margin-top: 6px;
+  opacity: 1;
+  color: var(--mxu-text-3);
+  font: 500 13px / 1.4 var(--mxu-text-font);
+}
+
+body.mxu.mxu-desk .feed .feed-item__descr {
+  min-height: 0 !important;
+  margin-top: 10px;
+  color: var(--mxu-text-2);
+  font: 400 14px / 1.5 var(--mxu-text-font);
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+body.mxu.mxu-desk .feed .feed-item__tags {
+  margin-top: 10px;
+  color: var(--mxu-text-3);
+  font: 500 13px / 1.4 var(--mxu-text-font);
+}
+
+body.mxu.mxu-desk .feed .feed-item__tags::before,
+body.mxu.mxu-desk .feed .feed-item__tags:empty {
+  display: none;
+}
+
+body.mxu.mxu-desk .feed .feed-item__buttons {
+  margin-top: auto;
+  padding-top: 16px;
+}
+
+/* «Спорт» (a plugin's page): wide pictures need no poster's height under them, its dates in our colours */
+body.mxu.mxu-desk .items-line--type-cards:has(.card--wide.card--small) {
+  min-height: 0 !important;
+}
+
+body.mxu.mxu-desk .card__view > div[style*="#535353"] {
+  left: 8px !important;
+  top: 8px !important;
+  padding: 9px 11px 7px !important;
+  border-radius: 10px !important;
+  background: rgba(9, 8, 13, 0.82) !important;
+  font: 600 12px / 1.2 var(--mxu-text-font);
+}
+
+body.mxu.mxu-desk .card__view > div[style*="#535353"] > div:first-child {
+  font: 800 22px / 1 var(--mxu-display) !important;
+  margin-bottom: 4px !important;
+}
+
+/* Lampa's notes at the top («Трансляция ещё не началась»): under the top bar, which covered them */
+body.mxu.mxu-desk .bell {
+  top: calc(var(--mvx-top-h) + 8px);
+  width: min(420px, calc(100vw - 48px));
+  margin-left: calc(min(420px, 100vw - 48px) / -2);
+  font-size: 15px;
+}
+
+body.mxu.mxu-desk .bell__item {
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 18px 44px rgba(0, 0, 0, 0.55);
+}
+
+/* the console at a desk's size, a quiet row under the pointer */
+body.mxu.mxu-desk .console {
+  font-size: clamp(12px, 0.72vw, 15px);
+}
+
+body.mxu.mxu-desk .console .selector {
+  cursor: pointer;
+}
+
+body.mxu.mxu-desk:not(.mxu-kbd) .console__tab.focus,
+body.mxu.mxu-desk:not(.mxu-kbd) .console__line.focus,
+body.mxu.mxu-desk:not(.mxu-kbd) .console__button.focus,
+body.mxu.mxu-desk:not(.mxu-kbd) .console__new.focus {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-desk:not(.mxu-kbd) .console__tab.focus .console__tab-icon,
+body.mxu.mxu-desk:not(.mxu-kbd) .console__line.focus .console__name {
+  color: inherit !important;
+}
+
+body.mxu.mxu-desk:not(.mxu-kbd) .console__line.focus .console__time {
+  color: var(--mxu-text-3);
 }
 
 /* «Расписание»: the days as quiet tiles, today lit */

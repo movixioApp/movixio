@@ -1299,7 +1299,10 @@ public sealed class Mp4BoxReader : IDisposable
 
             int totalSamples = fragment.SampleCount;
 
-            if (samplesToKeep >= totalSamples)
+            // У последнего семпла файла длительность бывает нулевой (AAC без перекодирования): отдельным
+            // фрагментом он быть не может — раньше на этом падал весь последний сегмент. Остаётся с соседями.
+            if (samplesToKeep >= totalSamples ||
+                GetDecodeTimeForSample(fragment, samplesToKeep) >= fragment.EndTime)
             {
                 audioCount = i + 1;
                 return true;

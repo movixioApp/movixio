@@ -1082,7 +1082,12 @@ body.mxu.mxu-phone .selectbox-item.selected::after {
 }
 
 body.mxu.mxu-phone .selectbox-item__checkbox {
-  display: none;
+  --mxu-cb: 24px;
+  --mxu-cb-right: 14px;
+}
+
+body.mxu.mxu-phone .selectbox-item.focus:not(.selectbox-item--checked) .selectbox-item__checkbox {
+  border-color: rgba(255, 255, 255, 0.34);
 }
 
 /* our own sheet (downloads where there are none) */
@@ -1369,7 +1374,7 @@ body.mxu.mxu-phone .full-start-new.mxu-has-backdrop .full-start-new__poster {
   height: 390px;
   padding-bottom: 0 !important;
   border-radius: 0;
-  background: var(--mxu-s1);
+  background: linear-gradient(180deg, var(--mxu-s1) 30%, #09080d 90%);
   overflow: hidden;
 }
 
@@ -1400,7 +1405,13 @@ body.mxu.mxu-phone .full-start-new__right {
   z-index: 2;
   margin-top: -78px;
   padding: 0 20px !important;
-  background: transparent !important;
+  /* the picture's lower edge lies under this solid part: on screens with a fractional scale the edge
+     let a thin bright line of the picture through */
+  background: linear-gradient(180deg, rgba(9, 8, 13, 0) 0, #09080d 68px) !important;
+}
+
+body.mxu.mxu-phone .full-start-new.mxu-by-poster .full-start-new__img {
+  object-position: 50% 18%;
 }
 
 body.mxu.mxu-phone .full-start-new__right::before {

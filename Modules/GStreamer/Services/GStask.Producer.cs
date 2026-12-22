@@ -500,6 +500,7 @@ public partial class GStask
                     if (index >= 0 && SegmentFileReady(segmentIndex))
                     {
                         DrainSubtitles(ct, readGeneration);
+                        MarkSubtitlesRead(segmentIndex);
                         return true;
                     }
 
@@ -530,7 +531,11 @@ public partial class GStask
                             return false;
 
                         if (index >= 0 && SegmentFileReady(segmentIndex))
+                        {
+                            DrainSubtitles(ct, readGeneration);
+                            MarkSubtitlesRead(segmentIndex);
                             return true;
+                        }
                     }
 
                     return false;
@@ -554,6 +559,7 @@ public partial class GStask
                 if (index >= 0 && SegmentFileReady(segmentIndex))
                 {
                     DrainSubtitles(ct, readGeneration);
+                    MarkSubtitlesRead(segmentIndex);
                     return true;
                 }
             }

@@ -8,7 +8,8 @@
     });
 
     if (need_proxy && e.params.url.indexOf('/cub/') == -1) {
-      e.params.url = proxy_url + e.params.url.replace(/^https?:\/\//, '');
+      // "tmdb.cub.best?sort=releases": without a "/" after the host the proxy takes the host for the path (404)
+      e.params.url = proxy_url + e.params.url.replace(/^https?:\/\//, '').replace(/^([^\/?#]+)(?=[?#]|$)/, '$1/');
     }
   });
 

@@ -281,16 +281,11 @@ public class CubProxyController : BaseController
                     return;
                 }
 
+                // the whole answer first: CUB may stop halfway, and half an answer must not go out
+                using var answer = new MemoryStream();
+
                 var result = await Http.BaseGetReaderAsync(
-                    async e =>
-                    {
-                        using (var nbuf = new BufferPool())
-                        {
-                            int bytesRead;
-                            while ((bytesRead = await e.stream.ReadAsync(nbuf.Memory, e.ct).ConfigureAwait(false)) > 0)
-                                BodyWriter.Write(nbuf.Span.Slice(0, bytesRead));
-                        }
-                    },
+                    e => e.stream.CopyToAsync(answer, e.ct),
                     url: requri,
                     headers: headers,
                     timeoutSeconds: 15,
@@ -301,6 +296,8 @@ public class CubProxyController : BaseController
                 if (result.success)
                 {
                     CopyResponseHeaders(HttpContext, result.response);
+
+                    BodyWriter.Write(answer.GetBuffer().AsSpan(0, (int)answer.Length));
 
                     if (result.response.StatusCode == HttpStatusCode.OK)
                     {
@@ -336,8 +333,9 @@ public class CubProxyController : BaseController
                 }
                 else
                 {
-                    // no sending the viewer to CUB instead
+                    // no sending the viewer to CUB instead; the failure is not kept, the next request asks again
                     proxyManager?.Refresh();
+                    HttpContext.Features.Set(new StatiCacheEntry(default, false));
                     HttpContext.Response.StatusCode = StatusCodes.Status502BadGateway;
                 }
             }
