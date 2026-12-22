@@ -20,12 +20,13 @@ RAW="https://raw.githubusercontent.com/${OWNER}/${REPO}/main"
 MIN_RAM_MB=450          # сервер «на 512 МБ» показывает 460–490 МБ
 LIGHT_RAM_MB=1500       # меньше: облегчённый набор модулей
 MIN_DISK_MB=8000        # образы ~4 ГБ и место для кэша
+MIN_DISK_AGAIN_MB=1000  # образы уже скачаны
 SWAPFILE=/swapfile-movixio
 FSTAB=/etc/fstab
 SYS="${SYSFS:-/sys}"    # другие пути нужны только тестам
 DEV="${DEVFS:-/dev}"
 
-TEST_IMAGE_PATH="t/p/w92/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg"
+TEST_IMAGE_PATH="t/p/w500/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg"   # 94 КБ: см. image_state
 
 # ответы (заполняются вопросами, ключами или переменными окружения)
 ASSUME_YES=0
@@ -236,6 +237,8 @@ disk_mb() { # свободно там, где будут лежать образ
   df -Pk "$p" | awk 'NR==2 {print int($4/1024)}'
 }
 
+image_id() { docker image inspect -f '{{.Id}}' "$1" 2>/dev/null || true; }
+
 check_system() {
   step "Проверка сервера"
   [ "$(uname -s)" = Linux ] || die "Нужен Linux"
@@ -247,7 +250,7 @@ check_system() {
     *) die "Процессор $(uname -m) не поддерживается: нужен x86-64 или ARM64" ;;
   esac
 
-  local disk d name="Linux"
+  local disk d need="$MIN_DISK_MB" name="Linux"
   if [ -r /etc/os-release ]; then name="$(. /etc/os-release && echo "${PRETTY_NAME:-$ID}")"; fi
   CPUS="$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc)"
   RAM_MB="$(ram_mb)"
@@ -260,7 +263,8 @@ check_system() {
   ok "Ядра: $CPUS"
   [ "$RAM_MB" -ge "$MIN_RAM_MB" ] || die "Память: ${RAM_MB} МБ. Нужно не меньше 512 МБ"
   ok "Память: ${RAM_MB} МБ"
-  [ "$disk" -ge "$MIN_DISK_MB" ] || die "Свободно на диске: ${disk} МБ. Нужно не меньше $((MIN_DISK_MB / 1000)) ГБ"
+  if [ -n "$(image_id "$IMAGE")" ]; then need="$MIN_DISK_AGAIN_MB"; fi
+  [ "$disk" -ge "$need" ] || die "Свободно на диске: ${disk} МБ. Нужно не меньше $((need / 1000)) ГБ"
   ok "Свободно на диске: $((disk / 1000)) ГБ"
 
   if [ "$RAM_MB" -lt "$LIGHT_RAM_MB" ]; then
@@ -434,21 +438,46 @@ ask_tmdb() {
   fi
 }
 
-image_works() { [ "$(http_code "$1/$TEST_IMAGE_PATH")" = 200 ]; }
+# full: картинка дошла целиком; cut: оборвалась; none: адрес не отвечает.
+# Некоторые провайдеры замораживают соединение после первых ~20 КБ: мелкие постеры видны, фоны пустые
+image_state() {
+  local code rc=0
+  code="$(curl -s -o /dev/null -m 20 --speed-limit 1000 --speed-time 5 -w '%{http_code}' "$1/$TEST_IMAGE_PATH" 2>/dev/null)" || rc=$?
+  if [ "$code" != 200 ]; then echo none; elif [ "$rc" = 0 ]; then echo full; else echo cut; fi
+}
+
+IMAGE_IDS=(tmdb imagetmdb cub)
+IMAGE_HOSTS=(https://image.tmdb.org https://imagetmdb.com https://imagetmdb.cub.black)
+IMAGE_STATES=()
+
+check_image_hosts() {
+  local i tmp pids=()
+  tmp="$(mktemp -d)"
+  for i in 0 1 2; do image_state "${IMAGE_HOSTS[i]}" > "$tmp/$i" & pids+=($!); done
+  wait "${pids[@]}" || true
+  for i in 0 1 2; do IMAGE_STATES[i]="$(cat "$tmp/$i")"; done
+  rm -rf -- "$tmp"
+}
+
+best_images() { # номер первого источника, который отдаёт картинки целиком
+  local i
+  for i in 0 1 2; do if [ "${IMAGE_STATES[i]}" = full ]; then echo "$i"; return; fi; done
+}
 
 ask_images() {
   step "Откуда брать постеры"
   if [ -z "$IMAGES" ]; then
-    local def=1 n own
-    if ! image_works "https://image.tmdb.org"; then
-      warn "Официальный адрес картинок отсюда не открывается"
-      def=2
-    fi
-    choose n "Источник картинок" "$def" \
-      "image.tmdb.org: официальный" \
-      "imagetmdb.com: зеркало" \
-      "cub.black: зеркало" \
-      "Свой адрес"
+    local def n own i names=("image.tmdb.org: официальный" "imagetmdb.com: зеркало" "cub.black: зеркало")
+    info "Проверяю, что открывается с этого сервера…"
+    check_image_hosts
+    for i in 0 1 2; do
+      case "${IMAGE_STATES[i]}" in
+        cut)  names[i]+=" (отсюда большие картинки обрываются)" ;;
+        none) names[i]+=" (отсюда не открывается)" ;;
+      esac
+    done
+    def="$(best_images)"; def=$((${def:-0} + 1))
+    choose n "Источник картинок" "$def" "${names[@]}" "Свой адрес"
     case "$n" in
       1) IMAGES=tmdb ;;
       2) IMAGES=imagetmdb ;;
@@ -466,7 +495,17 @@ ask_images() {
     cub)       IMAGE_HOST="https://imagetmdb.cub.black" ;;
     *)         valid_url "$IMAGES" || die "Неверный источник картинок: $IMAGES"; IMAGE_HOST="${IMAGES%/}" ;;
   esac
-  if image_works "$IMAGE_HOST"; then ok "Постеры: $IMAGE_HOST"; else warn "$IMAGE_HOST сейчас не отвечает. Адрес сохранён, его можно сменить позже"; fi
+  local state best
+  state="$(image_state "$IMAGE_HOST")"
+  case "$state" in
+    full) ok "Постеры: $IMAGE_HOST"; return ;;
+    cut)  warn "$IMAGE_HOST обрывает большие картинки: постеры будут, а фоны останутся пустыми" ;;
+    *)    warn "$IMAGE_HOST сейчас не отвечает" ;;
+  esac
+  if [ ${#IMAGE_STATES[@]} = 0 ]; then check_image_hosts; fi
+  best="$(best_images)"
+  if [ -n "$best" ]; then info "Отсюда хорошо открывается ${IMAGE_HOSTS[best]#https://} (MOVIXIO_IMAGES=${IMAGE_IDS[best]})"; fi
+  info "Адрес сохранён, сменить его можно так: sudo bash install.sh --reconfigure"
 }
 
 # Видеокарты, которые умеют кодировать видео: AMD и Intel через VA-API, NVIDIA через NVENC
@@ -960,7 +999,12 @@ explain_pull() {
 
 launch() {
   step "Загрузка и запуск"
-  local what=(); if [ "${MOVIXIO_SKIP_PULL:-0}" = 1 ]; then what=(postgres); fi
+  local what=() v img id old=()
+  if [ "${MOVIXIO_SKIP_PULL:-0}" = 1 ]; then what=(postgres); fi
+  for v in MOVIXIO_IMAGE MOVIXIO_ABR_IMAGE; do
+    img="$(env_value "$v")"; [ -n "$img" ] || continue
+    id="$(image_id "$img")"; [ -z "$id" ] || old+=("$img $id")
+  done
   if ! compose pull ${what[@]+"${what[@]}"}; then
     explain_pull
     die "Не удалось скачать образы. Проверьте, что с сервера открываются ghcr.io и docker.io, и запустите скрипт снова"
@@ -968,6 +1012,11 @@ launch() {
   compose up -d --remove-orphans
   if wait_ready; then
     ok "Movixio работает"
+    # прежняя версия занимает ~3 ГБ. Образ, который ещё нужен какому-то контейнеру, Docker не удалит
+    for v in ${old[@]+"${old[@]}"}; do
+      id="${v#* }"
+      if [ "$(image_id "${v% *}")" != "$id" ] && docker image rm "$id" >/dev/null 2>&1; then info "Прежняя версия удалена с диска"; fi
+    done
     check_transcode
   else
     warn "Movixio пока не ответил. Что происходит: docker logs --tail 100 movixio"

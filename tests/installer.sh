@@ -61,6 +61,7 @@ stub id     <<'S'
 echo "${STUB_UID:-0}"
 S
 stub chown    <<< '#!/bin/sh'
+stub df       <<< $'#!/bin/sh\necho; echo "/dev/x 99999999 1 $((${STUB_DISK:-50000} * 1024)) 1% /"'
 stub hostname <<< $'#!/bin/sh\nexit 1'
 stub sleep    <<< '#!/bin/sh'
 stub systemctl <<< '#!/bin/sh'
@@ -76,6 +77,8 @@ case "$*" in
   "pull -q"*) if [ -n "$STUB_DENIED" ]; then echo "Error response from daemon: error from registry: unauthorized"; exit 1; fi ;;
   *" pull"*) exit "${STUB_PULL:-0}" ;;
   "container inspect"*) exit "${STUB_STARTED:-0}" ;;
+  "image inspect"*) [ -n "$STUB_IMAGE" ] || exit 1
+    if [ "$STUB_IMAGE" = new ] && grep -q "^compose.* pull" "$STUB_LOG"; then echo sha256:new; else echo sha256:old; fi ;;
 esac
 S
 stub curl <<'S'
@@ -87,7 +90,7 @@ while [ $# -gt 0 ]; do
     -K) read -r _ _ url; url="${url//\"/}" ;;
     -x) shift; proxy="$1" ;;
     -w) code=1; shift ;;
-    -o|-m) shift ;;
+    -o|-m|--speed-limit|--speed-time) shift ;;
     http*) url="$1" ;;
   esac
   shift
@@ -100,6 +103,7 @@ case "$url" in
   https://api.telegram.org/bot*) [[ "$url" == *"$STUB_TOKEN/getMe" ]] && echo '{"ok":true,"result":{"username":"TestBot"}}' || echo '{"ok":false}' ;;
   https://api.telegram.org*) if [ -n "$proxy" ]; then answer "$([[ "$proxy" == *:1080 ]] && echo 302 || echo 000)" ""; else answer "${STUB_TG:-302}" ""; fi ;;
   https://image.tmdb.org/*) answer "${STUB_IMG:-200}" "" ;;
+  https://imagetmdb.com/*) answer 200 ""; [ -z "${STUB_CUT:-}" ] || exit 28 ;;
   http://127.0.0.1:*/abr/health) echo "${STUB_ABR-ok cpu}" ;;
   http://127.0.0.1:*) exit "${STUB_APP:-0}" ;;
   *) answer 200 "" ;;
@@ -201,6 +205,14 @@ part_again() {
   check "отчёты включены" conf Diagnostics.enable true
   check "номер установки создан" bash -c "grep -Eq '\"install_id\": \"[0-9a-f-]{36}\"' '$MOVIXIO_DIR/config/init.conf'"
   check "постеры cub.black" conf tmdb.imghost imagetmdb.cub.black
+  STUB_DISK=4700 STUB_IMAGE=same run "да|нет|1|1|нет|1|$((PORT + 1))" --reconfigure
+  check "образы уже скачаны: 8 ГБ не нужны" code 0
+  STUB_DISK=4700 run "да|нет|1|1|нет|1|$((PORT + 1))" --reconfigure
+  check "образов нет: места мало" has "Нужно не меньше 8 ГБ"
+  : > "$STUB_LOG"; STUB_IMAGE=same run "" --update
+  check "версия та же: образ не трогаем" hasnt "image rm" "$STUB_LOG"
+  : > "$STUB_LOG"; STUB_IMAGE=new run "" --update
+  check "прежняя версия удалена с диска" grep -qx "image rm sha256:old" "$STUB_LOG"
   sed -i 's/^terms=.*/terms=2000-01-01/' "$MOVIXIO_DIR/accepted.txt"
   run "нет" --update
   check "новые условия: обновление спрашивает снова" has "Условия изменились"
@@ -245,6 +257,14 @@ part_tmdb() {
   check "TMDB закрыт: зеркало" conf tmdb.apihost apitmdb.cub.black
   check "TMDB закрыт: ключ зеркалу без согласия не уходит" conf tmdb.api_key ""
   check "TMDB закрыт: предложено зеркало постеров" conf tmdb.imghost imagetmdb.com
+  new; export STUB_CUT=1; run "да|нет|1|2|нет|1|$PORT"
+  check "обрыв виден до выбора" has "2) imagetmdb.com: зеркало (отсюда большие картинки обрываются)"
+  check "обрыв: выбор человека сохранён" conf tmdb.imghost imagetmdb.com
+  check "обрыв: сказано, что работает" has "Отсюда хорошо открывается image.tmdb.org"
+  new; MOVIXIO_IMAGES=imagetmdb auto --port $PORT
+  check "обрыв без вопросов: сказано, что работает" has "MOVIXIO_IMAGES=tmdb"
+  new; export STUB_IMG=000; run "да|нет|1||нет|1|$PORT"; unset STUB_CUT STUB_IMG
+  check "официальный закрыт, зеркало обрывает: предложено третье" conf tmdb.imghost imagetmdb.cub.black
 }
 
 part_telegram() {
