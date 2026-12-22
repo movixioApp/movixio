@@ -1,0 +1,127 @@
+# movixio-ui
+
+The Movixio look (variant 1 of the design canvas) laid over Lampa's own screens: colours, Onest and Unbounded,
+the header with the wordmark, rows, cards, the card page, search, settings and the tab bar. The main page gets a
+hero of new releases, sections under the header, «Топ-10 за неделю» (a Lampa row) and «Подборки».
+The player stays player-ui; this plugin only gives it the red accent.
+
+It runs on phones, TVs and computers; a tablet keeps the old look (`window.__movixio_ui` ends in ` off`).
+
+A TV (Lampa's `Platform.tv()`, body class `mxu-tv`, `src/tv.css`) gets the TV canvas. Sizes are in units of the
+1920×1080 canvas, the smaller side deciding (`--u`), so a window of other proportions (16:10, 4:3, a browser's) gets
+the whole page; rows born in a window wider than 16:9 draw as many cards as it holds (Lampa's line draws 7).
+There is no head bar: its places went into the rail, and the clock (time, and the date over the hero) sits top
+right. Lampa's «head» controller is ours on a TV and hands every «go up to the head» over to the page (the hero on
+the main page, else the controller that was on). The rail is Lampa's menu, always on (`menu_always`, switched on
+once), 192 wide: the mark on top, the canvas's sections («Поиск», Главная, Фильмы, Сериалы, Мультфильмы, Моё,
+Настройки; the one on screen marked), and the profile at the bottom (UserAccount's login or Lampa's profile).
+Open, it is a 480 panel that slides out (the mark turns into the wordmark in its place: one logo) while the page
+steps aside 328 and dims (nothing cut at the panel's edge; the hero stays and stops turning), with the names,
+«Смотреть вместе» (the WatchTogether head button) and «Все разделы» (Lampa's other sections and the notices, as a
+list); → or Назад closes it back to where the remote was. One focus at a time (a white plate for a button, a white ring for a card).
+The title page is the canvas's «Карточка»: the backdrop 1264×800 top right under two gradients (the original
+picture where the box has the room) and Lampa's own lines in the canvas's look — «2026 · США, Испания», the title
+(one line from 72 down to 56, a longer one two lines from 56 down to 44), the slogan, the TMDB / IMDb / КП ratings,
+age, status and quality as chips, «1 ч 42 мин · Приключения · Мультфильм» («5 сезонов · 62 серии · … · серии по 56
+мин» for a series) — then three lines of the text (two under a two-line title), Lampa's buttons as pills (▶ «Смотреть» or «Продолжить · …», «Трейлер» taken out of
+the sources, «В Моё», round «Смотреть вместе» and «…») and a line under them (the next episode, the original title).
+Below: the tabs «Серии / Похожие / Актёры и создатели / Подробно» with the seasons after them (`mxu_ftabs`; the
+focus picks a tab, a season picks «Серии» of it) and the rows of the chosen tab (`mxu_frow`, ↑ ↓ between them):
+episodes 352×198 (still, length, «Новая», the watched bar from Lampa's timeline); «Похожие» as «Коллекция» (the
+film's series by year, «Этот фильм» marked), «Рекомендации» and «Похожие», each poster with its TMDB rating; «Актёры и
+создатели» as «Создатели» first (creator, director, writers, composer, cinematographer, producer — the roles of one
+person joined) and «Актёры», OK opening the person's page (what else they made); or «Подробно»: the poster, the slogan,
+the whole text and who made it (director or creators, writers, composer, cinematographer), the big TMDB rating with
+its bar and the vote count, IMDb / КП, up to six facts (premiere or first/next episode, length, budget, box office,
+original language, countries) and the studios' or networks' logos in white (a logo with no transparent corners is
+shown as its name instead).
+Lampa's blocks under its buttons stay off screen and its scroll mask is off: the page stands still, the row glides
+(a transform), and a row lower down lifts the page — never half way: past the tabs the page slides up whole, the
+backdrop with it, and the tabs stay at the top with the title above them (a streaming app's sticky tab bar). On a TV
+the mouse wheel walks the same buttons → tabs → rows (Lampa's own wheel would step into its hidden blocks; a
+computer's wheel scrolls, below). An 18+ title shows no
+other titles or people. OK on an episode plays it from the
+remembered release (`mx_watch.episode`) or opens Lampa's sources for its season; back from them, from a title or
+an actor the remote is on the row again.
+The main page opens on the hero (`mxu_hero` controller): new releases (cached 30 days, refreshed hourly) one at a
+time over a full-screen backdrop with kind · year · genres · country, rating and age chips, the description and
+«Смотреть» (or «Продолжить · …»), «Трейлер», «Моё», «Смотреть вместе»; → past the last button turns to the next
+title, it turns by itself after 9 s without a key, ↓ goes to the rows, ← to the rail.
+Pages of rows (main, category) get the focused card's panel on top (title, year · genres · age · rating, the
+description, its backdrop on the right), «Топ-10» numerals and wide 16:9 «Продолжить просмотр» cards (episode, time
+left, a bar). Pictures are sized for the screen: posters w500 (Lampa's «poster_size» set from w300 once, flag
+`mxu_tv_posters`), the panel's backdrop w1280, the hero's the original (w1280 on a box with < 2 GB, by
+`navigator.deviceMemory`); the server's image proxies pass TMDB's files through unchanged. Settings are two sides right of the rail: the sections stay on the left (the shown one's name and
+line, the sections in the canvas's groups and names), the section the remote stays on is shown on the right as cards
+with switches; → / OK goes in, ← / Назад comes back, Назад again closes them. Lampa's «settings» controller is ours
+on a TV (its folder list stays off screen, a section is Lampa's own component); «Плеер» shows player-ui's
+«Интерфейс плеера» as two cards; pickers are titled with their param.
+Search puts the query and Lampa's keyboard on the left (they stand still while the results are walked), the
+source tabs and the result rows on the right; → from a keyboard row's last key goes to the tabs, ← from the first
+tab back. No blur and no hero, so remote navigation stays Lampa's.
+
+«Продолжить» (`src/watch-core.js` pure logic + `src/watch.js`): every device the plugin runs on remembers which
+torrent and file a card was started from (Lampa's `torrent` / `torrent_file` events, then the player's `start`);
+the record (hash, link, release title, the file list with timeline hashes — never a position) is kept in
+localStorage `mx_watch` and on the server as row `mxw` of TimeCode's table, so another device continues it. On a TV
+the card page then shows one button first — «Продолжить · 1 сезон, 3 серия / осталось 40 мин · LostFilm · 1080p»,
+or the next episode once one is watched — plus «Другой источник» (Lampa's own «Смотреть»). One press opens the
+remembered release through Lampa's own `Torrent.start` with a «Открываем раздачу» window and presses the
+remembered file in the list, so any TorrServer works. A dead .torrent link is retried once by the info hash; a
+release the tracker updated (new hash) is matched by season + episode; an error or «Назад» ends it. Hold OK for
+«Забыть выбор раздачи». TimeCode's jump into the player on opening a card is skipped where this button exists
+(`window.lampac_resume_auto(movie)`, Modules/Sync/TimeCode/plugin.js — deploy the two together).
+
+A phone (Lampa's `true--mobile`, not a TV) gets the canvas's phone screens (`src/phone.css`, body class
+`mxu-phone`): the tab bar (its own, or player-ui's where player-ui runs its app shell), «Ещё» = Lampa's settings
+with the canvas's root (profile, Lampa's other sections, the folders in groups), folders as cards with switches,
+pickers as bottom sheets, search with «Недавние», chips on the card page, and a hero on textless posters.
+
+A computer (a desktop browser: no phone or tablet in the user agent, not Lampa's `true--mobile`; body classes
+`mxu-tv mxu-pc`, `src/pc.css` over `tv.css`) gets the TV screens made for a mouse and a keyboard. `--u` is smaller
+than a TV's — the window's width over 2560 (its height over 1300), 0.6 to 0.92 px (under 0.6 only where the
+1920×1080 canvas would not fit) — so a window holds more of the rows; text keeps a floor. The rail has no TV margin
+(144 wide) and opens under the pointer after a moment's rest (`mxu-rail-peek`), over the page, search and settings
+(Lampa hides its `.wrap` under search; here it stays, the page in it hidden); a section chosen folds it, search or
+settings closing first. What the pointer is on lights up (a card a white ring, and the panel tells about it; a
+button a lighter plate); the remote's white plate (`.focus`) and the key hints («Enter», «Esc») show only while the
+keys are in use (`mxu-kbd`), so the mouse never sees two. Lampa's «mouse» navigation (a browser's default) makes a
+click its OK and a right click the card's menu (added where it is off). The wheel walks the rows one per notch (↑
+from the first row: the hero), a sideways swipe or Shift + wheel slides a row, and search scrolls. A row under the
+pointer gets ‹ › arrows that page it by the cards that fit, less one (Lampa draws a TV row's cards as the remote
+walks right, so the cards a page needs are drawn first; a row that ends on screen gets none). A title page scrolls as
+a web page: the wheel slides it by its own steps (a short glide), as far as the chosen tab's last row whole over the
+bottom edge (a page that fits stays still), the words above stay bright, and past the tabs they stay at the top under
+the title; the keys still go row by row. «Назад» is a pill top left, over the page and that band (Esc, the browser's
+Back and a mouse's back button do the same: Lampa's history). A series' seasons are a strip of their own after the
+tabs: the tabs stay put, the seasons that do not fit go past a faded edge with ‹ ›, the chosen one is glided into
+view and is the white pill. The tabs, seasons and rows take clicks; the window resized keeps the page where it was.
+The hero gets ‹ dots › (a click turns it; the pointer on its buttons holds it). «/» opens search and
+its field takes the keys at once (one column: «Недавние» and the genres, then the sources and the results). No
+clock. Lampa's page is in quirks mode, where a bare `:hover` matches links only: hover rules name their element.
+
+A computer's own look (the canvas «Movixio — концепт для ПК»; on by default, Lampa's interface settings: «Новый вид
+для ПК» off brings the rail look above back). Body class `mxu-desk` over `mxu-tv mxu-pc`; `src/desk.css` lays out
+Lampa's pages: no rail (it is a drawer for the keys only), the pages under a 72 px top bar, posters with their names,
+the Top-10's big numbers, wide cards two posters wide, the settings a glass window over the dimmed page. The top bar,
+the main page's hero and a poster's preview are drawn by `dist/movixio-ui/desk.js`, a React 19 + Motion bundle built
+from `tools/movixio-desk` (`npm run build` there writes it here); `movixio-ui.js` loads it and talks to it through
+`window.mxu_desk` (the page, the hero's titles, the poster under the pointer, play/book/open, the glide of the page).
+The wheel glides the page (a smooth step per frame, Lampa's `Scroll.shift`); no preview pops up until the mouse
+itself moves; the keys walk rows ↔ hero ↔ top bar (controllers `mvx_hero`, `mvx_top`); Esc in search's field closes
+search (any computer). Options in the interface settings: «Стекло в панелях» (glass or plain plates: body
+`mvx-noglass`), «Анимации» (full, soft, none: `mvx-motion-soft`/`-off`; the system's reduced motion is honoured),
+«Превью при наведении» (at once, 0.3 s, 0.7 s, off). CSS names: `mvx-` (`mxd-` is player-ui's downloads).
+If the bundle fails to load, the rail look comes back by itself.
+
+Build: `node build.mjs` → `dist/movixio-ui.js` (`watch-core.js` + `movixio-ui.js` with `movixio-ui.css`,
+`phone.css`, `tv.css`, `pc.css`, `desk.css` inlined + `watch.js`) and `dist/movixio-ui/` (fonts, wordmark, mark). No
+dependencies. The desk bundle: `npm install` once, then `npm run build` in `tools/movixio-desk` →
+`dist/movixio-ui/desk.js` (deploy it next to the fonts).
+
+Tests: `node --test test/watch-core.test.mjs` (the memory's logic).
+
+Install: copy both into `lampa-main/plugins/` of the server and add
+`https://<host>/lampa-main/plugins/movixio-ui.js` to `LampaWeb.customPlugins` in init.conf.
+
+Fonts: Onest and Unbounded, SIL Open Font License 1.1 (`fonts/OFL-*.txt`).

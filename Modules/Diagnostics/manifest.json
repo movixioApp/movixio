@@ -1,0 +1,10 @@
+{
+  "enable": true,
+  "dynamic": true,
+  "tree": [
+    "Collector.cs",
+    "Controller.cs",
+    "Inbox.cs",
+    "ModInit.cs"
+  ]
+}

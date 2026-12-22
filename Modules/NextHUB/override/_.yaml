@@ -1,0 +1,11 @@
+# Merged into EVERY NextHUB site config (Root.goInit, "_" = all sites). With lowMemoryMode the merged
+# settings stay cached until midnight UTC, so an edit here needs a Lampac restart to apply at once.
+# All "Клубничка" sites go through the VPN (globalproxy "vpn" = xray SOCKS, see init.conf): page requests,
+# the built-in browser, video streams and hover previews. streamproxy also lets the server fetch sites
+# that set rchstreamproxy itself instead of asking the device (rch), whose requests would bypass the VPN.
+# Thumbnails go through /proxyimg, which init.conf sends through the VPN (serverproxy.image).
+useproxy: true
+globalnameproxy: vpn
+useproxystream: true
+streamproxy: true
+streamproxy_preview: true

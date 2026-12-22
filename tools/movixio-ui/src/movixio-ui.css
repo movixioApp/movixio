@@ -1,0 +1,1030 @@
+/* Movixio, variant 1 of the design canvas (dark #09080d, one red accent, Unbounded headings + Onest text, floating
+   glass tab bar). Laid over Lampa's own screens, so remote navigation and other plugins keep working.
+   Scope classes on <body> (movixio-ui.js): mxu = always; mxu-tv = a TV (no blur, Lampa's sizes, focus = white
+   plate); mxu-main / mxu-full = the open page. Phone rules key on Lampa's true--mobile. */
+
+body.mxu {
+  --mxu-bg: #09080d;
+  --mxu-s1: #15131b;
+  --mxu-s2: #1b1922;
+  --mxu-s3: #24212c;
+  --mxu-s4: #2b2834;
+  --mxu-text: #f4f2f7;
+  --mxu-text-2: #a8a3b4;
+  --mxu-text-3: #8b8698;
+  --mxu-soft: #d6d2de;
+  --mxu-accent: #ff3b3b;
+  --mxu-accent-soft: rgba(255, 59, 59, 0.16);
+  --mxu-danger: #ff5a5a;
+  --mxu-line: rgba(255, 255, 255, 0.09);
+  --mxu-glass: rgba(20, 18, 26, 0.45);
+  --mxu-glass-edge: rgba(255, 255, 255, 0.14);
+  --mxu-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --mxu-display: "Unbounded", "Onest", system-ui, sans-serif;
+  --mxu-text-font: "Onest", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* our player (player-ui) and the downloads screens in the app's red */
+  --mx-accent: #ff3b3b;
+  --mx-accent-2: #ff6a6a;
+  --mx-bg: #09080d;
+  --mx-card: #15131b;
+  background: var(--mxu-bg) !important;
+  color: var(--mxu-text);
+  font-family: var(--mxu-text-font);
+}
+
+body.mxu .lpx {
+  --accent: #ff3b3b;
+  --accent-grad: linear-gradient(135deg, #ff3b3b 60%, #ff6a4d);
+}
+
+body.mxu .lpx-pill--primary,
+body.mxu .lpx .lpx-pill--primary {
+  color: #09080d;
+}
+
+/* Lampa's blurred picture of the focused card behind everything: a plain dark room instead (TVs keep a dim one) */
+body.mxu .background {
+  opacity: 0 !important;
+}
+
+body.mxu.mxu-tv .background {
+  opacity: 0.22 !important;
+}
+
+body.mxu .wrap,
+body.mxu .wrap__content,
+body.mxu .activitys,
+body.mxu .activity {
+  background: transparent;
+}
+
+body.mxu ::selection {
+  background: var(--mxu-accent-soft);
+}
+
+/* ------------------------------------------------------------------ type */
+
+body.mxu .items-line__title,
+body.mxu .full-start-new__title,
+body.mxu .card__title,
+body.mxu .settings__title,
+body.mxu .head__title {
+  font-family: var(--mxu-text-font);
+}
+
+/* ------------------------------------------------------------------ header */
+
+body.mxu .head {
+  background: transparent;
+  transition: background-color 0.25s var(--mxu-ease);
+}
+
+body.mxu .head__body {
+  align-items: center;
+}
+
+body.mxu .head__title {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+body.mxu .mxu-logo {
+  display: none;
+  flex: 0 0 auto;
+  margin-right: auto;
+  height: 1.9em;
+  cursor: pointer;
+}
+
+body.mxu .mxu-logo img {
+  display: block;
+  height: 100%;
+  width: auto;
+}
+
+body.mxu.mxu-main .mxu-logo {
+  display: block;
+}
+
+body.mxu.mxu-main .head__title {
+  display: none !important;
+}
+
+/* the wordmark replaces the small logo of the header */
+body.mxu.mxu-main .head__logo-icon {
+  display: none !important;
+}
+
+body.mxu .head__action {
+  color: var(--mxu-text);
+}
+
+/* the page scrolled under the header: a solid strip so the icons stay readable */
+body.mxu.mxu-scrolled .head,
+body.mxu:not(.mxu-main):not(.mxu-full) .head {
+  background: rgba(9, 8, 13, 0.92);
+}
+
+body.mxu:not(.mxu-tv).mxu-scrolled .head,
+body.mxu:not(.mxu-tv):not(.mxu-main):not(.mxu-full) .head {
+  background: rgba(9, 8, 13, 0.72);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+}
+
+/* ------------------------------------------------------------------ rows and cards */
+
+body.mxu .items-line__title {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--mxu-text);
+}
+
+body.mxu .items-line__more {
+  background: none !important;
+  color: var(--mxu-text-2);
+  font-weight: 500;
+  padding-right: 0.2em;
+}
+
+body.mxu .items-line__more::after {
+  content: "";
+  display: inline-block;
+  width: 0.45em;
+  height: 0.45em;
+  margin-left: 0.35em;
+  border-right: 2px solid currentColor;
+  border-top: 2px solid currentColor;
+  transform: translateY(-0.08em) rotate(45deg);
+}
+
+body.mxu .items-line__more.focus {
+  color: var(--mxu-text);
+}
+
+body.mxu .card__view {
+  border-radius: 1.3em;
+  background: var(--mxu-s1);
+}
+
+body.mxu .card__img {
+  border-radius: 1.3em;
+}
+
+body.mxu .card__title {
+  font-weight: 600;
+  color: var(--mxu-text);
+}
+
+body.mxu .card__age {
+  color: var(--mxu-text-2);
+}
+
+body.mxu .card__vote {
+  background: rgba(9, 8, 13, 0.72);
+  color: var(--mxu-text);
+  font-weight: 700;
+  border-radius: 0.8em;
+}
+
+body.mxu .card__quality {
+  left: 0.6em;
+  background: rgba(9, 8, 13, 0.72);
+  color: var(--mxu-text);
+  border-radius: 0.6em;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+body.mxu .card__quality > div {
+  color: inherit;
+}
+
+body.mxu .card__type {
+  background: var(--mxu-accent);
+  color: #09080d;
+  font-weight: 700;
+}
+
+/* TV and mouse focus: a light ring (the red is kept for "now/new/playing") */
+body.mxu .card.focus .card__view::after,
+body.mxu .card.hover .card__view::after {
+  border-color: var(--mxu-text);
+  border-radius: 1.6em;
+}
+
+/* phone: the card sizes of the canvas */
+body.mxu.true--mobile .items-line__head {
+  padding: 0 20px;
+  margin-bottom: 10px;
+}
+
+body.mxu.true--mobile .items-line__title {
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+body.mxu.true--mobile .items-line__more {
+  font-size: 14px;
+  padding: 6px 0;
+}
+
+body.mxu.true--mobile .items-line {
+  padding-bottom: 26px;
+}
+
+body.mxu.true--mobile .card__view {
+  border-radius: 14px;
+}
+
+body.mxu.true--mobile .card__img {
+  border-radius: 14px;
+}
+
+body.mxu.true--mobile .card__title {
+  font-size: 14px;
+  line-height: 18px;
+  margin-top: 8px;
+}
+
+body.mxu.true--mobile .card__age {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* the week's top ten: tall outlined numerals beside the posters */
+body.mxu .mxu-line--top .items-cards,
+body.mxu .mxu-line--top .scroll__body {
+  counter-reset: mxutop;
+}
+
+body.mxu .mxu-line--top .card {
+  counter-increment: mxutop;
+  position: relative;
+  padding-left: 4.6em;
+}
+
+body.mxu .mxu-line--top .card::before {
+  content: counter(mxutop);
+  position: absolute;
+  left: 0;
+  bottom: 1.6em;
+  z-index: 0;
+  font-family: var(--mxu-display);
+  font-weight: 800;
+  font-size: 9.5em;
+  line-height: 1;
+  letter-spacing: -0.06em;
+  color: var(--mxu-bg);
+  -webkit-text-stroke: 2px var(--mxu-accent);
+  pointer-events: none;
+}
+
+body.mxu .mxu-line--top .card__view {
+  position: relative;
+  z-index: 1;
+  box-shadow: -1em 0 2em rgba(0, 0, 0, 0.5);
+}
+
+body.mxu .mxu-line--top .card__title,
+body.mxu .mxu-line--top .card__age {
+  position: relative;
+  z-index: 1;
+}
+
+body.mxu .mxu-line--top .card__title,
+body.mxu .mxu-line--top .card__age {
+  display: none;
+}
+
+body.mxu .mxu-line--top .card::before {
+  bottom: -0.12em;
+}
+
+body.mxu.true--mobile .mxu-line--top .card {
+  width: 170px !important;
+  box-sizing: border-box;
+  padding-left: 58px;
+}
+
+body.mxu.true--mobile .mxu-line--top .card::before {
+  font-size: 128px;
+  bottom: -18px;
+  left: -2px;
+}
+
+/* «Подборки»: genre tiles, two columns on a phone, four on a larger screen */
+.mxu-section {
+  padding: 0 1.5em 2.4em;
+}
+
+.mxu-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1em;
+}
+
+.mxu-section__title {
+  margin: 0;
+  font-family: var(--mxu-text-font);
+  font-size: 1.6em;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--mxu-text);
+}
+
+.mxu-collections__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1em;
+}
+
+.mxu-collections .mxu-tile {
+  height: auto;
+  aspect-ratio: 16 / 6;
+}
+
+body.mxu.true--mobile .mxu-section {
+  padding: 0 20px 26px;
+}
+
+body.mxu.true--mobile .mxu-section__head {
+  margin-bottom: 10px;
+}
+
+body.mxu.true--mobile .mxu-section__title {
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+body.mxu.true--mobile .mxu-collections__grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+body.mxu.true--mobile .mxu-collections .mxu-tile {
+  aspect-ratio: auto;
+  height: 96px;
+  border-radius: 16px;
+}
+
+/* ------------------------------------------------------------------ the hero of the main page */
+
+.mxu-hero {
+  position: relative;
+  overflow: hidden;
+  background: var(--mxu-bg);
+  color: var(--mxu-text);
+  font-family: var(--mxu-text-font);
+}
+
+.mxu-hero__track {
+  display: flex;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.mxu-hero__track::-webkit-scrollbar {
+  display: none;
+}
+
+.mxu-slide {
+  position: relative;
+  flex: 0 0 100%;
+  height: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  overflow: hidden;
+}
+
+.mxu-slide__img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 35%;
+  opacity: 0;
+  transition: opacity 0.5s var(--mxu-ease);
+}
+
+.mxu-slide__img.is-loaded {
+  opacity: 1;
+}
+
+.mxu-slide__shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(9, 8, 13, 0.7) 0%, rgba(9, 8, 13, 0) 28%, rgba(9, 8, 13, 0) 44%, rgba(9, 8, 13, 0.86) 74%, #09080d 100%);
+}
+
+.mxu-slide__body {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 46px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.mxu-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 14px;
+  box-sizing: border-box;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.mxu-badge::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--mxu-accent);
+}
+
+.mxu-slide__title {
+  margin: 0;
+  max-width: 100%;
+  font-family: var(--mxu-display);
+  font-weight: 800;
+  font-size: 44px;
+  line-height: 0.98;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-wrap: balance;
+}
+
+.mxu-slide__title.is-long {
+  font-size: 34px;
+}
+
+.mxu-slide__title.is-longer {
+  font-size: 27px;
+}
+
+.mxu-slide__meta {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--mxu-soft);
+}
+
+.mxu-slide__actions {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.mxu-btn {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.14s var(--mxu-ease), background-color 0.2s var(--mxu-ease), opacity 0.2s var(--mxu-ease);
+}
+
+.mxu-btn:active {
+  transform: scale(0.97);
+}
+
+.mxu-btn--play {
+  flex: 1 1 auto;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--mxu-text);
+  color: var(--mxu-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.mxu-btn--play svg {
+  width: 18px;
+  height: 18px;
+}
+
+.mxu-btn--icon {
+  flex: 0 0 52px;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.12);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  color: var(--mxu-text);
+  display: grid;
+  place-items: center;
+}
+
+.mxu-btn--icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.mxu-btn--icon.is-on {
+  background: var(--mxu-text);
+  color: var(--mxu-bg);
+}
+
+.mxu-dots {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 22px;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.mxu-dots span {
+  width: 4px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.35);
+  transition: width 0.3s var(--mxu-ease), background-color 0.3s var(--mxu-ease);
+}
+
+.mxu-dots span.is-on {
+  width: 20px;
+  background: var(--mxu-accent);
+}
+
+/* sections under the header: Всё / Фильмы / Сериалы / Мультфильмы / Аниме */
+.mxu-cats {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--mxu-head-h, 52px) + 4px);
+  left: 0;
+  right: 0;
+  display: flex;
+  gap: 4px;
+  padding: 0 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+
+.mxu-cats::-webkit-scrollbar {
+  display: none;
+}
+
+.mxu-cat {
+  flex: 0 0 auto;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 20px;
+  background: none;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 15px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+}
+
+.mxu-cat.is-on {
+  padding: 0 16px;
+  background: rgba(255, 255, 255, 0.18);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* a skeleton while the first slide loads (the room's colour, a soft sweep) */
+.mxu-hero.is-empty .mxu-slide__body {
+  opacity: 0;
+}
+
+.mxu-skel {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.05) 50%, rgba(255, 255, 255, 0) 70%) var(--mxu-s1);
+  background-size: 200% 100%;
+  animation: mxu-sweep 1.4s linear infinite;
+}
+
+@keyframes mxu-sweep {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+
+/* phone portrait: the canvas's 390 × 640 */
+body.mxu.true--mobile .mxu-hero {
+  height: min(164vw, 82vh);
+  min-height: 480px;
+  margin-bottom: 18px;
+}
+
+/* the hero starts under the header */
+body.mxu.true--mobile.mxu-main .wrap__content {
+  padding-top: 0 !important;
+}
+
+body.mxu.true--mobile.mxu-main .activity--active .scroll__body > .items-line:first-of-type {
+  margin-top: 0;
+}
+
+/* larger screens: a wide banner, the text on the left */
+body.mxu:not(.true--mobile) .mxu-hero {
+  height: min(70vh, 44vw);
+  min-height: 320px;
+  margin: 0 0 1.6em;
+  border-radius: 0 0 0 0;
+}
+
+body.mxu:not(.true--mobile) .mxu-slide__img {
+  object-position: 50% 25%;
+}
+
+body.mxu:not(.true--mobile) .mxu-slide__shade {
+  background:
+    linear-gradient(90deg, rgba(9, 8, 13, 0.92) 0%, rgba(9, 8, 13, 0.55) 34%, rgba(9, 8, 13, 0) 62%),
+    linear-gradient(180deg, rgba(9, 8, 13, 0) 55%, #09080d 100%);
+}
+
+body.mxu:not(.true--mobile) .mxu-slide__body {
+  left: 3em;
+  right: auto;
+  width: min(36em, 46%);
+  bottom: 3.4em;
+}
+
+body.mxu:not(.true--mobile) .mxu-slide__title {
+  font-size: 3.6em;
+}
+
+body.mxu:not(.true--mobile) .mxu-slide__title.is-long {
+  font-size: 2.9em;
+}
+
+body.mxu:not(.true--mobile) .mxu-slide__title.is-longer {
+  font-size: 2.3em;
+}
+
+body.mxu:not(.true--mobile) .mxu-slide__actions {
+  width: auto;
+}
+
+body.mxu:not(.true--mobile) .mxu-btn--play {
+  flex: 0 0 auto;
+  padding: 0 28px;
+}
+
+body.mxu:not(.true--mobile) .mxu-dots {
+  justify-content: flex-start;
+  left: 3em;
+  bottom: 1.6em;
+}
+
+body.mxu:not(.true--mobile) .mxu-cats {
+  display: none;
+}
+
+.mxu-hero__nav {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  width: 44px;
+  height: 44px;
+  margin-top: -22px;
+  border-radius: 22px;
+  border: 1px solid var(--mxu-glass-edge);
+  background: var(--mxu-glass);
+  color: #fff;
+  display: none;
+  place-items: center;
+  cursor: pointer;
+}
+
+.mxu-hero__nav svg {
+  width: 20px;
+  height: 20px;
+}
+
+.mxu-hero__nav--prev { left: 1em; }
+.mxu-hero__nav--next { right: 1em; }
+
+@media (hover: hover) and (pointer: fine) {
+  body.mxu:not(.true--mobile) .mxu-hero:hover .mxu-hero__nav {
+    display: grid;
+  }
+}
+
+/* ------------------------------------------------------------------ the card page (full) */
+
+body.mxu .full-start-new__title {
+  font-family: var(--mxu-display);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+body.mxu .full-start__rate,
+body.mxu .full-start__pg,
+body.mxu .full-start__status {
+  border: 0;
+  border-radius: 0.8em;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--mxu-text);
+  font-weight: 600;
+}
+
+body.mxu .full-start__rate .source--name {
+  color: var(--mxu-text-2);
+}
+
+body.mxu .full-start-new__details,
+body.mxu .full-start-new__head {
+  color: var(--mxu-text-2);
+}
+
+body.mxu .full-start-new__split {
+  color: var(--mxu-text-3);
+}
+
+body.mxu .full-start__button {
+  border-radius: 1.4em;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--mxu-text);
+}
+
+body.mxu .full-start__button.focus {
+  background: var(--mxu-text);
+  color: var(--mxu-bg);
+}
+
+body.mxu .full-start__button.button--play {
+  background: var(--mxu-text);
+  color: var(--mxu-bg);
+  border-color: transparent;
+}
+
+body.mxu .full-descr__text {
+  color: #cfcbd7;
+}
+
+body.mxu .full-episode__img,
+body.mxu .full-episode {
+  border-radius: 1em;
+}
+
+/* ------------------------------------------------------------------ search */
+
+body.mxu .search {
+  background: var(--mxu-bg);
+}
+
+body.mxu .search__input {
+  border-radius: 1.4em;
+  background: var(--mxu-s1);
+  border: 1px solid var(--mxu-line);
+  color: var(--mxu-text);
+}
+
+body.mxu .search__input.focus,
+body.mxu .simple-keyboard-input.focus + .search__input {
+  border-color: var(--mxu-accent);
+}
+
+body.mxu .search-source {
+  border-radius: 2em;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--mxu-text-2);
+}
+
+body.mxu .search-source.active {
+  background: var(--mxu-text);
+  color: var(--mxu-bg);
+}
+
+body.mxu .search-source.focus {
+  box-shadow: 0 0 0 2px var(--mxu-text);
+}
+
+body.mxu .search-history-key {
+  border-radius: 2em;
+  background: var(--mxu-s1);
+  border: 1px solid var(--mxu-line);
+}
+
+/* genres under an empty search */
+.mxu-genres {
+  margin: 8px 0 0;
+  padding: 0 1.5em 2em;
+}
+
+.mxu-genres__title {
+  margin: 0 0 12px;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--mxu-text);
+}
+
+.mxu-genres__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+body.mxu:not(.true--mobile) .mxu-genres__grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.mxu-tile {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  text-align: left;
+  height: 84px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--mxu-s1);
+  color: #fff;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.14s var(--mxu-ease);
+}
+
+.mxu-tile:active {
+  transform: scale(0.97);
+}
+
+.mxu-tile img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.4s var(--mxu-ease);
+}
+
+.mxu-tile img.is-loaded {
+  opacity: 1;
+}
+
+.mxu-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(9, 8, 13, 0.9) 0%, rgba(9, 8, 13, 0.25) 100%);
+}
+
+.mxu-tile span {
+  position: absolute;
+  z-index: 1;
+  left: 14px;
+  right: 10px;
+  bottom: 12px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.mxu-tile.focus,
+.mxu-tile:focus-visible {
+  outline: 3px solid var(--mxu-text);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ settings */
+
+body.mxu .settings__content,
+body.mxu .selectbox__content,
+body.mxu .modal__content {
+  background: var(--mxu-s2) !important;
+  color: var(--mxu-text);
+}
+
+body.mxu .settings__title,
+body.mxu .selectbox__title,
+body.mxu .modal__title {
+  font-family: var(--mxu-display);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+body.mxu .settings-folder.focus,
+body.mxu .settings-param.focus,
+body.mxu .selectbox-item.focus,
+body.mxu .selector.focus .settings-folder {
+  background: var(--mxu-text);
+  color: var(--mxu-bg);
+  border-radius: 0.9em;
+}
+
+body.mxu .settings-folder.focus .settings-folder__icon,
+body.mxu .settings-folder.focus svg {
+  color: var(--mxu-bg);
+}
+
+body.mxu .settings-param__value {
+  color: var(--mxu-text-2);
+}
+
+body.mxu .settings-param.focus .settings-param__value,
+body.mxu .settings-param.focus .settings-param__descr {
+  color: rgba(9, 8, 13, 0.7);
+}
+
+body.mxu .settings-param__descr {
+  color: var(--mxu-text-3);
+}
+
+body.mxu .settings-param-title > span {
+  color: var(--mxu-text-2);
+  font-weight: 600;
+}
+
+body.mxu .selectbox-item__checkbox,
+body.mxu .selectbox-item--checked .selectbox-item__title {
+  color: var(--mxu-text);
+}
+
+/* ------------------------------------------------------------------ menu (Lampa's side menu) */
+
+body.mxu .menu {
+  background: transparent;
+}
+
+body.mxu .menu__item {
+  border-radius: 1em;
+  color: var(--mxu-text);
+}
+
+body.mxu .menu__item.focus,
+body.mxu .menu__item.hover {
+  background: var(--mxu-text);
+  color: var(--mxu-bg);
+}
+
+/* ------------------------------------------------------------------ TV: no blur, focus = a white plate */
+
+/* a computer's own look (desk.css) keeps its glass, unless «Стекло в панелях» is off */
+body.mxu.mxu-tv:not(.mxu-desk) *,
+body.mxu.mxu-tv:not(.mxu-desk) *::before,
+body.mxu.mxu-tv:not(.mxu-desk) *::after,
+body.mxu.mxu-desk.mvx-noglass *,
+body.mxu.mxu-desk.mvx-noglass *::before,
+body.mxu.mxu-desk.mvx-noglass *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+body.mxu.mxu-tv .navigation-bar__body {
+  background: var(--mxu-s2) !important;
+}
+
+/* ------------------------------------------------------------------ motion */
+
+@media (prefers-reduced-motion: reduce) {
+  .mxu-skel {
+    animation: none;
+  }
+  .mxu-slide__img,
+  .mxu-tile img {
+    transition: none;
+  }
+  .mxu-btn:active,
+  .mxu-tile:active {
+    transform: none;
+  }
+}

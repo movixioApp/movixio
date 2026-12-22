@@ -1,0 +1,26 @@
+# В сборку попадает только то, что перечислено
+**
+
+!LICENSE
+!NOTICE.md
+!Directory.Packages.props
+!Directory.Build.props
+!Directory.Build.targets
+!config/**
+!Core/**
+!Modules/**
+!Online/**
+!SISI/**
+!Shared/**
+!tools/player-ui/**
+!tools/movixio-desk/**
+!tools/movixio-ui/**
+
+**/bin/**
+**/obj/**
+**/node_modules/**
+**/dist/**
+**/cache/**
+**/database/**
+**/.playwright/**
+**/.git/**

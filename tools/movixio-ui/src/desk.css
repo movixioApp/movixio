@@ -1,0 +1,1213 @@
+/* Movixio's own look on a computer (body.mxu.mxu-tv.mxu-pc.mxu-desk: tv.css and pc.css, then this), the canvas
+   «Movixio — концепт для ПК». The React bundle desk.js (tools/movixio-desk) draws the top bar, the main page's hero
+   and the preview on hover; this file lays out Lampa's own pages under them:
+   - no rail: the top bar holds the sections; the rail comes only as the keys' drawer (Lampa's menu--open);
+   - the page under the top bar (72), side margins that grow with the window, the hero full-bleed under the bar;
+   - posters at 176 (a 1920 window) with their names under them, «Продолжить» 320×180, «Топ-10» numbers outlined;
+   - the pointer: a poster lifts a little and its edge lights up (the preview comes from desk.js);
+   - glass (a blurred plate) where the canvas has it; body.mvx-noglass: plain plates.
+   Sizes are CSS pixels (a computer's screen at arm's length), not the TV's --u. Motion: transform/opacity only,
+   150–250 ms, the strong ease-out; reduced motion and «Без анимаций» keep the fades only. */
+
+body.mxu.mxu-desk {
+  --mvx-top-h: 72px;
+  --mvx-pad: clamp(24px, 3.4vw, 72px);
+  --mvx-poster: clamp(140px, 9.2vw, 236px);
+  --mvx-grid: clamp(150px, 11.2vw, 260px);
+  --mvx-gap: clamp(12px, 0.85vw, 20px);
+  --mvx-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --mvx-glass: rgba(24, 21, 32, 0.62);
+  --mvx-glass-strong: rgba(24, 21, 32, 0.78);
+  --mvx-blur: blur(20px) saturate(140%);
+  --mvx-edge: rgba(255, 255, 255, 0.12);
+  --mvx-muted: #a8a3b4;
+  --mxu-rail: 0px !important;
+}
+
+body.mxu.mxu-desk.mvx-noglass {
+  --mvx-glass: #1b1922;
+  --mvx-glass-strong: #1b1922;
+  --mvx-blur: none;
+}
+
+/* the bundle didn't come (a blocked file): movixio-ui takes mxu-desk away and the rail's look stays */
+
+/* ------------------------------------------------------------------ no rail: the keys' drawer only */
+
+/* Lampa sizes its pages by the left menu's width (frameUpdate: the window less .wrap__left when menu--always): the
+   menu has no width here, so the pages take the whole window; its panel and items slide out over the page when the
+   keys open it (menu--open) and are hidden otherwise. */
+body.mxu.mxu-tv.mxu-pc.mxu-desk.menu--always .wrap__left {
+  position: fixed !important;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 60;
+  width: 0 !important;
+  overflow: visible !important;
+  visibility: hidden;
+  transition: visibility 0s linear 250ms;
+}
+
+body.mxu.mxu-tv.mxu-pc.mxu-desk.menu--always.menu--open .wrap__left {
+  visibility: visible;
+  transition: visibility 0s;
+}
+
+body.mxu.mxu-tv.mxu-pc.mxu-desk.menu--always .wrap__left::before,
+body.mxu.mxu-tv.mxu-pc.mxu-desk.menu--always .wrap__left > .scroll {
+  opacity: 1;
+  transform: translate3d(-100%, 0, 0) !important;
+  transition: transform 250ms var(--mvx-ease) !important;
+}
+
+body.mxu.mxu-tv.mxu-pc.mxu-desk.menu--always.menu--open .wrap__left::before,
+body.mxu.mxu-tv.mxu-pc.mxu-desk.menu--always.menu--open .wrap__left > .scroll {
+  transform: none !important;
+}
+
+body.mxu.mxu-tv.mxu-pc.mxu-desk.menu--always .wrap__left > .scroll {
+  width: calc(440 * var(--u)) !important;
+}
+
+body.mxu.mxu-tv.mxu-pc.mxu-desk.menu--always .wrap__content,
+body.mxu.mxu-tv.mxu-pc.mxu-desk.menu--always.menu--open .wrap__content {
+  margin-left: 0 !important;
+  transform: none !important;
+}
+
+body.mxu.mxu-tv.mxu-pc.mxu-desk.menu--always.menu--open .wrap__content {
+  opacity: 0.35;
+}
+
+/* the drawer: its names always (no folded rail to unfold) */
+body.mxu.mxu-tv.mxu-pc.mxu-desk.menu--always .menu__text,
+body.mxu.mxu-tv.mxu-pc.mxu-desk .mxu-rail-me__text {
+  opacity: 1;
+}
+
+body.mxu.mxu-tv.mxu-pc.mxu-desk.menu--always .menu__item,
+body.mxu.mxu-tv.mxu-pc.mxu-desk .mxu-rail-me {
+  width: calc(360 * var(--u));
+}
+
+body.mxu.mxu-tv.mxu-pc.mxu-desk .mxu-rail-mark__m {
+  opacity: 0;
+}
+
+body.mxu.mxu-tv.mxu-pc.mxu-desk .mxu-rail-mark__w {
+  opacity: 1;
+}
+
+/* ------------------------------------------------------------------ the pages under the top bar */
+
+/* a page's own list: from the window's top (the top bar floats over it), its first row under the bar */
+body.mxu.mxu-desk .activity__body > div > .scroll > .scroll__content {
+  padding-top: calc(var(--mvx-top-h) + 12px) !important;
+  padding-bottom: 48px !important;
+}
+
+/* the main page: the hero is the first thing in the list, under the transparent bar */
+body.mxu.mxu-desk .mvx-hero-host {
+  position: relative;
+  margin-top: calc(-1 * (var(--mvx-top-h) + 12px));
+  margin-bottom: -40px;
+  z-index: 0;
+}
+
+/* the hero's pull upward stays its own: without this the list's top went up with it (the margins collapse), and Lampa,
+   counting a row's place from the list's top, put the row the keys came to under the bar */
+body.mxu.mxu-desk .scroll__body.mvx-hero-list {
+  display: flow-root;
+}
+
+/* the wheel's glide (movixio-ui.js deskGlideTo): the list's own transform transition, run by the compositor; each notch
+   retargets it from where it is (a strong ease-out: it answers at once, settles softly). Lampa's «notransition»
+   flick on every move must not cut it. A clear shield over the list takes the pointer meanwhile: the posters passing
+   under a resting pointer no longer re-hover (each did a focus, a ring, a row's arrows). A shield, not pointer-events
+   on the list: that one is inherited, so turning it on and off restyled every element of the page */
+body.mxu.mxu-desk .scroll.mvx-glide > .scroll__content > .scroll__body {
+  transition: transform 0.42s cubic-bezier(0.23, 1, 0.32, 1) !important;
+}
+
+body.mxu.mxu-desk .activity__body > div:not(.mxu-ft-page) > .scroll {
+  position: relative;
+}
+
+body.mxu.mxu-desk .activity__body > div:not(.mxu-ft-page) > .scroll.mvx-glide::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+}
+
+body.mxu.mxu-desk .mvx-hero-host:empty {
+  height: min(72vh, 760px);
+}
+
+/* the rows over the hero's fade */
+body.mxu.mxu-desk .mvx-hero-host ~ .items-line,
+body.mxu.mxu-desk .mvx-hero-host ~ * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Lampa's ambient backdrop (a blurred poster of the focused card) stays off: the hero and the title page have their
+   own pictures, the rows lie on the app's black */
+body.mxu.mxu-desk .background {
+  display: none !important;
+}
+
+/* ------------------------------------------------------------------ rows */
+
+body.mxu.mxu-desk .items-line {
+  padding-bottom: clamp(20px, 2.2vw, 40px);
+}
+
+body.mxu.mxu-desk .items-line__head {
+  padding: 0 var(--mvx-pad) !important;
+  margin-bottom: 12px;
+}
+
+body.mxu.mxu-desk .items-line__title {
+  font: 700 clamp(18px, 1.15vw, 26px) / 1.3 var(--mxu-text-font) !important;
+  letter-spacing: -0.005em;
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-desk .items-line__body > .scroll > .scroll__content {
+  padding-left: var(--mvx-pad) !important;
+  padding-right: var(--mvx-pad) !important;
+}
+
+/* posters with their names under them */
+body.mxu.mxu-desk .items-line .card:not(.card--wide):not(.card--collection):not(.mxu-wide) {
+  width: var(--mvx-poster) !important;
+  margin-right: var(--mvx-gap) !important;
+}
+
+body.mxu.mxu-desk .card .card__view {
+  border-radius: 12px;
+}
+
+/* the picture takes its frame's corners (Lampa's own are 1.3em: its frame showed at the corners) */
+body.mxu.mxu-desk .card .card__img {
+  border-radius: inherit;
+}
+
+/* a poster still coming: a quiet plate (no sweep: a page holds hundreds of them), then the picture fades in */
+body.mxu.mxu-desk .card:not(.card--loaded) .card__img {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+}
+
+body.mxu.mxu-desk .card.card--loaded .card__img {
+  animation: mvx-img-in 280ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@keyframes mvx-img-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+body.mxu.mxu-desk.mvx-motion-off .card.card--loaded .card__img {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.mxu.mxu-desk .card.card--loaded .card__img {
+    animation: none;
+  }
+}
+
+body.mxu.mxu-desk .card:not(.mxu-wide) .card__title {
+  display: block !important;
+  margin-top: 10px;
+  font: 600 clamp(13px, 0.78vw, 17px) / 1.3 var(--mxu-text-font) !important;
+  color: var(--mxu-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.mxu.mxu-desk .card:not(.mxu-wide) .card__age {
+  display: block !important;
+  margin-top: 3px;
+  font: 400 clamp(12px, 0.68vw, 15px) / 1.3 var(--mxu-text-font) !important;
+  color: var(--mvx-muted);
+}
+
+/* a poster's marks at a desk's size: the quality and «TV» small at the corners, the rating a quiet chip */
+body.mxu.mxu-desk .card__vote {
+  right: 8px !important;
+  bottom: 8px !important;
+  padding: 5px 7px !important;
+  font-size: 12px !important;
+  line-height: 1 !important;
+  border-radius: 7px !important;
+  background: rgba(9, 8, 13, 0.74);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+body.mxu.mxu-desk .card__quality {
+  left: 8px !important;
+  bottom: 8px !important;
+  padding: 4px 6px !important;
+  font-size: 10px !important;
+  line-height: 1 !important;
+  border-radius: 6px !important;
+}
+
+body.mxu.mxu-desk .card__type {
+  left: 8px !important;
+  top: 8px !important;
+  padding: 4px 6px !important;
+  font-size: 10px !important;
+  line-height: 1 !important;
+  border-radius: 6px !important;
+}
+
+/* a row's «Ещё»: quiet, the canvas's «Смотреть все ›» */
+body.mxu.mxu-desk .items-line__more {
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  padding: 6px 2px 6px 10px !important;
+  color: var(--mvx-muted);
+  transition: color 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  body.mxu.mxu-desk:not(.mxu-kbd) .items-line__more:hover {
+    color: var(--mxu-text);
+  }
+}
+
+/* the pointer: the poster rises a little, its edge lights up; the keys keep the white ring (mxu-kbd) */
+body.mxu.mxu-desk .card {
+  transition: transform 200ms var(--mvx-ease);
+}
+
+body.mxu.mxu-desk .card .card__view::after {
+  transition: border-color 200ms var(--mvx-ease), box-shadow 200ms var(--mvx-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  body.mxu.mxu-desk:not(.mxu-kbd) .card:hover {
+    transform: translate3d(0, -4px, 0);
+  }
+
+  body.mxu.mxu-desk:not(.mxu-kbd) .card:hover .card__view::after {
+    border-color: rgba(255, 255, 255, 0.55);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  }
+}
+
+/* the keys' focus: Lampa's ×1.06 ring, a little calmer at a desk's distance */
+body.mxu.mxu-desk.mxu-kbd .card.focus {
+  transform: scale(1.04);
+}
+
+body.mxu.mxu-desk:not(.mxu-kbd) .card.focus {
+  transform: none;
+}
+
+body.mxu.mxu-desk:not(.mxu-kbd) .card.focus .card__view::after {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* «Продолжить просмотр»: 320×180 with the title and what comes next on the still */
+body.mxu.mxu-desk .mxu-line--continue .card.mxu-wide {
+  width: clamp(260px, 16.7vw, 400px) !important;
+  margin-right: var(--mvx-gap) !important;
+}
+
+body.mxu.mxu-desk .mxu-line--continue .card.mxu-wide .card__view {
+  border-radius: 12px;
+}
+
+body.mxu.mxu-desk .mxu-wide__text {
+  left: 14px;
+  right: 14px;
+  bottom: 14px;
+}
+
+body.mxu.mxu-desk .mxu-wide__title {
+  font: 700 clamp(14px, 0.8vw, 18px) / 1.25 var(--mxu-text-font);
+}
+
+body.mxu.mxu-desk .mxu-wide__line {
+  margin-top: 2px;
+  font: 400 clamp(12px, 0.7vw, 15px) / 1.3 var(--mxu-text-font);
+}
+
+body.mxu.mxu-desk .mxu-wide__gone {
+  left: 12px;
+  top: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+/* «Топ-10 за неделю»: the number outlined behind the poster's left edge, no names (the preview has them) */
+body.mxu.mxu-desk .items-line.mxu-line--top .card:not(.card--wide):not(.card--collection):not(.mxu-wide) {
+  width: calc(var(--mvx-poster) * 1.5) !important;
+  padding-left: calc(var(--mvx-poster) * 0.5);
+  box-sizing: border-box;
+}
+
+body.mxu.mxu-desk .items-line.mxu-line--top .card:not(.mxu-wide) .card__title,
+body.mxu.mxu-desk .items-line.mxu-line--top .card:not(.mxu-wide) .card__age {
+  display: none !important;
+}
+
+/* Lampa's wide cards (a still with the name and a line): two posters wide, the words at a desk's size */
+body.mxu.mxu-desk .items-line .card--wide {
+  width: calc(var(--mvx-poster) * 2 + var(--mvx-gap)) !important;
+  margin-right: var(--mvx-gap) !important;
+}
+
+body.mxu.mxu-desk .card--wide .card__promo {
+  padding: 48px 16px 14px !important;
+}
+
+/* the words sit at the still's bottom: its marks go up to the top corners */
+body.mxu.mxu-desk .card--wide .card__vote {
+  top: 10px !important;
+  bottom: auto !important;
+  right: 10px !important;
+}
+
+body.mxu.mxu-desk .card--wide .card__quality {
+  top: 10px !important;
+  bottom: auto !important;
+  left: 10px !important;
+}
+
+body.mxu.mxu-desk .card--wide .card__type {
+  top: 34px !important;
+}
+
+body.mxu.mxu-desk .card--wide .card__promo-title {
+  font: 700 clamp(16px, 0.95vw, 20px) / 1.2 var(--mxu-text-font) !important;
+}
+
+body.mxu.mxu-desk .card--wide .card__promo-text {
+  margin-top: 6px !important;
+  font: 400 clamp(12px, 0.7vw, 14px) / 1.4 var(--mxu-text-font) !important;
+  color: #c9c5d2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+body.mxu.mxu-desk .mxu-line--top .card::before {
+  left: 0;
+  bottom: calc(var(--mvx-poster) * 0.2);
+  font-size: calc(var(--mvx-poster) * 1.1);
+  line-height: 1;
+  letter-spacing: -0.06em;
+  color: transparent;
+  -webkit-text-stroke: 2px rgba(244, 242, 247, 0.42);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  body.mxu.mxu-desk:not(.mxu-kbd) .mxu-line--top .card:hover::before {
+    -webkit-text-stroke-color: rgba(244, 242, 247, 0.8);
+  }
+}
+
+/* a row's round arrows at its ends (pc.css), set in from the margins */
+body.mxu.mxu-desk .mxu-pc-arr {
+  width: 44px;
+  height: 44px;
+  background: var(--mvx-glass-strong);
+  -webkit-backdrop-filter: var(--mvx-blur);
+  backdrop-filter: var(--mvx-blur);
+  box-shadow: inset 0 0 0 1px var(--mvx-edge), 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+/* ------------------------------------------------------------------ a section's grid (category_full, history…) */
+
+/* Lampa's grid is six fixed columns (each a sixth of the window: 312 at 1920); here the canvas's catalogue: as many
+   posters as fit at the grid's size, the names under them, the margins of the rows */
+body.mxu.mxu-desk .activity__body .mapping--grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(var(--mvx-grid), 1fr));
+  gap: clamp(22px, 1.6vw, 34px) var(--mvx-gap);
+  align-items: start;
+  padding: 0 var(--mvx-pad) 24px !important;
+  margin: 0 !important;
+}
+
+body.mxu.mxu-desk .activity__body .mapping--grid > * {
+  width: auto !important;
+  min-width: 0;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+body.mxu.mxu-desk .activity__body .mapping--grid > .card--wide,
+body.mxu.mxu-desk .activity__body .mapping--grid > .card--collection {
+  grid-column: span 2;
+}
+
+/* a page's head (desk.js: the name, a catalogue's filters) at the top of its list */
+body.mxu.mxu-desk .scroll__body.mvx-head-list {
+  display: flow-root;
+}
+
+body.mxu.mxu-desk .mvx-head-host:empty {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ the title page under the top bar */
+
+/* «Назад» under the bar (the wordmark holds the bar's corner), the page at the bar's margin */
+body.mxu.mxu-desk .mxu-ft-back {
+  top: calc(var(--mvx-top-h) + 10px);
+  left: var(--mvx-pad);
+  height: 36px;
+  padding: 0 16px 0 10px;
+  font-size: 14px;
+  background: rgba(18, 16, 23, 0.6);
+  -webkit-backdrop-filter: var(--mvx-blur);
+  backdrop-filter: var(--mvx-blur);
+}
+
+body.mxu.mxu-desk .mxu-ft-back svg {
+  width: 18px;
+  height: 18px;
+}
+
+body.mxu.mxu-desk .mxu-ft-page {
+  padding-left: calc(var(--mvx-pad) - 40 * var(--u));
+  box-sizing: border-box;
+}
+
+/* ------------------------------------------------------------------ search under the top bar */
+
+/* the bar stays over search (its pill lit), the page starts under it at the bar's margin */
+body.mxu.mxu-desk.search--open #mvx-root {
+  z-index: 54;
+}
+
+body.mxu.mxu-tv.mxu-pc.mxu-desk .search .head-backward {
+  padding: calc(var(--mvx-top-h) + 28px) 0 0 var(--mvx-pad);
+}
+
+body.mxu.mxu-tv.mxu-pc.mxu-desk .search__body {
+  padding-left: var(--mvx-pad);
+  padding-right: var(--mvx-pad);
+}
+
+/* the results' rows start under the field: the page already holds the bar's margin, so a row's own margin
+   (the main page's) went twice; the posters still run to the window's edges */
+body.mxu.mxu-desk .search__results .items-line__head {
+  padding: 0 !important;
+}
+
+body.mxu.mxu-desk .search__results .items-line__body > .scroll {
+  margin-left: calc(-1 * var(--mvx-pad));
+  margin-right: calc(-1 * var(--mvx-pad));
+}
+
+/* ------------------------------------------------------------------ settings: a glass window over the page */
+
+/* the canvas's «Настройки»: the TV's two sides (the sections left, the shown one right) in a window over the dimmed,
+   blurred page; the bar steps back. The page stays drawn under it (pc.css hides it under the rail's settings). */
+body.mxu.mxu-desk.settings--open .mvx-top {
+  opacity: 0;
+  visibility: hidden;
+}
+
+body.mxu.mxu-tv.mxu-pc.mxu-desk.settings--open:not(.selectbox--open) .wrap {
+  z-index: auto;
+  pointer-events: auto;
+}
+
+body.mxu.mxu-tv.mxu-pc.mxu-desk.settings--open .wrap__content {
+  display: block;
+}
+
+body.mxu.mxu-tv.mxu-desk .settings__layer {
+  left: 0 !important;
+  background: rgba(9, 8, 13, 0.55) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  backdrop-filter: blur(10px) !important;
+}
+
+body.mxu.mxu-tv.mxu-desk.mvx-noglass .settings__layer {
+  background: rgba(9, 8, 13, 0.82) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* closed it waits in place, unseen (Lampa's own slide parks it right of the screen: here it would stay in view);
+   it opens with a short rise and fade, the way a window comes forward, and leaves the same way */
+body.mxu.mxu-tv.mxu-desk .settings__content {
+  left: 50% !important;
+  top: 50% !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: min(calc(1720 * var(--u)), calc(100vw - 2 * var(--mvx-pad))) !important;
+  height: min(calc(1180 * var(--u)), calc(100vh - 64px)) !important;
+  transform: translate(-50%, -48%) scale(0.98) !important;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.16s var(--mvx-ease), transform 0.22s var(--mvx-ease), visibility 0s linear 0.22s !important;
+  border-radius: 20px !important;
+  overflow: hidden;
+  background: var(--mvx-glass-strong) !important;
+  -webkit-backdrop-filter: blur(32px) saturate(160%) !important;
+  backdrop-filter: blur(32px) saturate(160%) !important;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 40px 100px rgba(0, 0, 0, 0.6) !important;
+}
+
+body.mxu.mxu-tv.mxu-desk.settings--open .settings__content {
+  transform: translate(-50%, -50%) !important;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 0.16s var(--mvx-ease), transform 0.22s var(--mvx-ease), visibility 0s linear 0s !important;
+}
+
+body.mxu.mxu-tv.mxu-desk.mvx-motion-off .settings__content {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.mxu.mxu-tv.mxu-desk .settings__content {
+    transform: translate(-50%, -50%) !important;
+    transition: opacity 0.16s ease, visibility 0s linear 0.16s !important;
+  }
+
+  body.mxu.mxu-tv.mxu-desk.settings--open .settings__content {
+    transition: opacity 0.16s ease, visibility 0s linear 0s !important;
+  }
+}
+
+body.mxu.mxu-tv.mxu-desk.mvx-noglass .settings__content {
+  background: #15131b !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+body.mxu.mxu-tv.mxu-pc.mxu-desk .mxu-tvs-on .settings__body {
+  top: calc(36 * var(--u));
+  height: calc(100% - 110 * var(--u)) !important;
+}
+
+/* the window's ✕ (movixio-ui puts it in; the keys have Esc) */
+body.mxu.mxu-tv.mxu-desk .settings__content .mvx-close {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  z-index: 5;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #d6d2dd;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+body.mxu.mxu-tv.mxu-desk .settings__content .mvx-close svg {
+  width: 20px;
+  height: 20px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  body.mxu.mxu-tv.mxu-desk .settings__content .mvx-close:hover {
+    background: rgba(255, 255, 255, 0.18);
+    color: #fff;
+  }
+}
+
+/* ------------------------------------------------------------------ Lampa's own layers at a desk's size */
+
+/* a message (Noty): a glass note at the bottom's middle, not a green band across the window */
+body.mxu.mxu-desk .noty {
+  left: 50% !important;
+  right: auto !important;
+  bottom: 28px !important;
+  width: max-content;
+  max-width: min(560px, calc(100vw - 48px));
+  background: none !important;
+  color: var(--mxu-text) !important;
+  transform: translate(-50%, 14px) !important;
+  transition: opacity 180ms var(--mvx-ease), transform 220ms var(--mvx-ease) !important;
+  pointer-events: none;
+}
+
+body.mxu.mxu-desk .noty.noty--visible {
+  transform: translate(-50%, 0) !important;
+}
+
+body.mxu.mxu-desk .noty__body {
+  padding: 13px 22px !important;
+  border-radius: 14px;
+  text-align: left !important;
+  background: rgba(24, 21, 32, 0.9);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(150%);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 18px 44px rgba(0, 0, 0, 0.55);
+}
+
+body.mxu.mxu-desk.mvx-noglass .noty__body {
+  background: #1b1922;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+body.mxu.mxu-desk .noty__text {
+  font: 600 15px / 1.4 var(--mxu-text-font) !important;
+}
+
+/* a window (Modal: notices, a release's files, a question): in the middle over a dimmed page, glass */
+body.mxu.mxu-desk .modal {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  padding: 24px !important;
+  background: rgba(9, 8, 13, 0.62) !important;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  z-index: 50;
+}
+
+/* it comes forward: the dim fades in, the window rises a little out of 97 % (Lampa adds a window to the page and
+   takes it away: an entrance only, once per window). «Автопоиск»'s window after «Смотреть» is one of these */
+body.mxu.mxu-desk .modal {
+  animation: mvx-modal-dim 200ms ease-out;
+}
+
+body.mxu.mxu-desk .modal:not(.modal--full) .modal__content {
+  animation: mvx-modal-in 260ms var(--mvx-ease);
+}
+
+@keyframes mvx-modal-dim {
+  from { opacity: 0; }
+}
+
+@keyframes mvx-modal-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.97); }
+}
+
+@keyframes mvx-modal-fade {
+  from { opacity: 0; }
+}
+
+body.mxu.mxu-desk.mvx-motion-off .modal,
+body.mxu.mxu-desk.mvx-motion-off .modal .modal__content {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.mxu.mxu-desk .modal:not(.modal--full) .modal__content {
+    animation-name: mvx-modal-fade;
+  }
+}
+
+body.mxu.mxu-desk .modal:not(.modal--full) .modal__content {
+  box-sizing: border-box;
+  width: min(640px, calc(100vw - 48px));
+  max-width: none !important;
+  max-height: calc(100vh - 48px);
+  margin: 0 !important;
+  padding: 28px !important;
+  border-radius: 20px !important;
+  background: rgba(24, 21, 32, 0.9) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(150%);
+  backdrop-filter: blur(28px) saturate(150%);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 40px 100px rgba(0, 0, 0, 0.6);
+  font-size: 16px;
+}
+
+body.mxu.mxu-desk .modal.modal--medium .modal__content {
+  width: min(860px, calc(100vw - 48px));
+}
+
+body.mxu.mxu-desk .modal.modal--large .modal__content {
+  width: min(1180px, calc(100vw - 48px));
+}
+
+body.mxu.mxu-desk.mvx-noglass .modal:not(.modal--full) .modal__content {
+  background: #1b1922 !important;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+body.mxu.mxu-desk .modal__head {
+  margin-bottom: 20px;
+}
+
+body.mxu.mxu-desk .modal__title {
+  font: 800 clamp(22px, 1.4vw, 28px) / 1.2 var(--mxu-display) !important;
+}
+
+body.mxu.mxu-desk .modal__body .scroll__content {
+  max-height: calc(100vh - 230px);
+}
+
+body.mxu.mxu-desk .modal__footer {
+  padding-top: 20px;
+  gap: 10px;
+}
+
+body.mxu.mxu-desk .modal__button {
+  padding: 12px 20px;
+  border-radius: 22px;
+  font: 600 15px / 1.2 var(--mxu-text-font);
+  cursor: pointer;
+}
+
+body.mxu.mxu-desk .modal__button + .modal__button {
+  margin-left: 0;
+}
+
+body.mxu.mxu-desk .modal__close-button {
+  top: 16px;
+  right: 16px;
+  padding: 9px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--mxu-text);
+}
+
+/* the notices' tabs (Все / Lampa / CUB): a segmented row */
+body.mxu.mxu-desk .modal .navigation-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 14px;
+}
+
+body.mxu.mxu-desk .modal .navigation-tabs__button {
+  padding: 9px 16px;
+  border-radius: 18px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+body.mxu.mxu-desk .modal .navigation-tabs__split {
+  display: none;
+}
+
+body.mxu.mxu-desk .modal .navigation-tabs__button.active {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+body.mxu.mxu-desk .modal .navigation-tabs__button.focus {
+  background: var(--mxu-plate, #f4f2f7);
+  color: var(--mxu-bg);
+}
+
+/* a picker (Select): the right panel stays (Lampa's lists can be long), glass and a desk's sizes, under the bar */
+body.mxu.mxu-tv.mxu-desk .selectbox__layer {
+  background: rgba(9, 8, 13, 0.5) !important;
+  -webkit-backdrop-filter: blur(6px) !important;
+  backdrop-filter: blur(6px) !important;
+}
+
+body.mxu.mxu-tv.mxu-desk .selectbox__content {
+  width: clamp(380px, 28vw, 520px) !important;
+  background: rgba(20, 18, 27, 0.92) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(150%) !important;
+  backdrop-filter: blur(28px) saturate(150%) !important;
+  box-shadow: -1px 0 0 rgba(255, 255, 255, 0.08), -24px 0 60px rgba(0, 0, 0, 0.55);
+}
+
+body.mxu.mxu-tv.mxu-desk.mvx-noglass .selectbox__content {
+  background: #121017 !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+body.mxu.mxu-tv.mxu-desk .selectbox__head {
+  padding: 36px 28px 14px;
+}
+
+body.mxu.mxu-tv.mxu-desk .selectbox__title {
+  font: 800 26px / 1.2 var(--mxu-display);
+}
+
+body.mxu.mxu-tv.mxu-desk .mxu-sheet-descr {
+  margin: 0 28px 14px;
+  font: 500 14px / 1.4 var(--mxu-text-font);
+}
+
+body.mxu.mxu-tv.mxu-desk .selectbox-item {
+  margin: 0 14px 2px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+body.mxu.mxu-tv.mxu-desk .selectbox-item__title {
+  font: 600 16px / 1.3 var(--mxu-text-font);
+}
+
+body.mxu.mxu-tv.mxu-desk .selectbox-item__subtitle {
+  margin-top: 3px;
+  font: 500 13px / 1.35 var(--mxu-text-font);
+}
+
+body.mxu.mxu-tv.mxu-desk .selectbox-item.selected:not(.nomark),
+body.mxu.mxu-tv.mxu-desk .selectbox-item.picked {
+  padding-right: 44px;
+}
+
+body.mxu.mxu-tv.mxu-desk .selectbox-item.selected:not(.nomark)::after,
+body.mxu.mxu-tv.mxu-desk .selectbox-item.picked::after {
+  right: 20px;
+  font-size: 14px;
+}
+
+body.mxu.mxu-tv.mxu-desk:not(.mxu-kbd) .selectbox-item.focus {
+  transform: none;
+  background: rgba(255, 255, 255, 0.09) !important;
+  color: var(--mxu-text) !important;
+}
+
+/* an empty page (history with nothing yet, a list that came back empty): a quiet note, not a poster-size picture */
+body.mxu.mxu-desk .activity__body .empty {
+  box-sizing: border-box;
+  max-width: 560px !important;
+  min-height: 0 !important;
+  height: auto !important; /* Lampa gives it the window's height (layer--wheight) and centres the words in it */
+  margin: clamp(24px, 6vh, 72px) auto 0 !important;
+  padding: 0 24px;
+  font-size: 16px;
+}
+
+body.mxu.mxu-desk .activity__body .empty__img,
+body.mxu.mxu-desk .activity__body .empty__icon svg,
+body.mxu.mxu-desk .activity__body .empty__icon img {
+  width: 96px !important;
+  height: 96px !important;
+  margin: 0 auto 20px !important;
+  opacity: 0.55;
+}
+
+body.mxu.mxu-desk .activity__body .empty__title {
+  font: 800 clamp(20px, 1.3vw, 26px) / 1.25 var(--mxu-display) !important;
+}
+
+body.mxu.mxu-desk .activity__body .empty__descr {
+  margin-top: 10px;
+  font: 500 15px / 1.5 var(--mxu-text-font) !important;
+  color: var(--mvx-muted);
+}
+
+body.mxu.mxu-desk .activity__body .empty--noicon .empty__title::after {
+  display: none;
+}
+
+body.mxu.mxu-desk .activity__body .empty__footer {
+  margin-top: 22px;
+  gap: 10px;
+}
+
+/* Lampa's plain buttons (an empty page's «Обновить», a list's actions): pills */
+body.mxu.mxu-desk .simple-button {
+  padding: 11px 20px !important;
+  border-radius: 22px !important;
+  font: 600 15px / 1.2 var(--mxu-text-font) !important;
+  background: rgba(255, 255, 255, 0.1);
+  margin-right: 0 !important;
+  cursor: pointer;
+}
+
+body.mxu.mxu-desk .simple-button > svg {
+  width: 18px;
+  height: 18px;
+}
+
+body.mxu.mxu-desk:not(.mxu-kbd) .simple-button.focus {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: var(--mxu-text) !important;
+}
+
+body.mxu.mxu-desk.mxu-kbd .simple-button.focus {
+  background: var(--mxu-plate, #f4f2f7) !important;
+  color: var(--mxu-bg) !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  body.mxu.mxu-desk:not(.mxu-kbd) .simple-button:hover {
+    background: rgba(255, 255, 255, 0.18) !important;
+  }
+}
+
+/* «Расписание»: the days as quiet tiles, today lit */
+body.mxu.mxu-desk .timetable {
+  padding: 0 var(--mvx-pad) !important;
+  gap: var(--mvx-gap);
+}
+
+body.mxu.mxu-desk .timetable__item {
+  border-radius: 16px !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+}
+
+body.mxu.mxu-desk:not(.mxu-kbd) .timetable__item.focus {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: var(--mxu-text) !important;
+}
+
+/* a release's files (Lampa's explorer): under the bar, a desk's type, quiet rows. Lampa sizes it all in em off a
+   TV's type (a release's name 30px, its card's name 52px): one base here brings the whole page to a desk's size */
+body.mxu.mxu-desk .explorer {
+  padding-top: calc(var(--mvx-top-h) + 8px) !important;
+  box-sizing: border-box;
+  font-size: clamp(13px, 0.8vw, 16px);
+}
+
+/* the title page's genres and countries: links into the catalogue (the mouse's; the line keeps its look) */
+body.mxu.mxu-desk .mxu-ft-link {
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+  transition: color 160ms ease, text-decoration-color 160ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  body.mxu.mxu-desk .mxu-ft-link:hover {
+    color: var(--mxu-text);
+    text-decoration-color: currentColor;
+  }
+}
+
+/* a title page's episodes: two lines of what happens in each, under its name */
+body.mxu.mxu-desk .mxu-fep__desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 4px;
+  font: 400 max(13px, calc(19 * var(--u))) / 1.4 var(--mxu-text-font);
+  color: var(--mxu-text-2);
+}
+
+body.mxu.mxu-desk .mxu-fep.is-soon .mxu-fep__desc {
+  color: var(--mxu-text-3);
+}
+
+/* search: «Идет поиск…» a quiet line over a thin bar; nothing found in our words, with the other layout's guess */
+body.mxu.mxu-desk .search .broadcast__text {
+  margin: 28px 0 12px;
+  text-align: left;
+  font: 500 15px/1.4 var(--mxu-text-font);
+  color: var(--mvx-muted);
+}
+
+body.mxu.mxu-desk .search .broadcast__scan {
+  max-width: 360px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+body.mxu.mxu-desk .search .broadcast__scan > div {
+  background-color: var(--mxu-accent, #ff2e3e);
+}
+
+body.mxu.mxu-desk .search .search-looking {
+  padding: 0;
+}
+
+body.mxu.mxu-desk .search .search-looking__text {
+  max-width: 640px;
+  margin-top: 36px;
+  font: 600 clamp(18px, 1.1vw, 22px) / 1.4 var(--mxu-text-font);
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-desk .search .mxu-sfix {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 16px;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 22px;
+  font: 500 15px/1 var(--mxu-text-font);
+  color: var(--mxu-text);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px var(--mvx-edge);
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+
+body.mxu.mxu-desk .search .mxu-sfix b {
+  font-weight: 700;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  body.mxu.mxu-desk .search .mxu-sfix:hover {
+    background: rgba(255, 255, 255, 0.14);
+  }
+}
+
+/* the feed («Лента»): at the bar's margins and a desk's type, like the explorer */
+body.mxu.mxu-desk .feed {
+  padding: 0 var(--mvx-pad) !important;
+  font-size: clamp(13px, 0.8vw, 16px);
+}
+
+body.mxu.mxu-desk .feed .mvx-phead {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+body.mxu.mxu-desk .explorer__files-head,
+body.mxu.mxu-desk .explorer__files-body {
+  padding-right: var(--mvx-pad);
+}
+
+body.mxu.mxu-desk .torrent-item,
+body.mxu.mxu-desk .watched-history {
+  border-radius: 14px !important;
+  cursor: pointer;
+}
+
+body.mxu.mxu-desk:not(.mxu-kbd) .torrent-item.focus,
+body.mxu.mxu-desk:not(.mxu-kbd) .watched-history.focus {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: var(--mxu-text) !important;
+  transform: none !important;
+}
+
+/* the mouse: no remote's white ring around a row (the keys bring it back), a softer one with the keys */
+body.mxu.mxu-desk:not(.mxu-kbd) .torrent-item.focus::after,
+body.mxu.mxu-desk:not(.mxu-kbd) .watched-history.focus::after {
+  border-color: transparent !important;
+}
+
+body.mxu.mxu-desk.mxu-kbd .torrent-item.focus::after,
+body.mxu.mxu-desk.mxu-kbd .watched-history.focus::after {
+  border-width: 2px !important;
+  top: -4px !important;
+  left: -4px !important;
+  right: -4px !important;
+  bottom: -4px !important;
+  border-radius: 17px !important;
+}
+
+/* the release's card on the left at the page's margin (its name, poster and words under the page's title) */
+body.mxu.mxu-desk .explorer__card {
+  padding-left: var(--mvx-pad) !important;
+  padding-right: 2em;
+  box-sizing: border-box;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  body.mxu.mxu-desk:not(.mxu-kbd) .torrent-item:hover {
+    background: rgba(255, 255, 255, 0.08) !important;
+  }
+}
+
+/* an episode's still in a row (anime's «Недавние выходы»): the size of «Продолжить», not a third of the window */
+body.mxu.mxu-desk .items-line .card-episode {
+  width: clamp(260px, 16.7vw, 400px) !important;
+  margin-right: var(--mvx-gap) !important;
+}
+
+/* ------------------------------------------------------------------ motion settings */
+
+body.mxu.mxu-desk.mvx-motion-off .card,
+body.mxu.mxu-desk.mvx-motion-off .card .card__view::after,
+body.mxu.mxu-desk.mvx-motion-off .wrap__left,
+body.mxu.mxu-desk.mvx-motion-off .noty {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.mxu.mxu-desk .card,
+  body.mxu.mxu-desk .wrap__left {
+    transition: none !important;
+  }
+
+  body.mxu.mxu-desk .noty,
+  body.mxu.mxu-desk .noty.noty--visible {
+    transform: translate(-50%, 0) !important;
+    transition: opacity 180ms ease !important;
+  }
+
+  body.mxu.mxu-desk:not(.mxu-kbd) .card:hover {
+    transform: none;
+  }
+}
+
+/* a person's page in the desk look's sizes (tv.css has its layout) */
+body.mxu.mxu-desk .person-start.mxu-person {
+  padding: 12px 0 28px;
+}
+
+body.mxu.mxu-desk .mxu-person .person-start__img {
+  width: 200px;
+  height: 280px;
+  border-radius: 18px;
+}
+
+body.mxu.mxu-desk .mxu-person .person-start__left {
+  max-width: 900px;
+  padding-left: 40px;
+}
+
+body.mxu.mxu-desk .mxu-person__role {
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
+body.mxu.mxu-desk .mxu-person .person-start__name {
+  margin-bottom: 12px;
+  font-size: clamp(34px, 2.9vw, 54px);
+}
+
+body.mxu.mxu-desk .mxu-person__facts {
+  font-size: 17px;
+}
+
+body.mxu.mxu-desk .mxu-person__bio {
+  max-width: 760px;
+  margin-top: 14px;
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+body.mxu.mxu-desk .mxu-person .person-start__bottom {
+  margin-top: 20px;
+}
+
+body.mxu.mxu-desk .mxu-person .full-start__button.mxu-pbtn {
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 22px;
+  font-size: 15px;
+}
+
+body.mxu.mxu-desk .mxu-person .full-start__button.mxu-pbtn svg {
+  width: 18px;
+  height: 18px;
+}
+
+body.mxu.mxu-desk .mxu-person .full-start__button.mxu-pbtn span {
+  margin-left: 10px;
+}

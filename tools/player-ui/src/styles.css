@@ -1,0 +1,3188 @@
+/* Lampac player UI. Sizes are in em of .lpx (16px on a 1667px wide window), so the whole layer scales with the
+   window. Measurements: DESIGN.md. */
+
+/* ---------------------------------------------------------------- Lampa's own player chrome, while we're on */
+
+.player.lpx-on .player-panel,
+.player.lpx-on .player-info,
+.player.lpx-on .player-footer,
+.player.lpx-on .player-video__overlay,
+.player.lpx-on .player-video__paused,
+.player.lpx-on .player-video__loader,
+.player.lpx-on .player-video__backwork-icon,
+.player.lpx-on .player-video__forward-icon {
+  display: none !important;
+}
+
+.player.lpx-on .player-video__subtitles:not(.on-top) {
+  transform: translate3d(0, 0, 0);
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.player.lpx-on.lpx-controls .player-video__subtitles:not(.on-top) {
+  transform: translate3d(0, calc(-6 * clamp(13px, 0.96vw, 19px)), 0);
+}
+
+.player.lpx-on.lpx-controls.lpx-phone .player-video__subtitles:not(.on-top) {
+  transform: translate3d(0, calc(-7.5 * clamp(13px, 2.4vmin + 5px, 18px)), 0);
+}
+
+/* Lampa's remote hints ("hold OK for the menu") are about its own screens: none over this player */
+body.lpx-open .remote-helper {
+  display: none !important;
+}
+
+/* a receiver plays: the paused video here, its subtitles and skip buttons stay out of sight */
+.player.lpx-casting .player-video,
+.player.lpx-casting .player-skip {
+  visibility: hidden !important;
+}
+
+/* Lampa's own segment skip button (ads / CUB segments): same place and look as ours */
+.player.lpx-on .player-skip {
+  z-index: 6;
+  right: calc(2.375 * clamp(13px, 0.96vw, 19px));
+  bottom: calc(8.4 * clamp(13px, 0.96vw, 19px));
+  border-radius: 100px;
+  background: rgba(31, 31, 31, 0.95);
+  backdrop-filter: blur(15px);
+  -webkit-backdrop-filter: blur(15px);
+}
+
+.player.lpx-on .player-chat,
+.player.lpx-on .playback-info {
+  z-index: 6;
+}
+
+/* ---------------------------------------------------------------- layer */
+
+.lpx-host {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+}
+
+.lpx {
+  --accent: #ff5500;
+  --accent-grad: linear-gradient(135deg, #ff5500 70%, #d6bb00);
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --side: 2.375em;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  font-family: "SegoeUI", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: clamp(13px, 0.96vw, 19px);
+  line-height: 1.25;
+  color: #fff;
+  cursor: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lpx--visible {
+  cursor: default;
+}
+
+.lpx button {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+  border: 0;
+  background: none;
+  -webkit-appearance: none;
+  appearance: none;
+  outline: none;
+}
+
+.lpx-ico {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.lpx-ico__num {
+  fill: currentColor;
+  font-size: 7.4px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  font-family: inherit;
+}
+
+.lpx-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+  background:
+    linear-gradient(0deg, transparent 49.93%, rgba(0, 0, 0, 0.06) 64%, rgba(0, 0, 0, 0.16) 77.93%, rgba(0, 0, 0, 0.4)),
+    linear-gradient(transparent 51.56%, rgba(0, 0, 0, 0.08) 62.96%, rgba(0, 0, 0, 0.14) 72%, rgba(0, 0, 0, 0.3) 85.78%, rgba(0, 0, 0, 0.4)),
+    rgba(0, 0, 0, 0.1);
+}
+
+.lpx-hit {
+  position: absolute;
+  inset: 0;
+}
+
+.lpx-top,
+.lpx-bottom,
+.lpx-center {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.3s, visibility 0s linear 0.3s;
+}
+
+.lpx--visible .lpx-shade,
+.lpx--visible .lpx-top,
+.lpx--visible .lpx-bottom,
+.lpx--visible .lpx-center {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.3s, visibility 0s;
+}
+
+/* a new play: the controls fade in like every other time they show, instead of popping up */
+@starting-style {
+  .lpx--visible .lpx-shade,
+  .lpx--visible .lpx-top,
+  .lpx--visible .lpx-bottom,
+  .lpx--visible .lpx-center {
+    opacity: 0;
+  }
+}
+
+/* fading controls are gone already: a tap meant to bring them back must not press play under the finger */
+.lpx:not(.lpx--visible) .lpx-top *,
+.lpx:not(.lpx--visible) .lpx-bottom *,
+.lpx:not(.lpx--visible) .lpx-center * {
+  pointer-events: none !important;
+}
+
+/* ---------------------------------------------------------------- buttons */
+
+.lpx-btn {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2em;
+  height: 3em;
+  padding: 0;
+  cursor: pointer;
+  color: #fff;
+  /* back to full only after a moment: the pointer crossing the gap between two buttons doesn't flash the row */
+  transition: opacity 0.2s 0.1s, transform 0.15s var(--ease), color 0.2s;
+}
+
+.lpx-btn > .lpx-ico {
+  width: 2em;
+  height: 2em;
+  transition: transform 0.16s var(--ease), rotate 0.25s var(--ease);
+}
+
+.lpx-btn:active > .lpx-ico {
+  transform: scale(0.95);
+}
+
+/* the settings gear turns a tooth while its menu is open */
+.lpx-btn--gear[aria-expanded="true"] > .lpx-ico {
+  rotate: 45deg;
+}
+
+.lpx-btn.is-active {
+  color: var(--accent);
+}
+
+.lpx-bar:has(.lpx-btn:hover) .lpx-btn:not(:hover) {
+  opacity: 0.4;
+  transition-delay: 0s;
+}
+
+/* the button under the pointer lights up at once */
+.lpx-bar .lpx-btn:hover {
+  transition-delay: 0s;
+}
+
+/* tooltip */
+.lpx-btn[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 0.5em);
+  left: 50%;
+  padding: 0.4em 0.7em;
+  border-radius: 0.5em;
+  background: rgba(20, 20, 20, 0.95);
+  font-size: 0.8125em;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 0.25em);
+  transition: opacity 0.15s, transform 0.15s var(--ease);
+}
+
+.lpx-btn.lpx-tip--start::after {
+  left: 0;
+  transform: translate(0, 0.25em);
+}
+
+.lpx-btn.lpx-tip--end::after {
+  left: auto;
+  right: 0;
+  transform: translate(0, 0.25em);
+}
+
+.lpx-bar .lpx-btn:hover::after {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  transition-delay: 0.45s;
+}
+
+.lpx-bar .lpx-btn.lpx-tip--start:hover::after,
+.lpx-bar .lpx-btn.lpx-tip--end:hover::after {
+  transform: translate(0, 0);
+}
+
+.lpx-bar .lpx-btn.is-active::after,
+.lpx-vol--open .lpx-btn::after,
+.lpx-vol:hover .lpx-btn::after,
+.lpx-top .lpx-btn::after {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- top */
+
+.lpx-top {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 10em;
+  pointer-events: none;
+}
+
+.lpx-top > * {
+  pointer-events: auto;
+}
+
+.lpx-close {
+  position: absolute;
+  left: var(--side);
+  top: 2em;
+  width: 2em;
+  height: 2em;
+}
+
+.lpx-close > .lpx-ico {
+  width: 1.75em;
+  height: 1.75em;
+}
+
+.lpx-title {
+  position: absolute;
+  top: 1.5em;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(60%, 40em);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.lpx-title__logo {
+  display: block;
+  max-width: 21.25em;
+  max-height: 7.2em;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 0.1em 0.6em rgba(0, 0, 0, 0.35));
+  animation: lpx-fade 0.4s var(--ease);
+}
+
+.lpx-title__text {
+  font-size: 1.75em;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  text-shadow: 0 0.05em 0.5em rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.lpx-title__info {
+  margin-top: 0.6em;
+  font-size: 0.9375em;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.8);
+  text-shadow: 0 0.05em 0.4em rgba(0, 0, 0, 0.5);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* ---------------------------------------------------------------- bottom */
+
+.lpx-bottom {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 9em;
+  pointer-events: none;
+}
+
+.lpx-bottom > * {
+  pointer-events: auto;
+}
+
+.lpx-seek {
+  position: absolute;
+  left: 2em;
+  right: 2em;
+  bottom: 6.75em;
+  height: 0;
+  display: flex;
+  align-items: center;
+  gap: 1em;
+}
+
+.lpx-tl {
+  position: relative;
+  flex: 1;
+  height: 1.75em;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.lpx-tl--live {
+  cursor: default;
+}
+
+.lpx-tl__track {
+  position: relative;
+  width: 100%;
+  height: 0.25em;
+  border-radius: 1em;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  transition: height 0.15s var(--ease);
+}
+
+.lpx-tl:hover .lpx-tl__track,
+.lpx-tl--drag .lpx-tl__track {
+  height: 0.5em;
+}
+
+.lpx-tl__buf,
+.lpx-tl__hover,
+.lpx-tl__played {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 50%;
+  will-change: transform;
+}
+
+.lpx-tl__buf {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.lpx-tl__hover {
+  background: rgba(255, 255, 255, 0.4);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.lpx-tl:hover .lpx-tl__hover {
+  opacity: 1;
+}
+
+.lpx-tl--drag .lpx-tl__hover {
+  opacity: 0;
+}
+
+.lpx-tl__played {
+  background: var(--accent);
+}
+
+/* where the intro, recap, credits and preview are (the colours come with the marks) */
+.lpx-tl__mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 2px;
+  background: rgba(255, 255, 255, 0.6);
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.lpx-tl__tip-mark {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.lpx-tl__thumb {
+  position: absolute;
+  top: 50%;
+  width: 1.125em;
+  height: 1.125em;
+  margin: -0.5625em 0 0 -0.5625em;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.25);
+  transform: scale(0.72);
+  transition: transform 0.2s var(--ease);
+  pointer-events: none;
+}
+
+.lpx-tl:hover .lpx-tl__thumb {
+  transform: scale(1);
+}
+
+.lpx-tl--drag .lpx-tl__thumb {
+  transform: scale(1.22);
+}
+
+.lpx-tl__tip {
+  position: absolute;
+  bottom: calc(50% + 1em);
+  transform: translateX(-50%);
+  padding: 0.3em 0.55em;
+  border-radius: 0.5em;
+  background: rgba(20, 20, 20, 0.85);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-size: 0.9375em;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.9);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s var(--ease);
+}
+
+.lpx-tl__tip.is-on {
+  opacity: 1;
+}
+
+.lpx-clock {
+  flex: none;
+  min-width: 4.6em;
+  padding: 0.3em 0;
+  text-align: right;
+  font-size: 0.9375em !important;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.9) !important;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.lpx-bar {
+  position: absolute;
+  left: var(--side);
+  right: var(--side);
+  bottom: 1.5em;
+  height: 3em;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.lpx-group {
+  display: flex;
+  align-items: center;
+  gap: 1.25em;
+  pointer-events: auto;
+}
+
+/* ---------------------------------------------------------------- volume */
+
+.lpx-vol {
+  position: relative;
+  display: flex;
+}
+
+.lpx-vol__pop {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 0.25em);
+  width: 2.5em;
+  height: 8.5em;
+  margin-left: -1.25em;
+  padding: 0.9em 0;
+  box-sizing: border-box;
+  border-radius: 1.25em;
+  background: rgba(20, 20, 20, 0.92);
+  backdrop-filter: blur(15px);
+  -webkit-backdrop-filter: blur(15px);
+  box-shadow: 0 0.4em 1.5em rgba(0, 0, 0, 0.35);
+  display: flex;
+  justify-content: center;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(0.4em);
+  transition: opacity 0.18s, transform 0.18s var(--ease), visibility 0s linear 0.18s;
+}
+
+/* bridges the gap above the button, so moving up to the slider keeps the hover */
+.lpx-vol__pop::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 0.5em;
+}
+
+.lpx-vol:hover .lpx-vol__pop,
+.lpx-vol--open .lpx-vol__pop {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: opacity 0.18s, transform 0.18s var(--ease), visibility 0s;
+}
+
+.lpx-vol__rail {
+  position: relative;
+  width: 2em;
+  height: 100%;
+  display: flex;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.lpx-vol__track {
+  position: relative;
+  width: 0.25em;
+  height: 100%;
+  border-radius: 1em;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+
+.lpx-vol__fill {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  transform-origin: 50% 100%;
+}
+
+.lpx-vol__thumb {
+  position: absolute;
+  left: 50%;
+  width: 1em;
+  height: 1em;
+  margin: 0 0 -0.5em -0.5em;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------- pills: skip intro, next episode */
+
+.lpx-pills {
+  position: absolute;
+  right: var(--side);
+  bottom: 8.375em;
+  display: flex;
+  gap: 0.5em;
+  z-index: 2;
+  animation: lpx-rise 0.35s var(--ease);
+}
+
+.lpx-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  height: 3.2em;
+  padding: 0 1.6em;
+  border-radius: 100px;
+  overflow: hidden;
+  font-size: 0.9375em !important;
+  font-weight: 600 !important;
+  white-space: nowrap;
+  cursor: pointer;
+  background: rgba(31, 31, 31, 0.95) !important;
+  backdrop-filter: blur(15px);
+  -webkit-backdrop-filter: blur(15px);
+  box-shadow: 0 0.3em 1.5em rgba(0, 0, 0, 0.25);
+  transition: transform 0.2s var(--ease), filter 0.2s;
+}
+
+.lpx-pill:hover {
+  filter: brightness(1.15);
+}
+
+.lpx-pill:active {
+  transform: scale(0.97);
+}
+
+.lpx-pill--primary {
+  background: var(--accent-grad) !important;
+}
+
+.lpx-pill > .lpx-ico {
+  width: 1.2em;
+  height: 1.2em;
+  position: relative;
+}
+
+.lpx-pill > span:not(.lpx-pill__fill) {
+  position: relative;
+}
+
+/* countdown: the gradient fills the pill while the seconds run */
+.lpx-pill--count {
+  background: rgba(31, 31, 31, 0.95) !important;
+}
+
+.lpx-pill__fill {
+  display: none;
+}
+
+.lpx-pill--count .lpx-pill__fill {
+  display: block;
+  position: absolute;
+  inset: 0;
+  background: var(--accent-grad);
+  transform-origin: 0 50%;
+  transform: scaleX(calc(1 - var(--lpx-left, 1)));
+  transition: transform 0.3s linear;
+}
+
+/* ---------------------------------------------------------------- loader, ripple */
+
+.lpx-loader {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 3.5em;
+  height: 3.5em;
+  margin: -1.75em 0 0 -1.75em;
+  pointer-events: none;
+  animation: lpx-fade 0.3s 0.15s both;
+}
+
+.lpx-spinner {
+  width: 100%;
+  height: 100%;
+  animation: lpx-spin 1s linear infinite;
+}
+
+.lpx-spinner__track,
+.lpx-spinner__arc {
+  fill: none;
+  stroke-width: 3.5;
+}
+
+.lpx-spinner__track {
+  stroke: rgba(255, 255, 255, 0.15);
+}
+
+.lpx-spinner__arc {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-dasharray: 40 126;
+}
+
+.lpx-ripple {
+  position: absolute;
+  top: 50%;
+  width: 4.5em;
+  height: 4.5em;
+  margin-top: -2.25em;
+  padding: 1em;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  pointer-events: none;
+  animation: lpx-ripple 0.6s var(--ease) both;
+}
+
+.lpx-ripple--l {
+  left: 18%;
+}
+
+.lpx-ripple--r {
+  right: 18%;
+}
+
+/* ---------------------------------------------------------------- popups */
+
+.lpx-pop {
+  position: absolute;
+  right: var(--side);
+  bottom: 5em;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 12em);
+  border-radius: 0.75em;
+  background: rgba(20, 20, 20, 0.95);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 0.75em 2.5em rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  transform-origin: 100% 100%;
+  transition: opacity 0.2s var(--ease), transform 0.2s var(--ease);
+  cursor: default;
+}
+
+/* a popup on a big screen grows out of the corner by its buttons, and fades back into it when it goes
+   (App.tsx POP_OUT_MS); phone sheets slide (below) */
+@starting-style {
+  .lpx:not(.lpx--phone) .lpx-pop {
+    opacity: 0;
+    transform: translateY(0.5em) scale(0.98);
+  }
+}
+
+.lpx--pop-out .lpx-pop {
+  opacity: 0;
+  transform: translateY(0.25em) scale(0.98);
+  transition-duration: 0.15s;
+  pointer-events: none;
+}
+
+/* the grip and the sheet title are a phone thing */
+.lpx-pop__grab {
+  display: none;
+}
+
+.lpx-pop__body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.lpx-pop--audio .lpx-pop__body {
+  flex-direction: row;
+}
+
+.lpx-pop--audio .lpx-col {
+  width: 18.75em;
+}
+
+.lpx-pop--audio .lpx-col + .lpx-col {
+  box-shadow: inset 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.lpx-pop--settings {
+  width: 25em;
+}
+
+.lpx-pop--episodes {
+  width: 30em;
+}
+
+.lpx-col,
+.lpx-root,
+.lpx-sub {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  padding: 0.5em 0;
+}
+
+.lpx-root,
+.lpx-sub {
+  animation: lpx-slide 0.2s var(--ease);
+}
+
+/* back to the menu above: it comes in from the side it was left on */
+.lpx-root.lpx-back,
+.lpx-sub.lpx-back {
+  animation-name: lpx-slide-back;
+}
+
+.lpx-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+
+.lpx-scroll::-webkit-scrollbar {
+  width: 0.375em;
+}
+
+.lpx-scroll::-webkit-scrollbar-thumb {
+  border-radius: 1em;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.lpx-sect {
+  flex: none;
+  padding: 0.667em 1.333em 0.667em 4.333em;
+  font-size: 0.75em;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0.146em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.lpx-sect--gap {
+  margin-top: 0.5em;
+  padding-top: 1.1em;
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.lpx-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 2.267em;
+  padding: 0.533em 1.067em 0.533em 3.467em !important;
+  box-sizing: border-box;
+  text-align: left;
+  font-size: 0.9375em !important;
+  font-weight: 500 !important;
+  line-height: 1.2 !important;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.lpx-item:hover {
+  background: rgba(255, 255, 255, 0.05) !important;
+}
+
+.lpx-item.is-disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.lpx-item.is-selected {
+  color: #fff;
+}
+
+.lpx-item__check {
+  position: absolute;
+  left: 1.067em;
+  top: 50%;
+  width: 1.333em;
+  height: 1.333em;
+  margin-top: -0.667em;
+  color: var(--accent);
+}
+
+.lpx-item__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+}
+
+.lpx-item__title {
+  overflow-wrap: anywhere;
+}
+
+.lpx-item__note {
+  margin-left: 0.45em;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.lpx-item__sub {
+  font-size: 0.867em;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.lpx-switch {
+  flex: none;
+  position: relative;
+  width: 2.4em;
+  height: 1.4em;
+  margin-left: 1em;
+  border-radius: 1em;
+  background: rgba(255, 255, 255, 0.2);
+  transition: background-color 0.2s;
+}
+
+.lpx-switch::after {
+  content: "";
+  position: absolute;
+  left: 0.2em;
+  top: 0.2em;
+  width: 1em;
+  height: 1em;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s var(--ease);
+}
+
+.lpx-switch.is-on {
+  background: var(--accent);
+}
+
+.lpx-switch.is-on::after {
+  transform: translateX(1em);
+}
+
+.lpx-sizes {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  padding: 0.625em 1em 0.375em 3.25em;
+  margin-top: 0.25em;
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.lpx-sizes__label {
+  font-size: 0.9375em;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+/* segmented control: the letter grows with the size it stands for */
+.lpx-seg {
+  display: flex;
+  padding: 0.1875em;
+  border-radius: 30px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.lpx-seg__opt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25em;
+  height: 1.875em;
+  padding: 0 !important;
+  border-radius: 30px;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  color: rgba(255, 255, 255, 0.75) !important;
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s;
+}
+
+.lpx-seg__opt:hover {
+  color: #fff !important;
+}
+
+.lpx-seg__opt.is-on {
+  color: #111 !important;
+  background: #fff !important;
+}
+
+.lpx-empty {
+  padding: 1.5em 2em;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+/* settings root: icon + label + value */
+.lpx-row-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  width: 100%;
+  height: 2.75em;
+  padding: 0 0.75em 0 1em !important;
+  box-sizing: border-box;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.lpx-row-item:hover {
+  background: rgba(255, 255, 255, 0.05) !important;
+}
+
+.lpx-row-item__icon {
+  flex: none;
+  width: 1.5em;
+  height: 1.5em;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.lpx-row-item__icon .lpx-ico--foreign {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lpx-row-item__icon .lpx-ico--foreign svg {
+  width: 100% !important;
+  height: 100% !important;
+  fill: currentColor;
+}
+
+.lpx-row-item__label {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9375em;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lpx-row-item__value {
+  flex: none;
+  max-width: 45%;
+  font-size: 0.9375em;
+  color: rgba(255, 255, 255, 0.55);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lpx-row-item > .lpx-ico {
+  flex: none;
+  width: 1.125em;
+  height: 1.125em;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.lpx-sub__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  width: 100%;
+  height: 2.75em;
+  padding: 0 1em 0 0.75em !important;
+  margin-bottom: 0.25em;
+  box-shadow: inset 0 -1px rgba(255, 255, 255, 0.08);
+  font-size: 0.9375em !important;
+  font-weight: 600 !important;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lpx-sub__head > .lpx-ico {
+  width: 1.25em;
+  height: 1.25em;
+  flex: none;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.lpx-sub__head > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* episodes */
+.lpx-pop__title {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1em;
+  padding: 1em 1.25em 0.5em;
+  font-size: 1.125em;
+  font-weight: 700;
+}
+
+.lpx-pop__hint {
+  font-size: 0.722em;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.lpx-pop--episodes .lpx-scroll {
+  padding: 0.25em 0 0.75em;
+}
+
+/* season row: "Сезон 1 2 3", the chosen one in the accent and underlined */
+.lpx-seasons {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+  padding: 0 1.25em;
+  overflow-x: auto;
+  scrollbar-width: none;
+  box-shadow: inset 0 -1px rgba(255, 255, 255, 0.08);
+}
+
+.lpx-seasons::-webkit-scrollbar {
+  display: none;
+}
+
+.lpx-seasons__label {
+  flex: none;
+  margin-right: 0.75em;
+  font-size: 0.9375em;
+  font-weight: 700;
+}
+
+.lpx .lpx-seasons__tab {
+  position: relative;
+  flex: none;
+  min-width: 2.25em;
+  height: 2.75em;
+  padding: 0 0.5em;
+  font-size: 0.9375em;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.85);
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.lpx .lpx-seasons__tab.is-on {
+  color: var(--accent);
+}
+
+.lpx-seasons__tab.is-on::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0.15em;
+  border-radius: 0.15em;
+  background: var(--accent);
+}
+
+/* an episode: still and name side by side, what it is about under both */
+.lpx-ep {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "still text" "about about";
+  align-items: center;
+  column-gap: 1em;
+  row-gap: 0.55em;
+  width: 100%;
+  padding: 0.7em 1.25em !important;
+  box-sizing: border-box;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.lpx-ep:hover {
+  background: rgba(255, 255, 255, 0.05) !important;
+}
+
+.lpx-ep__still {
+  grid-area: still;
+  position: relative;
+  width: 8em;
+  height: 4.5em;
+  border-radius: 0.4em;
+  overflow: hidden;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.03));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lpx-ep.is-current .lpx-ep__still {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.lpx-ep__still img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lpx-ep__num {
+  font-size: 1.5em;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.lpx-ep__still img + .lpx-ep__num {
+  display: none;
+}
+
+.lpx-ep__dur {
+  position: absolute;
+  right: 0.45em;
+  bottom: 0.35em;
+  font-size: 0.75em;
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: 0 0 0.35em rgba(0, 0, 0, 0.9), 0 0 0.1em rgba(0, 0, 0, 0.8);
+}
+
+.lpx-ep__bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0.2em;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.lpx-ep__bar > span {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform-origin: 0 50%;
+}
+
+.lpx-ep__text {
+  grid-area: text;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3em;
+}
+
+.lpx-ep__title {
+  font-size: 0.9375em;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.lpx-ep__info {
+  font-size: 0.8125em;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.lpx-ep__now {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.lpx-ep__about {
+  grid-area: about;
+  font-size: 0.8125em;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.6);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+/* the full list («Автопоиск в списке серий»): an episode yet to come, and a season the playing release lacks */
+.lpx .lpx-ep.is-soon {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.lpx .lpx-ep.is-soon:hover {
+  background: none !important;
+}
+
+.lpx-ep-note {
+  padding: 0.5em 1.25em 0.35em;
+  font-size: 0.8125em;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+/* the close button of a full-height sheet (phones) */
+.lpx-pop__close {
+  display: none !important;
+}
+
+/* ---------------------------------------------------------------- touch */
+
+.lpx-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  gap: 3em;
+  transform: translate(-50%, -50%);
+}
+
+.lpx-center .lpx-btn {
+  width: 3em;
+  height: 3em;
+}
+
+.lpx-center .lpx-btn > .lpx-ico {
+  width: 2.25em;
+  height: 2.25em;
+}
+
+.lpx-center .lpx-btn--big {
+  width: 4.5em;
+  height: 4.5em;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.3) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.lpx-center .lpx-btn--big > .lpx-ico {
+  width: 2.5em;
+  height: 2.5em;
+}
+
+.lpx-center .lpx-btn::after {
+  display: none;
+}
+
+.lpx--touch {
+  font-size: clamp(13px, 2.4vmin + 5px, 18px);
+}
+
+.lpx--touch .lpx-btn::after {
+  display: none;
+}
+
+.lpx--loading .lpx-center .lpx-btn--big {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* touch screens keep :hover after a tap: nothing may hang on it there */
+.lpx--touch .lpx-bar:has(.lpx-btn:hover) .lpx-btn:not(:hover) {
+  opacity: 1;
+}
+
+.lpx--touch .lpx-tl:hover .lpx-tl__hover {
+  opacity: 0;
+}
+
+.lpx--touch .lpx-tl:not(.lpx-tl--drag):hover .lpx-tl__track {
+  height: 0.25em;
+}
+
+.lpx--touch .lpx-tl:not(.lpx-tl--drag):hover .lpx-tl__thumb {
+  transform: scale(0.72);
+}
+
+/* small windows (a narrow desktop window, a split screen); phones have a layout of their own below */
+@media (max-width: 600px), (max-height: 480px) {
+  .lpx {
+    --side: 1em;
+  }
+
+  .lpx-seek {
+    left: 1em;
+    right: 1em;
+    bottom: 5.25em;
+  }
+
+  .lpx-bar {
+    bottom: 0.5em;
+  }
+
+  .lpx-group {
+    gap: 0.75em;
+  }
+
+  .lpx-close {
+    top: 1em;
+  }
+
+  .lpx-title {
+    top: 1em;
+    max-width: 70%;
+  }
+
+  .lpx-title__logo {
+    max-width: 12em;
+    max-height: 4em;
+  }
+
+  .lpx-title__text {
+    font-size: 1.25em;
+  }
+
+  .lpx-pills {
+    bottom: 7em;
+  }
+
+  .lpx-pop {
+    right: 0.5em;
+    bottom: 3.75em;
+    max-height: calc(100% - 6em);
+  }
+}
+
+@media (max-width: 600px) {
+  .lpx-pop {
+    left: 0.5em;
+    width: auto !important;
+    max-height: calc(100% - 7em);
+  }
+
+  .lpx-pop--audio .lpx-pop__body {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .lpx-pop--audio .lpx-col {
+    width: auto;
+  }
+
+  .lpx-pop--audio .lpx-col + .lpx-col {
+    box-shadow: inset 0 1px rgba(255, 255, 255, 0.06);
+  }
+}
+
+@media (max-height: 480px) and (min-width: 601px) {
+  .lpx-pop--audio .lpx-col {
+    width: 15em;
+  }
+
+  .lpx-pop--settings {
+    width: 22em;
+  }
+
+  .lpx-pop--episodes {
+    width: 24em;
+  }
+}
+
+/* ---------------------------------------------------------------- phone */
+
+/* The reference's phone player: the title as text up top, large jump and play buttons in the middle, the time above
+   the bar, named buttons along the bottom, menus as sheets from the bottom edge. */
+.lpx--phone {
+  --side: max(1.25em, 6vw, env(safe-area-inset-left), env(safe-area-inset-right));
+  --ico: 1.45em;
+  --hit: 3em;
+  --inset: calc((var(--hit) - var(--ico)) / 2);
+}
+
+.lpx--phone .lpx-btn {
+  width: var(--hit);
+  height: var(--hit);
+}
+
+.lpx--phone .lpx-btn > .lpx-ico {
+  width: var(--ico);
+  height: var(--ico);
+}
+
+/* top: close and PiP | the title | fullscreen and the menu */
+.lpx-top--phone {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 2fr) 1fr;
+  align-items: center;
+  height: auto;
+  padding: max(0.75em, env(safe-area-inset-top)) calc(var(--side) - var(--inset)) 0;
+  box-sizing: border-box;
+}
+
+.lpx-top--phone .lpx-group {
+  gap: 0.5em;
+  pointer-events: none;
+}
+
+.lpx-top--phone .lpx-btn {
+  pointer-events: auto;
+}
+
+.lpx-top--phone .lpx-group--end {
+  justify-content: flex-end;
+}
+
+.lpx-top--phone .lpx-title {
+  position: static;
+  transform: none;
+  width: auto;
+  max-width: none;
+  min-width: 0;
+}
+
+.lpx-top--phone .lpx-title__text {
+  display: block;
+  max-width: 100%;
+  font-size: 1.2em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lpx-hdr {
+  display: inline-block;
+  margin-left: 0.6em;
+  padding: 0.05em 0.4em;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 0.35em;
+  font-size: 0.75em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  vertical-align: 0.1em;
+}
+
+.lpx-title__info .lpx-hdr:first-child {
+  margin-left: 0;
+}
+
+.lpx-top--phone .lpx-title__info {
+  margin-top: 0.25em;
+  font-size: 0.875em;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+/* middle: no disc behind play, just large glyphs */
+.lpx--phone .lpx-center {
+  gap: 4.5em;
+}
+
+.lpx--phone .lpx-center .lpx-btn {
+  width: 3.5em;
+  height: 3.5em;
+}
+
+.lpx--phone .lpx-center .lpx-btn > .lpx-ico {
+  width: 2.3em;
+  height: 2.3em;
+  filter: drop-shadow(0 0 0.5em rgba(0, 0, 0, 0.3));
+}
+
+.lpx--phone .lpx-center .lpx-btn--big {
+  width: 4em;
+  height: 4em;
+  background: none !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.lpx--phone .lpx-center .lpx-btn--big > .lpx-ico {
+  width: 2.8em;
+  height: 2.8em;
+}
+
+/* bottom: the elapsed time above the bar, the remaining time after it, named buttons under it */
+.lpx--phone .lpx-bottom {
+  height: 11em;
+}
+
+.lpx--phone .lpx-seek {
+  left: var(--side);
+  right: var(--side);
+  bottom: calc(5.3em + env(safe-area-inset-bottom));
+  gap: 1.1em;
+}
+
+.lpx-elapsed {
+  position: absolute;
+  left: 0;
+  bottom: 1.2em;
+  font-size: 0.9375em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.lpx--phone .lpx-clock {
+  min-width: 0;
+  padding: 0;
+  font-size: 0.875em !important;
+  color: rgba(255, 255, 255, 0.6) !important;
+  cursor: default;
+}
+
+.lpx--phone .lpx-tl:not(.lpx-tl--drag) .lpx-tl__thumb,
+.lpx--phone .lpx-tl:not(.lpx-tl--drag):hover .lpx-tl__thumb {
+  transform: scale(0.9);
+}
+
+.lpx--phone .lpx-bar {
+  left: calc(var(--side) - var(--inset));
+  right: calc(var(--side) - var(--inset));
+  bottom: calc(1.9em + env(safe-area-inset-bottom));
+  height: var(--hit);
+}
+
+.lpx--phone .lpx-bar .lpx-group {
+  gap: 0.25em;
+}
+
+.lpx .lpx-lbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  height: var(--hit);
+  padding: 0 var(--inset);
+  font-size: 1em;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.2s, opacity 0.2s;
+}
+
+.lpx-lbtn > .lpx-ico {
+  flex: none;
+  width: var(--ico);
+  height: var(--ico);
+}
+
+.lpx-lbtn:active {
+  opacity: 0.6;
+}
+
+.lpx-lbtn.is-active {
+  color: var(--accent);
+}
+
+.lpx--phone .lpx-pills {
+  right: var(--side);
+  bottom: calc(7.6em + env(safe-area-inset-bottom));
+}
+
+.lpx--phone .lpx-pill {
+  height: 3em;
+  padding: 0 1.4em;
+  font-size: 1em !important;
+}
+
+/* one big target for a thumb: on a phone the intro is skipped or simply left alone */
+.lpx--phone .lpx-pills:not(.lpx-pills--next) .lpx-pill--watch {
+  display: none;
+}
+
+/* "fill the screen" hint */
+.lpx-toast {
+  position: absolute;
+  left: 50%;
+  top: 28%;
+  z-index: 2;
+  padding: 0.55em 1.1em;
+  border-radius: 100px;
+  background: rgba(20, 20, 20, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-size: 0.9375em;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: lpx-toast 1.6s var(--ease) both;
+}
+
+/* sheets */
+.lpx--phone .lpx-pop {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  width: auto !important;
+  max-height: 88%;
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border-radius: 1.25em 1.25em 0 0;
+  background: rgba(22, 22, 22, 0.98);
+  box-shadow: 0 -0.5em 2.5em rgba(0, 0, 0, 0.35);
+  transform-origin: 50% 100%;
+  animation: lpx-sheet 0.34s var(--ease);
+  transition: transform 0.25s var(--ease);
+}
+
+.lpx--sheet-out .lpx-pop {
+  transform: translate3d(0, 100%, 0);
+  transition: transform 0.22s cubic-bezier(0.4, 0, 1, 1);
+}
+
+.lpx--phone .lpx-pop__grab {
+  display: block;
+  flex: none;
+  padding: 0.55em 0 0.2em;
+  touch-action: none;
+  cursor: grab;
+}
+
+.lpx-pop__grip {
+  display: block;
+  width: 2.5em;
+  height: 0.25em;
+  margin: 0 auto;
+  border-radius: 1em;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.lpx-pop__head {
+  padding: 0.75em 1.25em 0.35em;
+  text-align: center;
+  font-size: 1.0625em;
+  font-weight: 700;
+}
+
+.lpx-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: rgba(0, 0, 0, 0.55);
+  animation: lpx-fade 0.25s var(--ease);
+  transition: opacity 0.22s;
+}
+
+.lpx-scrim.is-leaving {
+  opacity: 0;
+}
+
+/* a submenu's head reads like the sheet's own title, with the way back at the left */
+.lpx--phone .lpx-sub__head {
+  position: relative;
+  justify-content: center;
+  font-size: 1.0625em !important;
+  font-weight: 700 !important;
+}
+
+.lpx--phone .lpx-sub__head > .lpx-ico {
+  position: absolute;
+  left: 1em;
+  top: 50%;
+  margin-top: -0.6em;
+}
+
+/* rows a thumb can hit */
+.lpx--phone .lpx-item {
+  min-height: 3.2em;
+}
+
+.lpx--phone .lpx-row-item,
+.lpx--phone .lpx-sub__head {
+  height: 3em;
+}
+
+.lpx--phone .lpx-pop--audio .lpx-col {
+  flex: 1 1 0;
+  width: auto;
+}
+
+.lpx--phone .lpx-pop--episodes {
+  top: 0;
+  max-height: none;
+}
+
+.lpx--phone .lpx-pop--episodes .lpx-pop__title {
+  display: none;
+}
+
+.lpx--phone .lpx-pop__close {
+  display: flex !important;
+  position: absolute;
+  top: 0.55em;
+  right: 0.9em;
+  width: 2.3em;
+  height: 2.3em;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1) !important;
+  cursor: pointer;
+}
+
+.lpx--phone .lpx-pop__close > .lpx-ico {
+  width: 1.1em;
+  height: 1.1em;
+}
+
+.lpx--phone .lpx-seasons {
+  padding: 0 1.25em;
+  margin-top: 0.4em;
+}
+
+.lpx--phone .lpx-seasons__label {
+  font-size: 1em;
+}
+
+.lpx--phone .lpx-seasons__tab {
+  min-width: 2.6em;
+  height: 3em;
+  font-size: 1em;
+}
+
+.lpx--phone .lpx-ep {
+  padding: 0.85em 1.25em !important;
+  column-gap: 1.1em;
+  row-gap: 0.7em;
+}
+
+.lpx--phone .lpx-ep__still {
+  width: 9.5em;
+  height: 5.35em;
+}
+
+.lpx--phone .lpx-ep__title {
+  font-size: 1.05em;
+}
+
+.lpx--phone .lpx-ep__info {
+  font-size: 0.9375em;
+}
+
+.lpx--phone .lpx-ep__about {
+  font-size: 0.9em;
+  -webkit-line-clamp: 3;
+}
+
+@media (orientation: portrait) {
+  .lpx--phone .lpx-pop--audio .lpx-pop__body {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .lpx--phone .lpx-pop--audio .lpx-col + .lpx-col {
+    box-shadow: inset 0 1px rgba(255, 255, 255, 0.06);
+  }
+}
+
+/* a phone held upright: no room for the long name in the bottom row */
+@media (max-width: 480px) {
+  .lpx--phone .lpx-lbtn--long .lpx-lbtn__text {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- casting */
+
+/* the screen while a receiver plays: the title's backdrop, dimmed, with where it plays */
+.lpx-cast {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #0b0b0b;
+  animation: lpx-fade 0.4s var(--ease);
+}
+
+.lpx-cast__bg {
+  position: absolute;
+  inset: -2em;
+  background: center / cover no-repeat;
+  filter: blur(18px) saturate(1.1);
+  opacity: 0.45;
+  transform: scale(1.04);
+}
+
+.lpx-cast::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 45%, rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.7));
+}
+
+.lpx-cast__box {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 80%;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* touch screens have the big play button in the middle: the message sits above it */
+.lpx--touch .lpx-cast__box {
+  top: 30%;
+}
+
+.lpx-cast__ico {
+  width: 3.5em;
+  height: 3.5em;
+  margin-bottom: 1em;
+  color: var(--accent);
+}
+
+.lpx-cast.is-loading .lpx-cast__ico {
+  animation: lpx-breathe 1.4s ease-in-out infinite;
+}
+
+.lpx-cast__label {
+  font-size: 1em;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.lpx-cast__device {
+  margin-top: 0.3em;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 1.5em;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lpx--phone .lpx-cast__ico {
+  width: 2.6em;
+  height: 2.6em;
+  margin-bottom: 0.7em;
+}
+
+.lpx--phone .lpx-cast__device {
+  font-size: 1.2em;
+}
+
+/* landscape phones: the top bar and the play button leave a thin band, the icon goes */
+@media (max-height: 480px) {
+  .lpx--phone .lpx-cast__ico {
+    display: none;
+  }
+
+  .lpx--phone .lpx-cast__box {
+    top: 29%;
+  }
+}
+
+/* the button: accent when connected, the waves light up in turn while connecting */
+.lpx-castbtn.is-on {
+  color: var(--accent);
+}
+
+.lpx-castbtn.is-connecting .lpx-cast-w1,
+.lpx-castbtn.is-connecting .lpx-cast-w2,
+.lpx-castbtn.is-connecting .lpx-cast-w3 {
+  animation: lpx-wave 1.2s ease-in-out infinite both;
+}
+
+.lpx-castbtn.is-connecting .lpx-cast-w2 {
+  animation-delay: 0.2s;
+}
+
+.lpx-castbtn.is-connecting .lpx-cast-w3 {
+  animation-delay: 0.4s;
+}
+
+/* the connected receiver's sheet */
+.lpx-pop--cast {
+  width: 22em;
+}
+
+.lpx-castpop {
+  display: flex;
+  flex-direction: column;
+  gap: 1em;
+  padding: 1.1em 1.25em 1.25em;
+}
+
+.lpx-castpop__dev {
+  display: flex;
+  align-items: center;
+  gap: 0.9em;
+  min-width: 0;
+}
+
+.lpx-castpop__ico {
+  flex: none;
+  width: 2.2em;
+  height: 2.2em;
+  color: var(--accent);
+}
+
+.lpx-castpop__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.lpx-castpop__name {
+  overflow: hidden;
+  font-size: 1.0625em;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lpx-castpop__state {
+  margin-top: 0.2em;
+  font-size: 0.875em;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.lpx .lpx-castpop__stop {
+  height: 2.75em;
+  border-radius: 100px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 0.9375em;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.lpx .lpx-castpop__stop:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.lpx--phone .lpx-castpop {
+  padding: 0.75em 1.25em 1.5em;
+}
+
+.lpx--phone .lpx-castpop__stop {
+  height: 3.2em;
+}
+
+/* Watch Together: the button, how many watch, the room's sheet */
+.lpx-tgbtn {
+  position: relative;
+}
+
+.lpx-tgbtn.is-on {
+  color: var(--accent);
+}
+
+/* the room is being made: the two rings light up in turn */
+.lpx-tgbtn.is-busy .lpx-tg-a,
+.lpx-tgbtn.is-busy .lpx-tg-b {
+  animation: lpx-wave 1.2s ease-in-out infinite both;
+}
+
+.lpx-tgbtn.is-busy .lpx-tg-b {
+  animation-delay: 0.6s;
+}
+
+.lpx-tgbtn__n {
+  position: absolute;
+  top: 0.1em;
+  right: 0.05em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.45em;
+  height: 1.45em;
+  padding: 0 0.3em;
+  border-radius: 1em;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.62em;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.lpx-pop--together {
+  width: 24em;
+}
+
+.lpx .lpx-castpop__stop.is-primary {
+  background: var(--accent);
+  color: #fff;
+}
+
+.lpx .lpx-castpop__stop.is-primary:hover {
+  background: var(--accent);
+  filter: brightness(1.1);
+}
+
+.lpx-castpop__code {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+/* the panel: how to make the room (its options), then the room (code and QR, the link, who is in, its options) */
+.lpx-tg {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  padding: 1.1em 0 1em;
+  animation: lpx-fade 0.2s var(--ease);
+}
+
+.lpx-tg__lead,
+.lpx-tg__room {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.9em;
+  min-width: 0;
+  padding: 0 1.25em;
+}
+
+.lpx-tg__room {
+  align-items: flex-start;
+  gap: 1.1em;
+  padding-bottom: 0.2em;
+}
+
+.lpx-tg__ico {
+  flex: none;
+  width: 2.2em;
+  height: 2.2em;
+  color: var(--accent);
+}
+
+.lpx-tg__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.lpx-tg__title {
+  font-size: 1.0625em;
+  font-weight: 700;
+}
+
+.lpx-tg__note {
+  margin-top: 0.2em;
+  overflow: hidden;
+  font-size: 0.875em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.lpx-tg__about {
+  flex: none;
+  margin: 0.85em 0 0.45em;
+  padding: 0 1.4286em;
+  font-size: 0.875em;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+/* the panel's own rows: no room for a check mark at the left */
+.lpx-tg .lpx-item {
+  flex: none;
+  padding-left: 1.333em !important;
+  padding-right: 1.333em !important;
+}
+
+.lpx-tg .lpx-sect {
+  margin-top: 0.6em;
+  padding-left: 1.667em;
+}
+
+.lpx-tg__acts {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+  padding: 0.75em 1.25em 0.2em;
+}
+
+.lpx-tg__acts--end {
+  margin-top: 0.4em;
+}
+
+.lpx .lpx-castpop__stop.is-busy {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+/* a phone's camera reads the invitation off the screen (a white quiet zone around it) */
+.lpx-tgqr {
+  flex: none;
+  width: 7.5em;
+  height: 7.5em;
+  padding: 0.45em;
+  box-sizing: border-box;
+  border-radius: 0.6em;
+  background: #fff;
+  opacity: 0;
+  transition: opacity 0.2s var(--ease);
+}
+
+.lpx-tgqr.is-on {
+  opacity: 1;
+}
+
+.lpx-tgqr.is-gone {
+  display: none;
+}
+
+.lpx-tgqr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lpx-tg__label {
+  font-size: 0.8125em;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.lpx-tg__code {
+  font-size: 1.75em;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}
+
+.lpx-tg__state {
+  margin-top: 0.3em;
+  font-size: 0.875em;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.lpx-tg__state.is-warn {
+  color: #ffb347;
+}
+
+.lpx-tg__hint {
+  margin-top: 0.55em;
+  font-size: 0.8125em;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+/* who is in: the one who drives is marked; whoever may hands the control to someone else with a press */
+.lpx .lpx-tgp {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  width: 100%;
+  min-height: 2.9em;
+  padding: 0.35em 1.25em;
+  box-sizing: border-box;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.lpx .lpx-tgp.is-static {
+  cursor: default;
+}
+
+.lpx .lpx-tgp--give:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.lpx-tgp__ava {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2em;
+  height: 2em;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 0.875em;
+  font-weight: 700;
+}
+
+.lpx-tgp__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.lpx-tgp__name {
+  overflow: hidden;
+  font-size: 0.9375em;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lpx-tgp__me {
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.lpx-tgp__act {
+  margin-top: 0.15em;
+  font-size: 0.8125em;
+  color: var(--accent);
+}
+
+.lpx-tgp__badge {
+  flex: none;
+  padding: 0.3em 0.65em;
+  border-radius: 1em;
+  background: rgba(255, 85, 0, 0.18);
+  font-size: 0.75em;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.lpx--phone .lpx-tg {
+  padding: 0.4em 0 1.25em;
+}
+
+.lpx--phone .lpx-tgp {
+  min-height: 3.2em;
+}
+
+/* in a room someone else drives: their controls stay in place, dimmed (a press says who drives) */
+.lpx .lpx-btn.is-locked,
+.lpx .lpx-tvbtn.is-locked {
+  opacity: 0.45;
+}
+
+.lpx-tl--locked {
+  cursor: not-allowed;
+}
+
+.lpx-tl--locked:hover .lpx-tl__track {
+  height: 0.25em;
+}
+
+.lpx-tl--locked:hover .lpx-tl__thumb {
+  transform: scale(0.72);
+}
+
+.lpx-tl--locked .lpx-tl__hover {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- motion */
+
+@keyframes lpx-fade {
+  from { opacity: 0; }
+}
+
+@keyframes lpx-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes lpx-slide {
+  from { opacity: 0; transform: translateX(0.75em); }
+}
+
+@keyframes lpx-slide-back {
+  from { opacity: 0; transform: translateX(-0.75em); }
+}
+
+@keyframes lpx-rise {
+  from { opacity: 0; transform: translateY(0.75em); }
+}
+
+@keyframes lpx-sheet {
+  from { transform: translate3d(0, 100%, 0); }
+}
+
+@keyframes lpx-toast {
+  0% { opacity: 0; transform: translate(-50%, -0.4em); }
+  12%, 78% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, 0); }
+}
+
+@keyframes lpx-toast-still {
+  0%, 85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes lpx-wave {
+  0%, 100% { opacity: 0.25; }
+  40% { opacity: 1; }
+}
+
+@keyframes lpx-breathe {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.55; transform: scale(0.94); }
+}
+
+@keyframes lpx-ripple {
+  0% { opacity: 0; transform: scale(0.8); }
+  25% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.05); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lpx *,
+  .lpx *::before,
+  .lpx *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .lpx-spinner {
+    animation-duration: 1s !important;
+  }
+
+  .lpx-toast {
+    animation: lpx-toast-still 1.6s linear both !important;
+  }
+}
+
+/* ---------------------------------------------------------------- the app's own video (MovixioBot)
+
+   The app draws the picture under the page (lampa/video.ts): while it plays, the page is see-through around the
+   player, and what lies under the player stays out of sight. */
+
+html.mx-native,
+html.mx-native body {
+  background: transparent !important;
+}
+
+/* Lampa's pages, the menu, the tips, and the torrent's file list: a window that stays open under the player while its
+   file plays. Lampa hides them the same way on the TVs that draw the picture under the page (orsay-player--show). */
+html.mx-native #app,
+html.mx-native #app *,
+html.mx-native body > .welcome,
+html.mx-native body > .navigation-bar,
+html.mx-native body > .helper,
+html.mx-native body > .modal {
+  visibility: hidden !important;
+}
+
+/* Lampa shows a list's rows itself as they scroll into view (visibility: visible on the row beats the window's
+   hidden), and the file list's row came through the video: the window goes see-through as a whole */
+html.mx-native body > .modal {
+  opacity: 0 !important;
+}
+
+/* a window opened while the video plays lies over the player: it stays */
+html.mx-native body > .player ~ .modal {
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+html.mx-native .player,
+html.mx-native .player-video,
+html.mx-native .player-video__display {
+  background: transparent !important;
+}
+
+/* Lampa sizes its video with inline styles: here the app sizes the picture, the element only covers the player */
+.player-video__native {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  transform: none !important;
+  background: transparent;
+  pointer-events: none;
+}
+
+/* the small window (picture-in-picture): the picture and its subtitles only */
+html.mx-pip body > *:not(.player) {
+  visibility: hidden !important;
+}
+
+html.mx-pip .player > *:not(.player-video) {
+  display: none !important;
+}
+
+html.mx-pip .player-video > *:not(.player-video__display):not(.player-video__subtitles) {
+  display: none !important;
+}
+
+html.mx-pip .player-video__subtitles {
+  margin: 0.3em !important;
+  font-size: 0.9em !important;
+  transform: none !important;
+}
+
+/* ---------------------------------------------------------------- TV: a remote moves a focus (ui/tv.ts)
+   Sizes follow the screen's height (a 1080p panel and a 540-px WebView look the same); the focused button is a
+   filled pill, a focused row or card is lit; nothing depends on hover. */
+
+/* --side in vh, not em: a bigger heading that uses it still lines up with everything else */
+.lpx--tv {
+  --side: 8.84vh;
+  font-size: 2.6vh;
+}
+
+.lpx--tv .lpx-top {
+  height: 12em;
+}
+
+.lpx--tv .lpx-title {
+  top: 2.2em;
+}
+
+.lpx--tv .lpx-bottom {
+  height: 12.5em;
+}
+
+.lpx--tv .lpx-seek {
+  left: var(--side);
+  right: var(--side);
+  bottom: 6.4em;
+  gap: 1.1em;
+}
+
+.lpx--tv .lpx-elapsed {
+  bottom: 1.5em;
+  font-size: 1em;
+  font-weight: 500;
+  transition: opacity 0.15s;
+}
+
+/* while the arrows move the bar, the time over its thumb says where to: this one would only repeat it */
+.lpx--tv .lpx-elapsed.is-drag {
+  opacity: 0;
+}
+
+.lpx--tv .lpx-clock {
+  min-width: 0;
+  padding: 0;
+  font-size: 1em !important;
+  color: rgba(255, 255, 255, 0.75) !important;
+  cursor: default;
+}
+
+/* the bar with the focus: thicker, its thumb out; while the arrows move it, the time over the thumb */
+.lpx--tv .lpx-tl {
+  height: 2em;
+  border-radius: 1em;
+}
+
+.lpx--tv .lpx-tl__thumb {
+  transform: scale(0.8);
+}
+
+.lpx--tv .lpx-tl[data-tv-on] .lpx-tl__track {
+  height: 0.45em;
+}
+
+.lpx--tv .lpx-tl[data-tv-on] .lpx-tl__thumb {
+  transform: scale(1.35);
+  box-shadow: 0 0 0 0.2em rgba(255, 255, 255, 0.9), 0 0 0.6em rgba(0, 0, 0, 0.4);
+}
+
+.lpx--tv .lpx-tl--preview .lpx-tl__played {
+  transition: transform 0.12s var(--ease);
+}
+
+.lpx--tv .lpx-tl--preview .lpx-tl__tip {
+  font-size: 1em;
+}
+
+.lpx-bar--tv {
+  height: 3.4em;
+  bottom: 1.8em;
+}
+
+.lpx--tv .lpx-group {
+  gap: 0.5em;
+}
+
+.lpx .lpx-tvbtn {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+  height: 3.4em;
+  min-width: 3.4em;
+  padding: 0 0.9em;
+  box-sizing: border-box;
+  border-radius: 100px;
+  font-size: 1em;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #fff;
+  transition: background-color 0.15s, transform 0.15s var(--ease);
+}
+
+.lpx .lpx-tvbtn--text {
+  padding: 0 1.4em 0 1.15em;
+}
+
+.lpx-tvbtn > .lpx-ico {
+  flex: none;
+  width: 1.7em;
+  height: 1.7em;
+}
+
+.lpx .lpx-tvbtn[data-tv-on] {
+  background: var(--accent-grad);
+}
+
+/* an icon-only button says what it is while it has the focus */
+.lpx-tvbtn[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 0.6em);
+  right: 0;
+  padding: 0.4em 0.8em;
+  border-radius: 0.5em;
+  background: rgba(20, 20, 20, 0.92);
+  font-size: 0.85em;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(0.25em);
+  transition: opacity 0.15s, transform 0.15s var(--ease);
+}
+
+.lpx-tvbtn[data-tip][data-tv-on]::after {
+  opacity: 1;
+  transform: none;
+}
+
+/* skip intro / next episode: the focused one lit like a button */
+.lpx--tv .lpx-pills {
+  bottom: 13em;
+}
+
+.lpx--tv .lpx-pill[data-tv-on] {
+  box-shadow: 0 0 0 0.18em #fff, 0 0.3em 1.5em rgba(0, 0, 0, 0.25);
+}
+
+/* ---- audio and subtitles, settings: the computer's popup, its size and place over the buttons at the right; the
+   remote's focus is a lit row */
+
+.lpx--tv .lpx-pop {
+  bottom: 5.9em;
+}
+
+.lpx--tv .lpx-item,
+.lpx--tv .lpx-row-item,
+.lpx--tv .lpx-sub__head {
+  width: calc(100% - 0.7em);
+  margin: 0 0.35em;
+  border-radius: 0.5em;
+  transition: background-color 0.12s, color 0.12s;
+}
+
+.lpx--tv .lpx-item[data-tv-on],
+.lpx--tv .lpx-row-item[data-tv-on],
+.lpx--tv .lpx-sub__head[data-tv-on] {
+  background: #fff !important;
+  color: #111;
+}
+
+.lpx--tv .lpx-item[data-tv-on] .lpx-item__note,
+.lpx--tv .lpx-item[data-tv-on] .lpx-item__sub,
+.lpx--tv .lpx-row-item[data-tv-on] .lpx-row-item__value,
+.lpx--tv .lpx-row-item[data-tv-on] .lpx-row-item__icon,
+.lpx--tv .lpx-row-item[data-tv-on] > .lpx-ico,
+.lpx--tv .lpx-sub__head[data-tv-on] > .lpx-ico {
+  color: rgba(0, 0, 0, 0.6);
+}
+
+.lpx--tv .lpx-item[data-tv-on] .lpx-item__check {
+  color: var(--accent);
+}
+
+.lpx--tv .lpx-seg__opt[data-tv-on] {
+  box-shadow: 0 0 0 0.15em var(--accent);
+}
+
+/* a switch on a lit row */
+.lpx--tv .lpx-item[data-tv-on] .lpx-switch:not(.is-on) {
+  background: rgba(0, 0, 0, 0.22);
+}
+
+/* ---- watching together: its buttons and people are lit like rows */
+
+.lpx--tv .lpx-pop--together {
+  width: 28em;
+}
+
+.lpx--tv .lpx-castpop__stop,
+.lpx--tv .lpx-tgp {
+  transition: background-color 0.12s, color 0.12s;
+}
+
+.lpx--tv .lpx-tgp {
+  width: calc(100% - 0.7em);
+  margin: 0 0.35em;
+  padding: 0.35em 0.9em;
+  border-radius: 0.5em;
+}
+
+.lpx--tv .lpx-castpop__stop[data-tv-on],
+.lpx--tv .lpx-castpop__stop.is-primary[data-tv-on],
+.lpx--tv .lpx-tgp[data-tv-on] {
+  background: #fff;
+  color: #111;
+  filter: none;
+}
+
+.lpx--tv .lpx-tgp[data-tv-on] .lpx-tgp__ava {
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.lpx--tv .lpx-tgp[data-tv-on] .lpx-tgp__me {
+  color: rgba(0, 0, 0, 0.55);
+}
+
+.lpx--tv .lpx-tgqr {
+  width: 8.5em;
+  height: 8.5em;
+}
+
+.lpx--tv .lpx-tvbtn.is-locked[data-tv-on] {
+  opacity: 0.75;
+}
+
+/* ---- episodes: the whole screen, a row of stills per season */
+
+.lpx--tv .lpx-pop--tvep {
+  inset: 0;
+  width: auto;
+  max-height: none;
+  border-radius: 0;
+  background: #000;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+
+/* nothing of the controls shows through it */
+.lpx--tvep .lpx-shade,
+.lpx--tvep .lpx-top,
+.lpx--tvep .lpx-bottom,
+.lpx--tvep .lpx-pills {
+  opacity: 0 !important;
+  transition: opacity 0.2s !important;
+}
+
+@starting-style {
+  .lpx--tv .lpx-pop--tvep {
+    opacity: 0;
+    transform: none;
+  }
+}
+
+.lpx--tv.lpx--pop-out .lpx-pop--tvep {
+  transform: none;
+}
+
+.lpx-tvep__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 3em 0 6em;
+}
+
+.lpx-tvep__scroll::-webkit-scrollbar,
+.lpx-tvep__row::-webkit-scrollbar {
+  display: none;
+}
+
+.lpx-tvep__season + .lpx-tvep__season {
+  margin-top: 2.5em;
+}
+
+.lpx-tvep__head {
+  padding: 0 var(--side);
+  margin-bottom: 0.5em;
+  font-size: 2.1em;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.lpx-tvep__row {
+  display: flex;
+  gap: 0.7em;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 0.9em var(--side) 1.2em;
+}
+
+.lpx .lpx-tvcard {
+  flex: none;
+  width: 17.5em;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.55em;
+  padding: 0;
+  text-align: left;
+  color: rgba(255, 255, 255, 0.6);
+  transition: color 0.15s;
+}
+
+.lpx-tvcard__still {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  border-radius: 0.6em;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 0 0 0 transparent;
+  transform: scale(0.96);
+  transition: transform 0.18s var(--ease), box-shadow 0.18s var(--ease);
+}
+
+.lpx-tvcard__still > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lpx-tvcard__dur {
+  position: absolute;
+  right: 0.5em;
+  bottom: 0.45em;
+  font-size: 0.85em;
+  font-weight: 600;
+  color: #fff;
+  text-shadow: 0 0 0.4em rgba(0, 0, 0, 0.8);
+}
+
+.lpx-tvcard__bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0.22em;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.lpx-tvcard__bar > span {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform-origin: 0 50%;
+}
+
+.lpx-tvcard__play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 3.4em;
+  height: 3.4em;
+  margin: -1.7em 0 0 -1.7em;
+  padding: 0.95em;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--accent-grad);
+  color: #fff;
+  opacity: 0;
+  transform: scale(0.8);
+  transition: opacity 0.18s, transform 0.18s var(--ease);
+}
+
+/* one line, so the descriptions of a row start level */
+.lpx-tvcard__title {
+  font-size: 1.05em;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lpx-tvcard__now {
+  display: inline-block;
+  margin-right: 0.5em;
+  padding: 0.1em 0.5em;
+  border-radius: 0.4em;
+  background: var(--accent);
+  color: #fff;
+  font-style: normal;
+  font-size: 0.8em;
+  font-weight: 700;
+  vertical-align: 0.1em;
+}
+
+/* the full list: an episode yet to come (the remote passes it by), a season found by auto-search */
+.lpx .lpx-tvcard.is-soon {
+  opacity: 0.45;
+}
+
+.lpx-tvcard__soon {
+  display: inline-block;
+  margin-right: 0.5em;
+  font-style: normal;
+  font-size: 0.85em;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.lpx-tvep__note {
+  font-size: 0.55em;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.lpx-tvcard__about {
+  font-size: 0.9em;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.5);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  transition: color 0.15s;
+}
+
+/* no still: the episode's number fills the frame */
+.lpx-tvcard__num {
+  position: absolute;
+  left: 0.35em;
+  bottom: 0.05em;
+  font-size: 3.4em;
+  font-weight: 800;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.14);
+}
+
+.lpx .lpx-tvcard[data-tv-on] {
+  color: #fff;
+}
+
+.lpx-tvcard[data-tv-on] .lpx-tvcard__about {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.lpx-tvcard[data-tv-on] .lpx-tvcard__still {
+  transform: scale(1.04);
+  box-shadow: 0 0 0 0.18em #fff, 0 0.8em 2em rgba(0, 0, 0, 0.6);
+}
+
+.lpx-tvcard[data-tv-on] .lpx-tvcard__play {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lpx-tvcard__still,
+  .lpx-tvcard__play,
+  .lpx .lpx-tvbtn {
+    transition: none;
+  }
+}
+
+/* ---------------------------------------------------------------- developer statistics (stats/) */
+
+/* beside the controls in .player (works with Lampa's own panel too); Lampa's playback info hides it like the rest */
+.lpx-stats-host {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  font-family: "SegoeUI", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: clamp(13px, 0.96vw, 19px);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* placed in the controls' em (like the close button above it); the text inside is smaller */
+.lpx-stats {
+  position: absolute;
+  left: 2.375em;
+  top: 5em;
+  width: 23.5em;
+  max-width: calc(100% - 4.75em);
+  max-height: calc(100% - 13em);
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+  color: #efefef;
+  background: rgba(17, 17, 19, 0.86);
+  border-radius: 0.6em;
+  box-shadow: 0 0.25em 1.2em rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+  cursor: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.lpx-stats__head,
+.lpx-stats__body {
+  font-size: 0.75em;
+}
+
+/* a remote can't scroll the panel: on a TV it takes most of the screen in two columns, everything in sight */
+.lpx-stats--tv {
+  top: 2em;
+  width: calc(100% - 4.75em);
+  max-height: calc(100% - 4em);
+}
+
+.lpx-stats--tv .lpx-stats__body {
+  columns: 2 22em;
+  column-gap: 2.5em;
+}
+
+.lpx-stats--tv .lpx-stats__row,
+.lpx-stats--tv .lpx-spark {
+  break-inside: avoid;
+}
+
+.lpx-stats--tv .lpx-stats__h {
+  break-after: avoid;
+}
+
+.lpx-stats--tv .lpx-stats__sec:first-child .lpx-stats__h {
+  margin-top: 0.3em;
+}
+
+.lpx-stats--tv .lpx-stats__head,
+.lpx-stats--tv .lpx-stats__body {
+  font-size: 0.8em;
+}
+
+/* a phone held upright: the whole width; sideways: the left part, the picture stays visible */
+.lpx-stats--phone {
+  left: 0.75em;
+  top: 4.25em;
+  width: min(calc(100% - 1.5em), 26em);
+  max-width: none;
+  max-height: 58%;
+}
+
+.lpx-stats--phone .lpx-stats__head,
+.lpx-stats--phone .lpx-stats__body {
+  font-size: 0.8em;
+}
+
+.lpx-stats__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.55em 0.6em 0.55em 0.9em;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.lpx-stats__title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.lpx-stats .lpx-stats__btn {
+  flex: none;
+  font: inherit;
+  color: #efefef;
+  background: rgba(255, 255, 255, 0.1);
+  border: 0;
+  border-radius: 0.45em;
+  padding: 0.25em 0.7em;
+  cursor: pointer;
+}
+
+.lpx-stats .lpx-stats__x {
+  padding: 0.1em 0.5em;
+  font-size: 1.2em;
+  line-height: 1.1;
+}
+
+@media (hover: hover) {
+  .lpx-stats .lpx-stats__btn:hover {
+    background: rgba(255, 255, 255, 0.2);
+  }
+}
+
+.lpx-stats__body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.15em 0.9em 0.75em;
+}
+
+.lpx-stats__h {
+  margin: 0.7em 0 0.25em;
+  font-size: 0.82em;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #9c9c9c;
+}
+
+.lpx-stats__rows {
+  margin: 0;
+}
+
+.lpx-stats__row {
+  display: flex;
+  gap: 0.8em;
+  padding: 0.06em 0;
+}
+
+.lpx-stats__row dt {
+  flex: none;
+  width: 8.6em;
+  color: #9c9c9c;
+}
+
+.lpx-stats__row dd {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.lpx-stats__flag {
+  display: inline-block;
+  margin-right: 0.35em;
+  font-size: 0.8em;
+}
+
+.lpx-stats__flag--warn {
+  color: #fbb315;
+}
+
+.lpx-stats__flag--bad {
+  color: #dc3c3d;
+}
+
+.lpx-stats__hint {
+  margin-top: 0.8em;
+  color: #9c9c9c;
+}
+
+.lpx-spark {
+  margin: 0.45em 0 0.1em;
+}
+
+.lpx-spark__label {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6em;
+  font-size: 0.9em;
+  color: #9c9c9c;
+  font-variant-numeric: tabular-nums;
+}
+
+.lpx-spark__label b {
+  color: #efefef;
+  font-weight: 600;
+}
+
+.lpx-spark svg {
+  display: block;
+  margin-top: 0.15em;
+  touch-action: pan-y;
+}
+
+.lpx-spark__base {
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 1;
+}
+
+.lpx-spark__area {
+  fill: rgba(51, 140, 237, 0.2);
+}
+
+.lpx-spark__line {
+  fill: none;
+  stroke: #338ced;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.lpx-spark__cross {
+  stroke: rgba(239, 239, 239, 0.55);
+  stroke-width: 1;
+}
+
+.lpx-spark__dot {
+  fill: #338ced;
+  stroke: rgba(17, 17, 19, 0.86);
+  stroke-width: 2;
+}

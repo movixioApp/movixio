@@ -1,0 +1,401 @@
+// Unit tests of the auto-search engine. Release titles are invented («Северный свет», «Тихая гавань») in the
+// formats Russian and international trackers use; the search and TorrServer are stand-ins.
+using AutoSearch.Engine;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+static class Program
+{
+    static int pass, fail;
+
+    static void Check(string name, bool ok, object detail = null)
+    {
+        if (ok) pass++; else fail++;
+        Console.WriteLine((ok ? "ok   " : "FAIL ") + name + (ok || detail == null ? "" : "\n     → " + JsonSerializer.Serialize(detail)));
+    }
+
+    const string H1 = "1111111111111111111111111111111111111111";
+    const string H2 = "2222222222222222222222222222222222222222";
+    const string H3 = "3333333333333333333333333333333333333333";
+    const string H4 = "4444444444444444444444444444444444444444";
+    const string H5 = "5555555555555555555555555555555555555555";
+    const string H6 = "6666666666666666666666666666666666666666";
+
+    static string M(string h) => "magnet:?xt=urn:btih:" + h.ToUpperInvariant() + "&dn=x";
+
+    static Release R(string title, long gb10, int seeders, string hash, int peers = 10, List<string> voices = null, List<int> seasons = null) =>
+        new() { Title = title, Size = gb10 * 1024L * 1024 * 1024 / 10, Seeders = seeders, Peers = peers, Magnet = M(hash), Tracker = "rutracker", Voices = voices ?? new(), Seasons = seasons ?? new() };
+
+    static readonly Want Film = new() { Title = "Северный свет", OriginalTitle = "Northern Light", Year = 2024, Runtime = 118 };
+    static readonly Want Show = new() { Title = "Тихая гавань", OriginalTitle = "Quiet Harbor", Year = 2023, Serial = true, Season = 1, Episode = 1, Runtime = 50 };
+
+    static async Task<int> Main(string[] args)
+    {
+        if (args.Length > 0 && args[0] == "serve")
+            return await Serve.Run(args);
+        FactsTests();
+        RankerTests();
+        FilesTests();
+        await PlannerTests();
+        Console.WriteLine($"\n{pass} passed, {fail} failed");
+        return fail == 0 ? 0 : 1;
+    }
+
+    // ------------------------------------------------------------------ titles
+
+    static void FactsTests()
+    {
+        var a = Facts.Parse(R("Северный свет / Northern Light (2024) WEB-DL 1080p | D, P | Лицензия", 80, 300, H1));
+        Check("facts: 1080p WEB-DL, D + P marks, the year and both names",
+            a.Height == 1080 && a.Source == Source.WebDL && a.Dub && a.Mvo && a.Year == 2024 && a.Names.Length == 2 && a.Names[1] == "Northern Light", a);
+
+        var b = Facts.Parse(R("Северный свет / Northern Light (2024) UHD BDRemux 2160p | 4K | HDR10, Dolby Vision | D", 600, 50, H2));
+        Check("facts: 2160p remux with HDR10 and DV is HDR, not DV-only", b.Height == 2160 && b.Source == Source.Remux && b.Hdr && b.DolbyVision && !b.DvOnly, b);
+
+        var c = Facts.Parse(R("Северный свет (2024) WEB-DL 2160p | DV | P", 200, 40, H3));
+        Check("facts: DV with no HDR10 is DV-only", c.DvOnly && c.Height == 2160, c);
+
+        Check("facts: CAMRip is a cam copy", Facts.Parse(R("Северный свет (2024) CAMRip | звук с TS", 15, 900, H4)).Source == Source.Cam);
+        Check("facts: a lone TS with WEB-DL is not a cam copy", Facts.Parse(R("Северный свет (2024) WEB-DL 1080p TS", 80, 9, H4)).Source == Source.WebDL);
+        var d = Facts.Parse(R("Северный свет (2024) BDRip 720p | AVC | A", 30, 120, H4));
+        Check("facts: 720p BDRip AVC, the A mark is an author's voice-over", d.Height == 720 && d.Source == Source.BDRip && d.Codec == Codec.Avc && d.Avo && !d.Dub, d);
+        Check("facts: Blu-ray Disc / BDMV is a disc image", Facts.Parse(R("Северный свет (2024) Blu-ray Disc 1080p | BDMV", 400, 20, H4)).Source == Source.Disc);
+        Check("facts: Half-SBS is 3D", Facts.Parse(R("Северный свет 3D (2024) BDRip 1080p Half-SBS", 80, 20, H4)).ThreeD);
+        var e = Facts.Parse(R("Северный свет (2024) HDRip | P", 15, 20, H4));
+        Check("facts: HDRip is not HDR", !e.Hdr && !e.AnyHdr && e.Source == Source.BDRip, e);
+        Check("facts: «1080р» with a Cyrillic р", Facts.Parse(R("Северный свет (2024) WEB-DLRip 1080р", 40, 20, H4)).Height == 1080);
+        Check("facts: WEB-DLRip is a rip", Facts.Parse(R("Северный свет (2024) WEB-DLRip 1080p", 40, 20, H4)).Source == Source.WebRip);
+        Check("facts: «Сумерки. Сага» is not a collection", !Facts.Parse(R("Сумерки. Сага. Затмение (2010) BDRip 1080p", 80, 20, H4)).Collection);
+        Check("facts: a year range is a collection", Facts.Parse(R("Северный свет: Трилогия (2024-2026) BDRip 1080p", 240, 20, H4)).Collection);
+
+        var s = Facts.Parse(R("Тихая гавань / Quiet Harbor [S01] (2023) WEB-DL 1080p | Сезон 1, Серии 1-8 из 8", 160, 200, H5, voices: new() { "LostFilm" }));
+        Check("facts: season 1, episodes 1-8 of 8 (whole), a studio's voice-over",
+            s.Seasons.SequenceEqual(new[] { 1 }) && s.EpFrom == 1 && s.EpTo == 8 && s.EpOf == 8 && s.CompleteSeason && s.Mvo, s);
+        var s2 = Facts.Parse(R("Тихая гавань / Quiet Harbor (2023-2025) WEB-DL 1080p | Сезон 1-3 | Серии 1-24 из 24", 480, 90, H6));
+        Check("facts: seasons 1-3", s2.Seasons.SequenceEqual(new[] { 1, 2, 3 }), s2.Seasons);
+        var s3 = Facts.Parse(R("Quiet Harbor S02E01-05 1080p WEB-DL", 50, 30, H6));
+        Check("facts: S02E01-05", s3.Seasons.SequenceEqual(new[] { 2 }) && s3.EpFrom == 1 && s3.EpTo == 5 && !s3.CompleteSeason, s3);
+        var s4 = Facts.Parse(R("Тихая гавань (2023) WEB-DL 1080p | Сезон 1 | Серии 1-5 из 8", 100, 30, H6));
+        Check("facts: 1-5 of 8 is not the whole season", !s4.CompleteSeason && s4.EpOf == 8, s4);
+
+        Check("hash: from a magnet, lower case", Facts.HashOf("magnet:?xt=urn:btih:ABCDEF0123456789ABCDEF0123456789ABCDEF01&tr=x") == "abcdef0123456789abcdef0123456789abcdef01");
+        // the base32 form of 20 zero bytes is 32 «A»
+        Check("hash: base32 → hex", Facts.HashOf("magnet:?xt=urn:btih:" + new string('A', 32)) == new string('0', 40));
+        Check("norm: ё, punctuation, case", Facts.Norm("Ёлки: Последние!") == "елки последние");
+    }
+
+    // ------------------------------------------------------------------ scores
+
+    static void RankerTests()
+    {
+        var results = new List<Release>
+        {
+            R("Северный свет / Northern Light (2024) WEB-DL 1080p | AVC | D", 80, 300, H1, peers: 20),
+            R("Северный свет / Northern Light (2024) UHD BDRemux 2160p | HDR10 | HEVC | D", 600, 500, H2),
+            R("Северный свет / Northern Light (2024) BDRip 720p | AVC | P", 30, 1000, H3),
+            R("Северный свет / Northern Light (2024) CAMRip", 15, 2000, H4),
+            R("Северный свет / Northern Light (2019) WEB-DL 1080p | D", 80, 400, H5),
+            R("Южный ветер / Southern Wind (2024) WEB-DL 1080p | D", 80, 400, H6),
+        };
+        var rejected = new Dictionary<string, string>();
+        var ranked = Ranker.Rank(results, Film, (r, why) => rejected[r.Hash] = why);
+        Check("rank: the cam copy, another year and another title are out",
+            rejected.GetValueOrDefault(H4) == "cam" && rejected.GetValueOrDefault(H5) == "another year" && rejected.GetValueOrDefault(H6) == "another title", rejected);
+        Check("rank: the first stream is 1080p WEB-DL with a dub (not the 4K remux, not 720p)", ranked[0].R.Hash == H1, ranked.Select(c => new { c.R.Hash, c.Score, c.Why }));
+        Check("rank: 4K remux last for the first stream", ranked.Last().R.Hash == H2, ranked.Select(c => c.R.Hash));
+
+        var weak = Ranker.Rank(new List<Release>
+        {
+            R("Северный свет (2024) WEB-DL 1080p | D", 80, 2, H1),
+            R("Северный свет (2024) BDRip 720p | D", 30, 500, H3),
+        }, Film);
+        Check("rank: 720p with 500 seeders over 1080p with 2", weak[0].R.Hash == H3, weak.Select(c => new { c.R.Hash, c.Score }));
+
+        var orig = Ranker.Rank(new List<Release>
+        {
+            R("Northern Light (2024) WEB-DL 1080p | Original | Sub", 80, 300, H1),
+            R("Северный свет / Northern Light (2024) WEB-DL 1080p | P", 80, 120, H3),
+        }, Film);
+        Check("rank: a Russian voice-over before the original only", orig[0].R.Hash == H3, orig.Select(c => new { c.R.Hash, c.Score }));
+        var origWant = new Want { Title = Film.Title, OriginalTitle = Film.OriginalTitle, Year = 2024, Runtime = 118, Voice = "orig" };
+        Check("rank: «original first» picks the original", Ranker.Rank(new List<Release>
+        {
+            R("Northern Light (2024) WEB-DL 1080p | Original | Sub", 80, 300, H1),
+            R("Северный свет / Northern Light (2024) WEB-DL 1080p | P", 80, 120, H3),
+        }, origWant)[0].R.Hash == H1);
+
+        Check("rank: a series release is not a film", Ranker.Reject(R("Северный свет (2024) WEB-DL 1080p | Сезон 1 | Серии 1-8 из 8", 80, 9, H1), Facts.Parse(R("Северный свет (2024) WEB-DL 1080p | Сезон 1 | Серии 1-8 из 8", 80, 9, H1)), Film) == "a series");
+        var oneSeason = R("Тихая гавань / Quiet Harbor (2023) WEB-DL 1080p | Сезон 2 | Серии 1-8 из 8", 160, 200, H5);
+        Check("rank: season 2 for season 1 is out", Ranker.Reject(oneSeason, Facts.Parse(oneSeason), Show) == "another season");
+        var part = R("Тихая гавань (2023) WEB-DL 1080p | Сезон 1 | Серии 1-5 из 8", 100, 30, H6);
+        Check("rank: episodes 1-5 for episode 7 are out", Ranker.Reject(part, Facts.Parse(part), new Want { Title = "Тихая гавань", Serial = true, Season = 1, Episode = 7 }) == "no such episode");
+
+        var ladder = Ranker.Ladder(ranked);
+        Check("ladder: 2160p HDR, 1080p, 720p in that order", string.Join(",", ladder.Select(t => t[0].Tier)) == "2160hdr,1080,720", ladder.Select(t => t[0].Tier));
+        Check("label: 2160p HDR / 1080p", Ranker.Label("2160hdr", ranked.Last().F) == "2160p HDR" && Ranker.Label("1080", ranked[0].F) == "1080p");
+        Check("voice name: Дубляж; a studio; Оригинал", Ranker.VoiceName(ranked[0].R, ranked[0].F) == "Дубляж"
+            && Ranker.VoiceName(R("Тихая гавань (2023) WEB-DL 1080p", 10, 1, H1, voices: new() { "LostFilm" }), Facts.Parse(R("Тихая гавань (2023) WEB-DL 1080p", 10, 1, H1, voices: new() { "LostFilm" }))) == "LostFilm"
+            && Ranker.VoiceName(R("Northern Light (2024) 1080p Original", 10, 1, H1), Facts.Parse(R("Northern Light (2024) 1080p Original", 10, 1, H1))) == "Оригинал");
+        Check("size text: 8,0 ГБ · 60 ГБ · 700 МБ", Ranker.SizeText(8L * 1024 * 1024 * 1024) == "8,0 ГБ" && Ranker.SizeText(60L * 1024 * 1024 * 1024) == "60 ГБ" && Ranker.SizeText(700L * 1024 * 1024) == "700 МБ",
+            new[] { Ranker.SizeText(8L * 1024 * 1024 * 1024), Ranker.SizeText(60L * 1024 * 1024 * 1024), Ranker.SizeText(700L * 1024 * 1024) });
+        Check("words: 1 раздачу, 3 раздачи, 11 раздач, 21 сид", Words.Releases(1) == "1 раздачу" && Words.Releases(3) == "3 раздачи" && Words.Releases(11) == "11 раздач" && Words.Seeders(21) == "21 сид");
+    }
+
+    // ------------------------------------------------------------------ files
+
+    static List<TFile> F(params (string path, long mb)[] files) => files.Select((f, i) => new TFile { Id = i + 1, Path = f.path, Size = f.mb * 1024 * 1024 }).ToList();
+
+    static void FilesTests()
+    {
+        var film = Files.Film(F(("Northern.Light.2024.1080p/Sample/sample.mkv", 900), ("Northern.Light.2024.1080p/Northern.Light.2024.1080p.mkv", 8000), ("Northern.Light.2024.1080p/info.nfo", 1)), Film);
+        Check("film: the big file, not the sample", film?.Id == 2, film);
+        var coll = Files.Film(F(("Trilogy/01. Southern Wind (2020).mkv", 9000), ("Trilogy/02. Northern Light (2024).mkv", 8500), ("Trilogy/03. Western Sea (2026).mkv", 9100)), Film);
+        Check("film: in a collection the one named like it", coll?.Id == 2, coll);
+        Check("film: no video → none", Files.Film(F(("a.txt", 1), ("b.srt", 1)), Film) == null);
+
+        var eps = Files.Episodes(F(("Quiet.Harbor.S01.1080p/Quiet.Harbor.S01E02.1080p.mkv", 900), ("Quiet.Harbor.S01.1080p/Quiet.Harbor.S01E01.1080p.mkv", 900), ("Quiet.Harbor.S01.1080p/Quiet.Harbor.S01E03.1080p.mkv", 900), ("Quiet.Harbor.S01.1080p/Sample/s.mkv", 50)), 1);
+        Check("episodes: S01E01-03 in order, the sample left out", eps.Count == 3 && eps[0].Episode == 1 && eps[0].Id == 2 && eps[2].Episode == 3, eps);
+        var ru = Files.Episodes(F(("Тихая гавань/Тихая гавань - 1 серия.avi", 700), ("Тихая гавань/Тихая гавань - 2 серия.avi", 700), ("Тихая гавань/Тихая гавань - 10 серия.avi", 700)), 1);
+        Check("episodes: «- 10 серия»", ru.Count == 3 && ru[2].Episode == 10, ru);
+        var dirs = Files.Episodes(F(("Quiet Harbor/Season 2/03. The Storm.mkv", 900), ("Quiet Harbor/Season 2/01. Fog.mkv", 900), ("Quiet Harbor/Season 1/01. Pilot.mkv", 900)), 1);
+        Check("episodes: the season from the folder, the number from the start", dirs.Count == 3 && dirs.Any(x => x.Season == 2 && x.Episode == 3) && dirs[0].Season == 1, dirs);
+        var nx = Files.Episodes(F(("Quiet Harbor 1x05 1920x1080.mkv", 900)), 1);
+        Check("episodes: 1x05 (and not 1920x1080)", nx.Count == 1 && nx[0].Season == 1 && nx[0].Episode == 5, nx);
+        var plain = Files.Episodes(F(("Show/Part Two.mkv", 900), ("Show/Part One.mkv", 900), ("Show/Part Three.mkv", 900)), 3);
+        Check("episodes: no numbers → name order, the season asked", plain.Count == 3 && plain.All(x => x.Season == 3), plain);
+        Check("episodes: find 1/3", Files.Find(eps, 1, 3)?.Id == 3);
+    }
+
+    // ------------------------------------------------------------------ the planner, with stand-ins
+
+    sealed class FakeSearch : ISearch
+    {
+        public List<Release> Results = new();
+        public int Calls;
+        public int DelayMs = 50;
+
+        public async Task<List<Release>> Find(Want want, CancellationToken ct)
+        {
+            Interlocked.Increment(ref Calls);
+            await Task.Delay(DelayMs, ct);
+            return Results;
+        }
+    }
+
+    sealed class FakeTorrent
+    {
+        public List<TFile> Files = new();
+        public int MetaAfter = 1;
+        public int Gets;
+        public bool Dead;
+        public int Peers = 5;
+        public int Seeders = 3;
+    }
+
+    sealed class FakeTs : ITorrServer
+    {
+        public bool Available { get; set; } = true;
+        public readonly Dictionary<string, FakeTorrent> T = new();
+        public readonly List<string> Added = new();
+        public readonly List<(string hash, int id)> Probed = new();
+        public int Active, MaxActive;
+        readonly object gate = new();
+
+        public Task<string> Add(string magnet, string title, string poster, CancellationToken ct)
+        {
+            string h = Facts.HashOf(magnet);
+            lock (gate)
+            {
+                Added.Add(h);
+                Active++;
+                MaxActive = Math.Max(MaxActive, Active);
+            }
+            return Task.FromResult(h);
+        }
+
+        public Task<TsInfo> Get(string hash, CancellationToken ct)
+        {
+            lock (gate)
+            {
+                var t = T[hash];
+                t.Gets++;
+                bool ready = !t.Dead && t.Gets >= t.MetaAfter;
+                if (ready || t.Dead && t.Gets > 3)
+                    Active = Math.Max(0, Active - (t.Gets == t.MetaAfter || t.Dead && t.Gets == 4 ? 1 : 0));
+                return Task.FromResult(ready ? new TsInfo { Files = t.Files, ActivePeers = t.Peers, Seeders = t.Seeders } : new TsInfo());
+            }
+        }
+
+        public Task<Media> Probe(string hash, int fileId, CancellationToken ct)
+        {
+            lock (gate)
+                Probed.Add((hash, fileId));
+            return Task.FromResult(new Media { Codec = "h264", Width = 1920, Height = 800, Audio = new() { new Track { Lang = "rus", Title = "Дубляж", Channels = 6 }, new Track { Lang = "eng", Title = "Original", Channels = 6 } } });
+        }
+    }
+
+    static async Task<View> Settle(Planner p, Job j, int ep = 0, Func<View, bool> until = null, int ms = 8000)
+    {
+        var sw = Stopwatch.StartNew();
+        View v = null;
+        while (sw.ElapsedMilliseconds < ms)
+        {
+            v = p.Snapshot(j, ep);
+            if (until != null ? until(v) : v.state is "ready" or "empty" or "dead" or "error")
+                return v;
+            await Task.Delay(50);
+        }
+        return v;
+    }
+
+    static Options Fast => new() { SearchTimeout = 2, MetaTimeout = 2, PeerWait = 1, Probes = 2 };
+
+    static async Task PlannerTests()
+    {
+        // a film: the best first stream is checked and chosen
+        var search = new FakeSearch
+        {
+            Results = new()
+            {
+                R("Северный свет / Northern Light (2024) WEB-DL 1080p | AVC | D", 80, 300, H1),
+                R("Северный свет / Northern Light (2024) UHD BDRemux 2160p | HDR10 | HEVC | D", 600, 500, H2),
+                R("Северный свет / Northern Light (2024) BDRip 720p | AVC | P", 30, 1000, H3),
+            }
+        };
+        var ts = new FakeTs();
+        ts.T[H1] = new FakeTorrent { Files = F(("NL/Northern.Light.2024.1080p.mkv", 8000), ("NL/Sample/s.mkv", 40)), MetaAfter = 2 };
+        ts.T[H2] = new FakeTorrent { Files = F(("NL.2160p/Northern.Light.2024.2160p.mkv", 60000)) };
+        ts.T[H3] = new FakeTorrent { Files = F(("NL.720p/Northern.Light.2024.720p.mkv", 3000)) };
+        var p = new Planner(search, ts, Fast);
+        string key = Planner.KeyOf("movie", "4242", Film);
+        var j = p.Prepare(key, Film, "", false);
+        var v = await Settle(p, j);
+        Check("planner: a film is ready with 1080p, its big file, nothing else checked yet",
+            v.state == "ready" && v.pick?.hash == H1 && v.pick.file?.id == 1 && v.pick.label == "1080p" && v.pick.note == "Дубляж · 8,0 ГБ" && ts.Added.Count == 1, v);
+        Check("planner: the opening only searches once", p.Prepare(key, Film, "", false) == j && search.Calls == 1, search.Calls);
+
+        // «Смотреть»: the other qualities are checked and read by ffprobe
+        p.Prepare(key, Film, "", true);
+        v = await Settle(p, j, 0, x => x.ladder_done);
+        Check("planner: «Смотреть» checks the other tiers: the menu has 2160p HDR, 1080p, 720p",
+            v.ladder_done && string.Join(",", v.ladder.Select(x => x.label)) == "2160p HDR,1080p,720p" && v.ladder.Count(x => x.pick) == 1, v.ladder?.Select(x => new { x.label, x.state, x.pick }));
+        Check("planner: ffprobe gave the picture and the sound", v.pick.video?.w == 1920 && v.pick.audio?.Count == 2 && v.pick.audio[0].title == "Дубляж", v.pick);
+
+        // the player could not open it: the next stream takes its place
+        p.Fail(key, H1);
+        v = await Settle(p, j, 0, x => x.pick != null && x.pick.hash != H1);
+        Check("planner: a stream the player could not open is replaced", v.pick != null && v.pick.hash != H1 && v.ladder.All(x => x.hash != H1), v.pick);
+
+        // a dead torrent: the next one is tried
+        var s2 = new FakeSearch { Results = new() { R("Северный свет (2024) WEB-DL 1080p | D", 80, 300, H4), R("Северный свет (2024) WEB-DL 1080p | P", 80, 200, H5) } };
+        var ts2 = new FakeTs();
+        ts2.T[H4] = new FakeTorrent { Dead = true };
+        ts2.T[H5] = new FakeTorrent { Files = F(("x/Northern.Light.2024.mkv", 7000)) };
+        var p2 = new Planner(s2, ts2, Fast);
+        var j2 = p2.Prepare("movie:1", Film, "", false);
+        v = await Settle(p2, j2);
+        Check("planner: a torrent with no file list → the next one", v.state == "ready" && v.pick?.hash == H5, v);
+
+        // nothing found / nothing fits
+        var p3 = new Planner(new FakeSearch(), new FakeTs(), Fast);
+        v = await Settle(p3, p3.Prepare("movie:2", Film, "", false));
+        Check("planner: nothing found → empty, «Раздач не нашлось»", v.state == "empty" && v.step == "Раздач не нашлось", v);
+        var p4 = new Planner(new FakeSearch { Results = new() { R("Северный свет (2024) CAMRip", 15, 900, H1) } }, new FakeTs(), Fast);
+        v = await Settle(p4, p4.Prepare("movie:3", Film, "", false));
+        Check("planner: only a cam copy → empty, «Подходящих раздач нет»", v.state == "empty" && v.step == "Подходящих раздач нет" && v.found == 1, v);
+
+        // a series: the season pack; an episode it does not hold is looked for in another release
+        var s5 = new FakeSearch
+        {
+            Results = new()
+            {
+                R("Тихая гавань / Quiet Harbor (2023) WEB-DL 1080p | Сезон 1 | Серии 1-5 из 8 | D", 100, 400, H1),
+                R("Тихая гавань / Quiet Harbor (2023) WEB-DL 720p | Сезон 1 | Серии 1-8 из 8 | P", 60, 90, H2),
+            }
+        };
+        var ts5 = new FakeTs();
+        ts5.T[H1] = new FakeTorrent { Files = F(Enumerable.Range(1, 5).Select(i => ($"QH.S01/Quiet.Harbor.S01E{i:00}.1080p.mkv", 1200L)).ToArray()) };
+        ts5.T[H2] = new FakeTorrent { Files = F(Enumerable.Range(1, 8).Select(i => ($"QH.S01.720p/Quiet.Harbor.S01E{i:00}.720p.mkv", 700L)).ToArray()) };
+        var p5 = new Planner(s5, ts5, Fast);
+        string skey = Planner.KeyOf("tv", "77", Show);
+        var j5 = p5.Prepare(skey, Show, "", false);
+        v = await Settle(p5, j5, 1);
+        Check("planner: series episode 1 from the 1080p pack, with its episode list",
+            v.state == "ready" && v.pick?.hash == H1 && v.pick.file?.e == 1 && v.pick.episodes?.Count == 5 && skey == "tv:77:1", v.pick);
+        var w7 = new Want { Title = Show.Title, OriginalTitle = Show.OriginalTitle, Year = Show.Year, Serial = true, Season = 1, Episode = 7, Runtime = 50 };
+        p5.Prepare(skey, w7, "", false);
+        v = await Settle(p5, j5, 7, x => x.pick != null);
+        Check("planner: episode 7 is not in it → the full 720p season is checked and plays it", v.pick?.hash == H2 && v.pick.file?.e == 7, v);
+        v = p5.Snapshot(j5, 3);
+        Check("planner: episode 3 still comes from the 1080p pack", v.pick?.hash == H1 && v.pick.file?.e == 3, v.pick);
+
+        // two cards at once with one check at a time
+        var s6 = new FakeSearch { Results = new() { R("Северный свет (2024) WEB-DL 1080p | D", 80, 300, H1) } };
+        var s6b = new FakeSearch { Results = new() { R("Тихая гавань (2023) WEB-DL 1080p | Сезон 1 | Серии 1-8 из 8", 80, 300, H2) } };
+        var ts6 = new FakeTs();
+        ts6.T[H1] = new FakeTorrent { Files = F(("a/Northern.Light.mkv", 8000)), MetaAfter = 3 };
+        ts6.T[H2] = new FakeTorrent { Files = F(Enumerable.Range(1, 8).Select(i => ($"b/Quiet.Harbor.S01E{i:00}.mkv", 900L)).ToArray()), MetaAfter = 3 };
+        var o6 = Fast;
+        o6.Probes = 1;
+        var p6 = new Planner(new MultiSearch(s6, s6b), ts6, o6);
+        var ja = p6.Prepare("movie:5", Film, "", false);
+        var jb = p6.Prepare("tv:6:1", Show, "", false);
+        var va = await Settle(p6, ja);
+        var vb = await Settle(p6, jb, 1);
+        Check("planner: one torrent checked at a time across cards", va.state == "ready" && vb.state == "ready" && ts6.MaxActive == 1, new { va.state, b = vb.state, ts6.MaxActive });
+
+        // the person chose 2160p HDR last time: once it streams it is the one to play
+        var s8 = new FakeSearch
+        {
+            Results = new()
+            {
+                R("Северный свет (2024) WEB-DL 1080p | D", 80, 300, H1),
+                R("Северный свет (2024) UHD BDRemux 2160p | HDR10 | D", 600, 200, H2),
+            }
+        };
+        var ts8 = new FakeTs();
+        ts8.T[H1] = new FakeTorrent { Files = F(("a/Northern.Light.1080p.mkv", 8000)) };
+        ts8.T[H2] = new FakeTorrent { Files = F(("b/Northern.Light.2160p.mkv", 60000)) };
+        var p8 = new Planner(s8, ts8, Fast);
+        var w8 = new Want { Title = Film.Title, OriginalTitle = Film.OriginalTitle, Year = 2024, Runtime = 118, Tier = "2160hdr" };
+        var j8 = p8.Prepare("movie:8", w8, "", false);
+        v = await Settle(p8, j8);
+        Check("planner: the tier chosen last time starts first", v.pick?.hash == H2 && v.pick.tier == "2160hdr", v.pick);
+        v = p8.Snapshot(j8, 0, "1080");
+        Check("planner: a tier asked for that is not checked yet → the chosen stream", v.pick?.hash == H2, v.pick);
+
+        // no TorrServer here: the best release by its words, unchecked; the player's list finds the file
+        var s9 = new FakeSearch { Results = new() { R("Тихая гавань (2023) WEB-DL 1080p | Сезон 1 | Серии 1-8 из 8 | D", 80, 300, H1), R("Тихая гавань (2023) WEB-DL 2160p | HDR10 | Сезон 1 | Серии 1-8 из 8", 400, 60, H2) } };
+        var p9 = new Planner(s9, new FakeTs { Available = false }, Fast);
+        var j9 = p9.Prepare("tv:9:1", Show, "", true);
+        v = await Settle(p9, j9, 4, x => x.ladder_done);
+        Check("planner: no TorrServer → unchecked 1080p for episode 4, no file id, both tiers in the menu",
+            v.state == "ready" && v.pick?.hash == H1 && v.pick.state == "unchecked" && v.pick.file == null && v.ladder.Count == 2, v);
+
+        // an old answer is not kept forever
+        DateTime clock = DateTime.UtcNow;
+        var s7 = new FakeSearch { Results = new() { R("Северный свет (2024) WEB-DL 1080p | D", 80, 300, H1) } };
+        var ts7 = new FakeTs();
+        ts7.T[H1] = new FakeTorrent { Files = F(("a/Northern.Light.mkv", 8000)) };
+        var p7 = new Planner(s7, ts7, Fast, () => clock);
+        var j7 = p7.Prepare("movie:7", Film, "", false);
+        await Settle(p7, j7);
+        clock = clock.AddHours(4);
+        var j7b = p7.Prepare("movie:7", Film, "", false);
+        await Settle(p7, j7b);
+        Check("planner: after 3 hours the search runs again", j7b != j7 && s7.Calls == 2, s7.Calls);
+    }
+
+    /// <summary>A film's results for a film, a series' for a series.</summary>
+    sealed class MultiSearch : ISearch
+    {
+        readonly ISearch film, show;
+        public MultiSearch(ISearch film, ISearch show) { this.film = film; this.show = show; }
+        public Task<List<Release>> Find(Want want, CancellationToken ct) => want.Serial ? show.Find(want, ct) : film.Find(want, ct);
+    }
+}

@@ -1,0 +1,12 @@
+{
+  "enable": true,
+  "dynamic": true,
+  "tree": [
+    "Accounts.cs",
+    "Controller.cs",
+    "ModInit.cs",
+    "ModuleConf.cs",
+    "SqlContext.cs",
+    "TelegramBot.cs"
+  ]
+}

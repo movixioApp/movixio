@@ -1,0 +1,1844 @@
+/* MovixioBot: downloads screens, the row buttons in the online list, sheets, the app header. Same palette as the
+player UI (dark,
+orange accent). Phone sizes follow the screen width; larger screens stay in Lampa's scale. */
+
+:root {
+  --mx-accent: #ff5500;
+  --mx-accent-2: #ff7a33;
+  --mx-bg: #101010;
+  --mx-card: #1c1c1e;
+  --mx-line: rgba(255, 255, 255, 0.08);
+  --mx-text-2: rgba(255, 255, 255, 0.62);
+  --mx-text-3: rgba(255, 255, 255, 0.42);
+  --mx-red: #ff453a;
+  --mx-green: #32d74b;
+  --mx-top: 0px;     /* the status bar the page draws under (set by the app) */
+  --mx-bottom: 0px;  /* the gesture / button bar */
+  --mx-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.mxd-ico {
+  width: 1.5em;
+  height: 1.5em;
+  flex: none;
+  display: block;
+}
+
+/* ---------------------------------------------------------------- app shell on a phone
+   The tab bar (tabbar.tsx) takes the place of Lampa's bottom bar, in the same element (made there when Lampa made
+   none); the header keeps the page's title and a back arrow. Without the tab bar (it did not start) the header has
+   the menu and four icons instead. */
+
+/* Lampa's own bar, until tabbar.tsx turns it into the tab bar (the app hides it from the first frame as well) */
+body.mx-app.mx-phone .navigation-bar:not(.mx-tabbar) {
+  display: none !important;
+}
+
+/* the app is full screen by itself */
+body.mx-app .head .full--screen {
+  display: none !important;
+}
+
+body.mx-app.mx-phone .head {
+  padding-top: var(--mx-top);
+}
+
+body.mx-app.mx-phone .head__body {
+  padding: 0.3em 0.5em 0.3em 0.4em;
+  background: linear-gradient(to bottom, rgba(16, 16, 16, 0.96), rgba(16, 16, 16, 0.82));
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+/* the page's title (shell.ts drops the catalogue's " - CUB") */
+body.mx-app.mx-phone .head__title {
+  display: block !important;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0 0.5em 0 0.3em;
+  font-size: 1.55em;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.mx-app.mx-phone .head .mxd-glyph,
+body.mx-app.mx-phone .head .mxd-head-ico {
+  width: 2.3em !important;
+  height: 2.3em !important;
+}
+
+/* round tap areas of one size: the menu, the back arrow, the icons */
+body.mx-app.mx-phone .head__menu-icon,
+body.mx-app.mx-phone .head__backward {
+  align-items: center;
+  justify-content: center;
+  width: 3.8em;
+  height: 3.8em;
+  margin: 0;
+  border-radius: 50%;
+}
+
+body.mx-app.mx-phone .head__menu-icon {
+  display: flex;
+}
+
+/* a tap leaves a soft circle; Lampa's white one is for the remote */
+body.mx-app.true--mobile .head__action.focus,
+body.mx-app.true--mobile .head__action.hover {
+  background-color: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+/* with the tab bar: the title, and a back arrow on the pages below a tab (a film, a category) */
+body.mx-app.mx-tabs .head__menu-icon,
+body.mx-app.mx-tabs .head__actions,
+body.mx-app.mx-tabs .head__markers,
+body.mx-app.mx-tabs .head__backward {
+  display: none !important;
+}
+
+body.mx-app.mx-tabs.mx-can-back .head__backward {
+  display: flex !important;
+  pointer-events: auto !important;
+}
+
+body.mx-app.mx-tabs .head__title {
+  margin-left: 0.9em;
+}
+
+body.mx-app.mx-tabs.mx-can-back .head__title {
+  margin-left: 0.1em;
+}
+
+body.mx-app.mx-tabs.mx-page-dl .head__title {
+  visibility: hidden;
+}
+
+/* without the tab bar: the menu on the left; search, downloads, notifications and the account on the right, one
+   size and one line weight (shell.ts draws them). The other icons are in the menu (settings, WatchTogether, "send to
+   TV"). In landscape Lampa keeps the right of the header free for its bar: not needed then. */
+body.mx-app.mx-phone:not(.mx-tabs).orientation--landscape .head .head__body {
+  padding-right: 1.5em;
+}
+
+body.mx-app.mx-phone .head__actions {
+  margin-left: auto;
+  align-items: center;
+}
+
+body.mx-app.mx-phone .head__actions > .head__action,
+body.mx-app.mx-phone .head__markers {
+  display: none !important;
+}
+
+body.mx-app.mx-phone:not(.mx-tabs) .head__actions > .head__action.open--search:not(.hide),
+body.mx-app.mx-phone:not(.mx-tabs) .head__actions > .head__action.mxd-head-dl:not(.hide),
+body.mx-app.mx-phone:not(.mx-tabs) .head__actions > .head__action.notice--icon:not(.hide),
+body.mx-app.mx-phone:not(.mx-tabs) .head__actions > .head__action.open--localaccount:not(.hide) {
+  display: flex !important;
+  width: 3.8em;
+  height: 3.8em;
+  margin: 0 0 0 0.15em;
+  padding: 0;
+}
+
+body.mx-app.mx-phone .head__actions > .open--search {
+  order: 1;
+}
+
+body.mx-app.mx-phone .head__actions > .mxd-head-dl {
+  order: 2;
+}
+
+body.mx-app.mx-phone .head__actions > .notice--icon {
+  order: 3;
+}
+
+body.mx-app.mx-phone .head__actions > .open--localaccount {
+  order: 4;
+}
+
+/* the unread dot on the bell itself, not on the corner of its tap area */
+body.mx-app.mx-phone .head__action.notice--icon.active::after {
+  top: 0.8em;
+  right: 0.85em;
+  width: 0.6em;
+  height: 0.6em;
+  border: 0.2em solid #151515;
+}
+
+/* ---------------------------------------------------------------- tab bar (tabbar.tsx)
+   Lampa's own bar with other contents: its floating rounded panel (.navigation-bar__body: Lampa's glass when its
+   glass style is on) with a glass edge, the open tab a pill in the app's colour. */
+
+/* in both orientations: Lampa shows its bar only while it lays the screen out as a phone's (a phone held sideways
+   is a TV's to it) */
+body.mx-app.mx-tabs .navigation-bar.mx-tabbar {
+  display: block !important;
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  padding: 0 0.9em 0.9em;
+}
+
+/* the iPhone's home-screen app (no app around the page): the home indicator, the notch and the status bar are the
+   page's to keep clear of (0 where they are not over it) */
+body.mx-web {
+  --mx-top: env(safe-area-inset-top, 0px);
+  --mx-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+body.mx-web.mx-tabs .navigation-bar.mx-tabbar {
+  padding-bottom: max(0.9em, env(safe-area-inset-bottom, 0px));
+}
+
+/* the keyboard is up */
+body.mx-app.mx-tabs .navigation-bar.mx-tabbar.is-hidden {
+  display: none !important;
+}
+
+/* Lampa turns every pointer off after a key press until a finger moves: the bar stays tappable */
+.mx-tabbar,
+.mx-tabbar * {
+  pointer-events: auto !important;
+}
+
+body.mx-app .mx-tabbar .navigation-bar__body.mxd-tabs {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 0.2em;
+  padding: 0.45em;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 0.8em 2.4em rgba(0, 0, 0, 0.45);
+}
+
+.mxd-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  margin: 0;
+  padding: 0.6em 0 0.55em;
+  border: 0;
+  border-radius: 1em;
+  background: none;
+  color: rgba(255, 255, 255, 0.62);
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.25s var(--mx-ease), color 0.25s var(--mx-ease);
+}
+
+/* the open tab: Lampa's pill of the focused item, in the app's colour */
+.mxd-tab.is-on {
+  background: var(--mx-accent);
+  color: #fff;
+  box-shadow: 0 0.3em 1em rgba(255, 85, 0, 0.35);
+}
+
+.mxd-tab__ico {
+  position: relative;
+  width: 2.15em;
+  height: 2.15em;
+  transition: transform 0.15s var(--mx-ease);
+}
+
+.mxd-tab:active .mxd-tab__ico {
+  transform: scale(0.88);
+}
+
+.mxd-tab__ico > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.mxd-tab.is-on .f {
+  fill: currentColor;
+}
+
+.mxd-tab__label {
+  font-size: 0.95em;
+  font-weight: 500;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.mxd-tab.is-on .mxd-tab__label {
+  font-weight: 600;
+}
+
+/* downloads at work: a ring round the arrow, and how many */
+.mxd-tab__ring {
+  position: absolute;
+  inset: -0.4em;
+}
+
+.mxd-tab__ring .mxd-ring {
+  width: 100%;
+  height: 100%;
+}
+
+.mxd-tab__badge {
+  position: absolute;
+  top: -0.5em;
+  left: 64%;
+  min-width: 1.6em;
+  height: 1.6em;
+  padding: 0 0.42em;
+  border-radius: 0.8em;
+  background: var(--mx-accent);
+  color: #fff;
+  font-size: 0.78em;
+  font-weight: 700;
+  line-height: 1.6em;
+  text-align: center;
+}
+
+/* unread notifications (Lampa's bell is in the menu) */
+.mxd-tab__dot {
+  position: absolute;
+  top: 0.05em;
+  right: -0.15em;
+  width: 0.6em;
+  height: 0.6em;
+  border-radius: 50%;
+  background: var(--mx-red);
+}
+
+/* a phone in landscape: Lampa lays the pages out beside its bar, so the tabs stand in a column on the right */
+@media (orientation: landscape) and (max-height: 767px) {
+  body.mx-app.mx-tabs .navigation-bar.mx-tabbar {
+    display: flex !important;
+    align-items: center;
+    top: 0;
+    bottom: 0;
+    left: auto;
+    right: 0;
+    width: auto;
+    padding: 0.9em 0.9em 0.9em 0;
+  }
+
+  body.mx-app .mx-tabbar .navigation-bar__body.mxd-tabs {
+    flex-direction: column;
+    justify-content: center;
+    width: 6.4em;
+  }
+
+  .mxd-tab {
+    flex: 0 0 auto;
+    padding: 0.65em 0 0.6em;
+  }
+
+  body.mx-web.mx-tabs .navigation-bar.mx-tabbar {
+    padding-right: max(0.9em, env(safe-area-inset-right, 0px));
+    padding-bottom: 0.9em;
+  }
+}
+
+.head__action.mxd-head-btn > svg {
+  width: 1.6em;
+  height: 1.6em;
+}
+
+/* the same box as Lampa's own head icons (their svg is 1.8em) */
+.mxd-head-ico {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.8em;
+  height: 1.8em;
+}
+
+.mxd-head-ico .mxd-ico {
+  width: 100%;
+  height: 100%;
+}
+
+.mxd-head-ico.is-work .mxd-ico {
+  width: 58%;
+  height: 58%;
+  color: var(--mx-accent);
+}
+
+.mxd-head-ico .mxd-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.mxd-head-ico__count {
+  position: absolute;
+  top: -0.35em;
+  right: -0.45em;
+  min-width: 1.3em;
+  height: 1.3em;
+  padding: 0 0.3em;
+  border-radius: 1em;
+  background: var(--mx-accent);
+  color: #fff;
+  font-size: 0.62em;
+  font-weight: 700;
+  line-height: 1.3em;
+  text-align: center;
+}
+
+/* ---------------------------------------------------------------- ring and state button */
+
+.mxd-ring {
+  display: block;
+  transform: rotate(-90deg);
+}
+
+.mxd-ring__track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.18);
+  stroke-width: 2.2;
+}
+
+.mxd-ring__bar {
+  fill: none;
+  stroke: var(--mx-accent);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.4s linear;
+}
+
+.mxd-state {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.2em;
+  height: 2.2em;
+  border-radius: 50%;
+  color: #fff;
+}
+
+.mxd-state .mxd-ico {
+  width: 1.35em;
+  height: 1.35em;
+}
+
+.mxd-state.is-ring .mxd-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.mxd-state.is-ring .mxd-ico {
+  width: 0.95em;
+  height: 0.95em;
+  color: var(--mx-accent);
+}
+
+.mxd-state.is-wait .mxd-ring {
+  animation: mxd-spin 1.4s linear infinite;
+}
+
+.mxd-state.is-wait .mxd-ring__bar {
+  stroke-dashoffset: 48 !important;
+}
+
+.mxd-state.is-paused .mxd-ico {
+  color: #fff;
+  width: 1.15em;
+  height: 1.15em;
+}
+
+.mxd-state.is-done {
+  color: var(--mx-accent);
+}
+
+.mxd-state.is-error {
+  color: var(--mx-red);
+  box-shadow: inset 0 0 0 2px currentColor;
+  width: 1.9em;
+  height: 1.9em;
+  margin: 0.15em;
+}
+
+.mxd-state--big {
+  font-size: 1.2em;
+}
+
+@keyframes mxd-spin {
+  from { transform: rotate(-90deg); }
+  to { transform: rotate(270deg); }
+}
+
+/* ---------------------------------------------------------------- online list: row button, season row */
+
+.online-prestige.mxd-row {
+  position: relative;
+}
+
+.online-prestige.mxd-row .online-prestige__body {
+  padding-right: 3.6em;
+}
+
+.mxd-rowbtn {
+  position: absolute;
+  right: 0.7em;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3em;
+  height: 3em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  z-index: 2;
+}
+
+.mxd-rowbtn .mxd-state {
+  font-size: 1.25em;
+}
+
+.mxd-rowbtn:active {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.mxd-season:first-child {
+  margin-top: 1.4em;
+}
+
+.mxd-season {
+  margin: 0 0 1em;
+  padding: 1em 1.2em;
+  border-radius: 1em;
+  background: rgba(255, 255, 255, 0.07);
+  cursor: pointer;
+}
+
+body:not(.true--mobile) .mxd-season.focus,
+.mxd-season:active {
+  background: rgba(255, 85, 0, 0.18);
+  box-shadow: inset 0 0 0 0.15em var(--mx-accent);
+}
+
+.mxd-season__in {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+}
+
+.mxd-season__ico {
+  width: 2.6em;
+  height: 2.6em;
+  flex: none;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--mx-accent);
+  color: #fff;
+}
+
+.mxd-season__ico.is-done {
+  background: rgba(255, 85, 0, 0.16);
+}
+
+.mxd-season__ico.is-work {
+  position: relative;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.mxd-season__ico.is-work .mxd-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.mxd-season__ico.is-work .mxd-ico {
+  width: 1.1em;
+  height: 1.1em;
+  color: var(--mx-accent);
+}
+
+.mxd-season__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mxd-season__title {
+  font-size: 1.15em;
+  font-weight: 600;
+}
+
+.mxd-season__note {
+  margin-top: 0.2em;
+  color: var(--mx-text-2);
+}
+
+/* ---------------------------------------------------------------- sheets */
+
+.mxd-sheet-host {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: clamp(14px, 4.1vw, 18px);
+  color: #fff;
+  -webkit-font-smoothing: antialiased;
+}
+
+.mxd-sheet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+  animation: mxd-fade 0.2s var(--mx-ease);
+}
+
+.mxd-sheet {
+  width: 100%;
+  max-width: 34em;
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 0 1.25em calc(1.25em + var(--mx-bottom));
+  border-radius: 1.25em 1.25em 0 0;
+  background: #1f1f1f;
+  transform: translate3d(0, 100%, 0);
+  transition: transform 0.28s var(--mx-ease);
+  box-shadow: 0 -0.5em 2em rgba(0, 0, 0, 0.4);
+}
+
+.mxd-sheet.is-in {
+  transform: translate3d(0, 0, 0);
+}
+
+.mxd-sheet__grab {
+  display: flex;
+  justify-content: center;
+  padding: 0.6em 0 0.9em;
+  touch-action: none;
+  cursor: grab;
+}
+
+.mxd-sheet__grip {
+  width: 2.5em;
+  height: 0.28em;
+  border-radius: 1em;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+@media (min-width: 760px) and (min-height: 500px) {
+  .mxd-sheet-layer { align-items: center; }
+  .mxd-sheet { border-radius: 1.25em; max-width: 26em; padding-bottom: 1.25em; }
+  .mxd-sheet-host { font-size: 16px; }
+}
+
+@keyframes mxd-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* quality sheet */
+
+.mxd-q__title {
+  font-size: 1.35em;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.mxd-q__text {
+  margin-top: 0.5em;
+  color: var(--mx-text-2);
+  line-height: 1.35;
+}
+
+.mxd-q__list {
+  margin-top: 1.1em;
+  border-radius: 0.9em;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.mxd-q__opt {
+  display: flex;
+  flex-direction: column;
+  padding: 0.9em 1em;
+  cursor: pointer;
+}
+
+.mxd-q__opt + .mxd-q__opt {
+  border-top: 1px solid var(--mx-line);
+}
+
+body:not(.true--mobile) .mxd-q__opt.focus,
+.mxd-q__opt:active {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.mxd-q__opt.is-current .mxd-q__name::after {
+  content: " ✓";
+  color: var(--mx-accent);
+}
+
+.mxd-q__name {
+  font-size: 1.08em;
+  font-weight: 600;
+}
+
+.mxd-q__note {
+  margin-top: 0.2em;
+  color: var(--mx-text-2);
+  font-size: 0.92em;
+}
+
+.mxd-q__cancel {
+  margin-top: 0.8em;
+  padding: 0.95em;
+  border-radius: 0.9em;
+  text-align: center;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+}
+
+body:not(.true--mobile) .mxd-q__cancel.focus,
+.mxd-q__cancel:active {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* action sheet */
+
+.mxd-actions__title {
+  font-size: 1.2em;
+  font-weight: 700;
+}
+
+.mxd-actions__note {
+  margin: 0.35em 0 0.9em;
+  color: var(--mx-text-2);
+}
+
+.mxd-actions__btn {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  padding: 0.9em 1em;
+  margin-top: 0.45em;
+  border-radius: 0.9em;
+  background: rgba(255, 255, 255, 0.07);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mxd-actions__btn .mxd-ico {
+  width: 1.3em;
+  height: 1.3em;
+}
+
+body:not(.true--mobile) .mxd-actions__btn.focus,
+.mxd-actions__btn:active {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.mxd-actions__btn.is-danger {
+  color: var(--mx-red);
+}
+
+.mxd-actions__btn.is-quiet {
+  justify-content: center;
+  color: var(--mx-text-2);
+  background: transparent;
+}
+
+/* ---------------------------------------------------------------- the downloads screen */
+
+.mxd-activity {
+  position: relative;
+  height: 100%;
+}
+
+.mxd-root {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  font-size: clamp(13px, 3.9vw, 17px);
+  color: #fff;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (min-width: 760px) {
+  .mxd-root { font-size: clamp(14px, 1.05vw, 20px); }
+}
+
+/* a TV: read from the sofa */
+body.mx-app:not(.true--mobile) .mxd-root,
+body.mx-app:not(.true--mobile) .mxd-sheet-host {
+  font-size: clamp(16px, 1.45vw, 28px);
+}
+
+.mxd-page {
+  max-width: 46em;
+  margin: 0 auto;
+  padding: 0.5em 1.1em calc(2.5em + var(--mx-bottom));
+}
+
+.mxd-page__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  margin: 0.4em 0 0.6em;
+}
+
+.mxd-h1 {
+  font-size: 1.9em;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.mxd-h2 {
+  font-size: 1.25em;
+  font-weight: 700;
+}
+
+.mxd-offline {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  margin: 0.4em 0 0.8em;
+  padding: 0.8em 1em;
+  border-radius: 0.9em;
+  background: rgba(255, 85, 0, 0.14);
+  color: #ffd2bd;
+}
+
+.mxd-hint {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  margin: 0 0 0.9em;
+  color: var(--mx-text-2);
+}
+
+.mxd-hint--web {
+  align-items: flex-start;
+  line-height: 1.4;
+}
+
+.mxd-storage {
+  margin-bottom: 1.2em;
+}
+
+.mxd-storage__text {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  color: var(--mx-text-2);
+}
+
+.mxd-storage__text .mxd-ico {
+  width: 1.25em;
+  height: 1.25em;
+}
+
+.mxd-storage__text b {
+  color: #fff;
+  font-weight: 600;
+}
+
+.mxd-storage__bar {
+  display: flex;
+  height: 0.4em;
+  margin-top: 0.6em;
+  border-radius: 1em;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.mxd-storage__other {
+  background: rgba(255, 255, 255, 0.32);
+}
+
+.mxd-storage__mine {
+  background: var(--mx-accent);
+}
+
+.mxd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.5em 0.95em;
+  border-radius: 2em;
+  background: rgba(255, 255, 255, 0.09);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mxd-chip .mxd-ico {
+  width: 1.15em;
+  height: 1.15em;
+}
+
+.mxd-chip.is-on {
+  background: #fff;
+  color: #000;
+}
+
+body:not(.true--mobile) .mxd-chip.focus,
+.mxd-chip:active {
+  box-shadow: inset 0 0 0 0.13em var(--mx-accent);
+}
+
+/* a title */
+
+.mxd-title {
+  display: flex;
+  gap: 1em;
+  padding: 0.7em;
+  margin: 0 -0.7em;
+  border-radius: 1em;
+  cursor: pointer;
+}
+
+body:not(.true--mobile) .mxd-title.focus,
+.mxd-title:active {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.mxd-title__poster {
+  width: 4.6em;
+  height: 6.9em;
+  flex: none;
+  border-radius: 0.6em;
+  object-fit: cover;
+  background: #262626;
+}
+
+.mxd-title__body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.mxd-title__name {
+  font-size: 1.12em;
+  font-weight: 700;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.mxd-title__meta {
+  margin-top: 0.3em;
+  color: var(--mx-text-2);
+}
+
+.mxd-title__status {
+  margin-top: 0.3em;
+  color: var(--mx-text-3);
+}
+
+.mxd-title__status.is-work {
+  color: var(--mx-accent-2);
+}
+
+.mxd-bar {
+  height: 0.25em;
+  margin-top: 0.5em;
+  border-radius: 1em;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.mxd-bar__fill {
+  height: 100%;
+  border-radius: 1em;
+  background: var(--mx-accent);
+  transition: width 0.4s linear;
+}
+
+/* settings block */
+
+.mxd-settings {
+  margin-top: 2em;
+  padding-top: 1.2em;
+  border-top: 1px solid var(--mx-line);
+}
+
+.mxd-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  padding: 0.95em 0;
+  border-bottom: 1px solid var(--mx-line);
+  cursor: pointer;
+}
+
+body:not(.true--mobile) .mxd-setting.focus {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.mxd-setting__name {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+}
+
+.mxd-setting__name .mxd-ico {
+  width: 1.25em;
+  height: 1.25em;
+  color: var(--mx-text-2);
+}
+
+.mxd-setting__value {
+  color: var(--mx-text-2);
+  text-align: right;
+}
+
+.mxd-switch {
+  position: relative;
+  width: 2.9em;
+  height: 1.75em;
+  flex: none;
+  border-radius: 2em;
+  background: rgba(255, 255, 255, 0.2);
+  transition: background 0.2s;
+}
+
+.mxd-switch::after {
+  content: "";
+  position: absolute;
+  top: 0.2em;
+  left: 0.2em;
+  width: 1.35em;
+  height: 1.35em;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s var(--mx-ease);
+}
+
+.mxd-switch.is-on {
+  background: var(--mx-accent);
+}
+
+.mxd-switch.is-on::after {
+  transform: translateX(1.15em);
+}
+
+/* empty */
+
+.mxd-empty {
+  padding: 3em 1em 1em;
+  text-align: center;
+}
+
+.mxd-empty__ico {
+  width: 4.5em;
+  height: 4.5em;
+  margin: 0 auto 1.2em;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 85, 0, 0.14);
+  color: var(--mx-accent);
+}
+
+.mxd-empty__ico .mxd-ico {
+  width: 2.2em;
+  height: 2.2em;
+}
+
+.mxd-empty__title {
+  font-size: 1.25em;
+  font-weight: 700;
+}
+
+.mxd-empty__text {
+  margin: 0.6em auto 0;
+  max-width: 24em;
+  color: var(--mx-text-2);
+  line-height: 1.4;
+}
+
+/* ---------------------------------------------------------------- one title */
+
+.mxd-page--title {
+  padding-top: 0;
+}
+
+.mxd-hero {
+  position: relative;
+  margin: 0 -1.1em;
+  aspect-ratio: 16 / 9;
+  max-height: 60vh;
+  overflow: hidden;
+  background: #181818;
+}
+
+.mxd-hero__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mxd-hero__img.is-empty {
+  background: linear-gradient(135deg, #2a2a2a, #121212);
+}
+
+.mxd-hero__shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgba(16, 16, 16, 0) 35%, rgba(16, 16, 16, 0.75) 72%, var(--mx-bg) 100%);
+}
+
+.mxd-hero__body {
+  position: absolute;
+  left: 1.1em;
+  right: 1.1em;
+  bottom: 0.9em;
+}
+
+.mxd-hero__logo {
+  display: block;
+  max-width: 62%;
+  max-height: 4.6em;
+  object-fit: contain;
+  object-position: left bottom;
+}
+
+.mxd-hero__logo.is-empty {
+  display: none;
+}
+
+.mxd-hero__title {
+  font-size: 1.9em;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.mxd-hero__meta {
+  margin-top: 0.5em;
+  color: var(--mx-text-2);
+}
+
+.mxd-overview {
+  margin-top: 0.9em;
+  color: rgba(255, 255, 255, 0.82);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.mxd-overview--season {
+  -webkit-line-clamp: 3;
+  color: var(--mx-text-2);
+}
+
+.mxd-film {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  margin-top: 1em;
+}
+
+.mxd-play {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+  min-height: 3.1em;
+  padding: 0 1em;
+  border-radius: 0.9em;
+  background: var(--mx-accent);
+  font-weight: 700;
+  font-size: 1.05em;
+  cursor: pointer;
+}
+
+.mxd-play.is-wait {
+  background: rgba(255, 255, 255, 0.1);
+  font-weight: 600;
+}
+
+body:not(.true--mobile) .mxd-play.focus,
+.mxd-play:active {
+  filter: brightness(1.12);
+  box-shadow: 0 0 0 0.15em #fff;
+}
+
+.mxd-round {
+  width: 3.1em;
+  height: 3.1em;
+  flex: none;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+}
+
+body:not(.true--mobile) .mxd-round.focus,
+.mxd-round:active {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.mxd-chips {
+  display: flex;
+  gap: 0.5em;
+  margin-top: 1.2em;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.mxd-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.mxd-season-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  margin-top: 1.3em;
+}
+
+.mxd-season-head__note {
+  margin-top: 0.25em;
+  color: var(--mx-text-2);
+}
+
+.mxd-eps {
+  margin-top: 0.6em;
+}
+
+.mxd-ep {
+  position: relative;
+  padding: 0.9em 0;
+  border-bottom: 1px solid var(--mx-line);
+}
+
+.mxd-ep__main {
+  display: flex;
+  gap: 0.9em;
+  padding-right: 3em;
+  cursor: pointer;
+}
+
+body:not(.true--mobile) .mxd-ep__main.focus .mxd-ep__still {
+  box-shadow: 0 0 0 0.15em #fff;
+}
+
+.mxd-ep__still {
+  position: relative;
+  width: 9.4em;
+  flex: none;
+  aspect-ratio: 16 / 9;
+  border-radius: 0.55em;
+  overflow: hidden;
+  background: #262626;
+}
+
+.mxd-ep__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mxd-ep__time {
+  position: absolute;
+  left: 0.35em;
+  bottom: 0.45em;
+  padding: 0.1em 0.4em;
+  border-radius: 0.35em;
+  background: rgba(0, 0, 0, 0.68);
+  font-size: 0.78em;
+  font-weight: 600;
+}
+
+.mxd-ep__watched {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0.22em;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.mxd-ep__watched > span {
+  display: block;
+  height: 100%;
+  background: var(--mx-accent);
+}
+
+.mxd-ep__body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.mxd-ep__name {
+  font-weight: 600;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.mxd-ep__meta {
+  margin-top: 0.25em;
+  color: var(--mx-text-3);
+  font-size: 0.92em;
+}
+
+.mxd-ep__status {
+  margin-top: 0.3em;
+  color: var(--mx-accent-2);
+  font-size: 0.92em;
+}
+
+.mxd-ep__status.is-error,
+.mxd-ep__status.is-space {
+  color: var(--mx-red);
+}
+
+.mxd-ep__status.is-paused,
+.mxd-ep__status.is-wifi,
+.mxd-ep__status.is-queued {
+  color: var(--mx-text-2);
+}
+
+.mxd-ep__state {
+  position: absolute;
+  right: -0.3em;
+  top: 0.9em;
+  width: 2.8em;
+  height: 2.8em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+body:not(.true--mobile) .mxd-ep__state.focus,
+.mxd-ep__state:active {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.mxd-ep__overview {
+  margin-top: 0.6em;
+  color: var(--mx-text-2);
+  font-size: 0.92em;
+  line-height: 1.38;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+@media (min-width: 760px) {
+  .mxd-hero { margin: 0; border-radius: 1em; max-height: 50vh; }
+  .mxd-ep__still { width: 12em; }
+}
+
+/* ---------------------------------------------------------------- torrents: card button, releases, files */
+
+/* Lampa shows only the icons of the card's buttons on a phone. "Смотреть" keeps its word, so the main action reads
+   as one; "Скачать" stays an icon like the rest (with its word it looked like the main button and took the taps
+   meant for watching). "Смотреть на Кинопоиске" is too long for the row. */
+body.mx-app .full-start-new__buttons .button--play:not(.button--kinopoisk) span {
+  display: inline !important;
+}
+
+.mxt {
+  padding-bottom: 0.4em;
+}
+
+.mxt-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6em;
+}
+
+.mxt-head__back {
+  flex: none;
+  width: 2.2em;
+  height: 2.2em;
+  margin: -0.25em 0 0 -0.45em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+body:not(.true--mobile) .mxt-head__back.focus,
+.mxt-head__back:active {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.mxt-head__text {
+  min-width: 0;
+  flex: 1;
+}
+
+.mxt-head__title {
+  font-size: 1.3em;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.mxt-head__sub {
+  margin-top: 0.35em;
+  color: var(--mx-text-2);
+  font-size: 0.9em;
+  line-height: 1.35;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.mxt-wait {
+  padding: 1.6em 0 1em;
+  text-align: center;
+}
+
+.mxt-spin {
+  width: 2.4em;
+  height: 2.4em;
+  margin: 0 auto 1em;
+  border-radius: 50%;
+  border: 0.22em solid rgba(255, 255, 255, 0.12);
+  border-top-color: var(--mx-accent);
+  animation: mxt-spin 0.8s linear infinite;
+}
+
+@keyframes mxt-spin {
+  to { transform: rotate(360deg); }
+}
+
+.mxt-wait__text {
+  font-weight: 600;
+}
+
+.mxt-wait__note {
+  margin-top: 0.35em;
+  color: var(--mx-text-2);
+  font-size: 0.9em;
+}
+
+.mxt-chips {
+  margin-top: 1em;
+}
+
+.mxt-chips .mxd-chip {
+  font-size: 0.9em;
+}
+
+.mxt-rels {
+  margin-top: 0.5em;
+}
+
+.mxt-rel {
+  padding: 0.85em 0;
+  border-bottom: 1px solid var(--mx-line);
+  cursor: pointer;
+}
+
+body:not(.true--mobile) .mxt-rel.focus,
+.mxt-rel:active {
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: -0.6em 0 0 rgba(255, 255, 255, 0.05), 0.6em 0 0 rgba(255, 255, 255, 0.05);
+}
+
+.mxt-rel__title {
+  font-size: 0.95em;
+  font-weight: 600;
+  line-height: 1.3;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.mxt-rel__meta {
+  margin-top: 0.45em;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35em 0.75em;
+  color: var(--mx-text-2);
+  font-size: 0.85em;
+}
+
+.mxt-rel__voices {
+  margin-top: 0.35em;
+  color: var(--mx-text-3);
+  font-size: 0.82em;
+  line-height: 1.3;
+}
+
+.mxt-badge {
+  padding: 0.12em 0.45em;
+  border-radius: 0.35em;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.85em;
+}
+
+.mxt-badge.is-hdr {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+}
+
+.mxt-seeds {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15em;
+  color: var(--mx-green);
+  font-weight: 600;
+}
+
+.mxt-seeds .mxd-ico {
+  width: 1em;
+  height: 1em;
+}
+
+.mxt-seeds.is-none {
+  color: var(--mx-text-3);
+}
+
+.mxt-empty {
+  padding: 1.8em 0 0.6em;
+  text-align: center;
+}
+
+.mxt-empty__text {
+  color: var(--mx-text-2);
+  line-height: 1.4;
+}
+
+.mxt-label {
+  margin-top: 1.2em;
+  color: var(--mx-text-3);
+  font-size: 0.78em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.mxt-label + .mxd-chips {
+  margin-top: 0.5em;
+}
+
+.mxt-q {
+  display: flex;
+  gap: 0.45em;
+  margin-top: 0.5em;
+}
+
+.mxt-q__opt {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.12em;
+  padding: 0.6em 0.3em;
+  border-radius: 0.8em;
+  background: rgba(255, 255, 255, 0.07);
+  text-align: center;
+  cursor: pointer;
+}
+
+.mxt-q__opt.is-on {
+  background: #fff;
+  color: #000;
+}
+
+body:not(.true--mobile) .mxt-q__opt.focus,
+.mxt-q__opt:active {
+  box-shadow: inset 0 0 0 0.13em var(--mx-accent);
+}
+
+.mxt-q__name {
+  font-weight: 700;
+  font-size: 0.86em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.mxt-q__note,
+.mxt-q__size {
+  font-size: 0.76em;
+  opacity: 0.68;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* four qualities («Исходное» too) don't fit one row on a phone: two by two */
+@media (max-width: 640px) {
+  .mxt-q.is-many {
+    flex-wrap: wrap;
+  }
+
+  .mxt-q.is-many .mxt-q__opt {
+    flex-basis: 40%;
+  }
+}
+
+.mxt-big {
+  margin-top: 1em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55em;
+  padding: 0.9em 1em;
+  border-radius: 0.9em;
+  background: var(--mx-accent);
+  color: #fff;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+}
+
+.mxt-big .mxd-ico {
+  width: 1.3em;
+  height: 1.3em;
+}
+
+body:not(.true--mobile) .mxt-big.focus,
+.mxt-big:active {
+  background: var(--mx-accent-2);
+}
+
+.mxt-big.is-done,
+.mxt-big.is-work {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  cursor: default;
+}
+
+.mxt-big.is-done .mxd-ico {
+  color: var(--mx-accent);
+}
+
+.mxt-big__ring {
+  position: relative;
+  width: 1.4em;
+  height: 1.4em;
+  flex: none;
+}
+
+.mxt-big__ring .mxd-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.mxt-ghost {
+  margin-top: 0.8em;
+  padding: 0.85em;
+  border-radius: 0.9em;
+  background: rgba(255, 255, 255, 0.08);
+  text-align: center;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+body:not(.true--mobile) .mxt-ghost.focus,
+.mxt-ghost:active {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.mxt-alt {
+  margin-top: 1.2em;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+  padding: 0.9em 1em;
+  border-radius: 0.9em;
+  background: rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+}
+
+.mxt-alt__title {
+  font-weight: 600;
+}
+
+.mxt-alt__note {
+  color: var(--mx-text-2);
+  font-size: 0.88em;
+}
+
+body:not(.true--mobile) .mxt-alt.focus,
+.mxt-alt:active {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.mxt-seasons {
+  display: flex;
+  gap: 0.35em;
+  margin-top: 1.2em;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.mxt-seasons::-webkit-scrollbar {
+  display: none;
+}
+
+.mxt-sn {
+  flex: none;
+  min-width: 2.7em;
+  height: 2.7em;
+  padding: 0 0.6em;
+  border-radius: 0.75em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mx-text-2);
+  font-size: 1.05em;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mxt-sn.is-on {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+body:not(.true--mobile) .mxt-sn.focus,
+.mxt-sn:active {
+  box-shadow: inset 0 0 0 0.13em var(--mx-accent);
+}
+
+.mxt-shead {
+  margin-top: 1.1em;
+  color: var(--mx-text-2);
+  font-size: 1.05em;
+  font-weight: 700;
+}
+
+.mxt-eps {
+  margin-top: 0.3em;
+}
+
+.mxt-ep .mxd-ep__still {
+  width: 8.6em;
+}
+
+.mxt-ep__noimg {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mx-text-3);
+  font-size: 1.5em;
+  font-weight: 700;
+}
+
+.mxt-note {
+  margin-top: 0.9em;
+  color: var(--mx-text-3);
+  font-size: 0.88em;
+}
+
+.mxt-files {
+  margin-top: 0.5em;
+  border-radius: 0.9em;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.mxt-file {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  padding: 0.75em 1em;
+  cursor: pointer;
+}
+
+.mxt-file + .mxt-file {
+  border-top: 1px solid var(--mx-line);
+}
+
+.mxt-file.is-on {
+  background: rgba(255, 85, 0, 0.14);
+}
+
+.mxt-file__name {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9em;
+  word-break: break-word;
+}
+
+.mxt-file__size {
+  flex: none;
+  color: var(--mx-text-2);
+  font-size: 0.85em;
+}
+
+/* Lampa's torrent list and file list: a ⬇ on the right of a row */
+
+.torrent-item.mxt-rel-row {
+  padding-right: 4.2em;
+}
+
+.torrent-file.mxt-file-row {
+  padding-right: 4.2em;
+}
+
+.torrent-serial.mxt-file-row .torrent-serial__content {
+  padding-right: 4.2em;
+}
+
+.mxt-relbtn .mxd-state,
+.mxt-filebtn .mxd-state {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.mxt-list-season {
+  margin: 0 0 1em;
+}

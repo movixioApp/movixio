@@ -1,0 +1,39 @@
+name: Ошибка
+description: Что-то не работает
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Удалите из текста и снимков токены, пароли, адреса серверов и имена.
+  - type: textarea
+    id: what
+    attributes:
+      label: Что произошло
+      description: Что вы делали, что ожидали и что получилось.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Версия
+      description: Откройте /version на своём сервере.
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: Сервер
+      placeholder: Debian 13, 2 ГБ, 2 ядра, x86-64
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Где смотрите
+      placeholder: Chrome на Windows, телевизор LG, iPhone
+  - type: textarea
+    id: log
+    attributes:
+      label: Журнал
+      description: docker logs --tail 100 movixio
+      render: text

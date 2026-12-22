@@ -1,0 +1,828 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { isTv } from '../dl/util';
+import { actions, field, keysAllowed, storage, store, type Snapshot } from '../lampa/bridge';
+import { startCast } from '../lampa/cast';
+import * as I from './icons';
+import { AudioSubsPopup, CastPopup, EpisodesPopup, EpisodesTv, SettingsPopup, TogetherPopup, type ShareDevice } from './Popups';
+import { Timeline } from './Timeline';
+import { claim, find, focusables, mark, next as nextFocus, release, reveal, type Dir, type TvKey } from './tv';
+import { cls, useSnapshot } from './util';
+import { VolumeControl } from './Volume';
+
+type PopupKind = 'audio' | 'settings' | 'episodes' | 'cast' | 'together' | null;
+type TvPanel = 'episodes' | 'audio' | 'settings' | 'together';
+
+const IDLE_MS = 3000;
+/** A TV is watched from a sofa: the controls stay a little longer after the last key. */
+const IDLE_TV_MS = 5000;
+/** The arrows move a preview along the bar; the player seeks once they rest this long (or on OK). */
+const SCRUB_COMMIT_MS = 900;
+const SHEET_OUT_MS = 220;
+/** A popup on a big screen fades out a little quicker than it came in (0.2s, styles.css .lpx-pop). */
+const POP_OUT_MS = 150;
+const touchDevice = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) && !(window.matchMedia && window.matchMedia('(pointer: fine)').matches);
+/** A phone: a touch screen whose short side is a phone's. Tablets keep the big-screen layout. */
+const phoneSize = () => Math.min(window.innerWidth, window.innerHeight) <= 600;
+const canFullscreen = () => !!(document.fullscreenEnabled || (document as any).webkitFullscreenEnabled);
+
+function Btn({ label, onClick, children, className, pop, expanded, tip = 'mid' }: {
+  label: string; onClick(): void; children: ReactNode; className?: string; pop?: boolean; expanded?: boolean; tip?: 'start' | 'mid' | 'end';
+}) {
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      className={cls('lpx-btn', className, 'lpx-tip--' + tip)}
+      aria-label={label}
+      aria-haspopup={pop ? 'dialog' : undefined}
+      aria-expanded={pop ? !!expanded : undefined}
+      data-tip={label}
+      data-pop={pop ? '' : undefined}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={(e) => { e.stopPropagation(); onClick(); }}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Phone bottom row: an icon with its name, the way a thumb finds it. */
+function LabelBtn({ label, icon, onClick, active, long }: { label: string; icon: ReactNode; onClick(): void; active?: boolean; long?: boolean }) {
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      className={cls('lpx-lbtn', active && 'is-active', long && 'lpx-lbtn--long')}
+      aria-label={label}
+      aria-haspopup="dialog"
+      aria-expanded={!!active}
+      data-pop=""
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={(e) => { e.stopPropagation(); onClick(); }}
+    >
+      {icon}
+      <span className="lpx-lbtn__text">{label}</span>
+    </button>
+  );
+}
+
+/**
+ * Watch Together: its panel. No room yet: how to make one (open or not, who drives); in one: its code and QR, the
+ * link once more, who drives, the way out.
+ */
+function TogetherBtn({ s, active, onOpen, tip }: { s: Snapshot; active: boolean; onOpen(): void; tip?: 'start' | 'mid' | 'end' }) {
+  const t = s.together;
+  if (!t || s.remote) return null;
+  const label = t.busy ? 'Создаём комнату' : t.inRoom ? 'Смотрим вместе: ' + t.viewers : 'Смотреть вместе';
+  return (
+    <Btn
+      label={label}
+      tip={tip}
+      pop
+      expanded={active}
+      className={cls('lpx-tgbtn', t.inRoom && 'is-on', t.busy && 'is-busy', active && 'is-active')}
+      onClick={onOpen}
+    >
+      <I.Together on={t.inRoom} />
+      {t.inRoom && t.viewers > 1 && <span className="lpx-tgbtn__n">{t.viewers}</span>}
+    </Btn>
+  );
+}
+
+/** Someone else drives the room: play, pause, seeking and the episodes are theirs. */
+const lockedOf = (s: Snapshot) => !!(s.together && s.together.inRoom && !s.together.control);
+/** ...but a video the browser held back may still start while the room plays: that's catching up. */
+const playLockedOf = (s: Snapshot) => lockedOf(s) && !(s.together!.playing && s.paused);
+
+/** Chromecast: Chrome's device picker when not connected; connected, our sheet with the device and "Отключить". */
+function CastBtn({ s, active, onOpen, tip }: { s: Snapshot; active: boolean; onOpen(): void; tip?: 'start' | 'mid' | 'end' }) {
+  if (s.cast === 'none') return null;
+  const on = s.cast === 'on';
+  const label = on ? 'Трансляция на ' + (s.castDevice || 'устройство') : s.cast === 'connecting' ? 'Подключение к устройству' : 'Транслировать на устройство';
+  return (
+    <Btn
+      label={label}
+      pop={on}
+      expanded={active}
+      tip={tip}
+      className={cls('lpx-castbtn', on && 'is-on', s.cast === 'connecting' && 'is-connecting', active && 'is-active')}
+      onClick={on ? onOpen : startCast}
+    >
+      <I.Cast on={on} />
+    </Btn>
+  );
+}
+
+/** While a receiver plays: the title's backdrop, dimmed, and where it plays. */
+function CastScreen({ s }: { s: Snapshot }) {
+  return (
+    <div className={cls('lpx-cast', s.loading && 'is-loading')}>
+      {s.poster && <div className="lpx-cast__bg" style={{ backgroundImage: 'url(' + JSON.stringify(s.poster) + ')' }} />}
+      <div className="lpx-cast__box">
+        <span className="lpx-cast__ico"><I.Cast on /></span>
+        <div className="lpx-cast__label">{s.loading ? 'Загрузка на устройстве' : 'Трансляция на устройство'}</div>
+        <div className="lpx-cast__device">{s.castDevice || 'Chromecast'}</div>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ overlays
+
+/** Season and episode with the episode's name after `sep`, and the HDR kind when the app shows the picture in HDR. */
+function TitleInfo({ s, sep }: { s: Snapshot; sep: string }) {
+  const text = s.info && s.name ? s.info + sep + s.name : s.info;
+  if (!text && !s.hdr) return null;
+  return (
+    <div className="lpx-title__info">
+      {text}
+      {s.hdr && <span className="lpx-hdr">{s.hdr}</span>}
+    </div>
+  );
+}
+
+function TopBar({ s, tv }: { s: Snapshot; tv?: boolean }) {
+  const [broken, setBroken] = useState('');
+  return (
+    <div className="lpx-top">
+      {!tv && <Btn label="Закрыть" className="lpx-close" tip="start" onClick={actions.close}><I.Close /></Btn>}
+      <div className="lpx-title">
+        {s.logo && broken !== s.logo
+          ? <img className="lpx-title__logo" src={s.logo} alt={s.title} onError={() => setBroken(s.logo)} />
+          : <div className="lpx-title__text">{s.title}</div>}
+        <TitleInfo s={s} sep=". " />
+      </div>
+    </div>
+  );
+}
+
+/** Phone top row: close and picture-in-picture | the title as text | casting and the settings menu. */
+function PhoneTop({ s, menuOpen, castOpen, togetherOpen, onMenu, onCast, onTogether }: {
+  s: Snapshot; menuOpen: boolean; castOpen: boolean; togetherOpen: boolean; onMenu(): void; onCast(): void; onTogether(): void;
+}) {
+  return (
+    <div className="lpx-top lpx-top--phone">
+      <div className="lpx-group">
+        <Btn label="Закрыть" onClick={actions.close}><I.Close /></Btn>
+        {s.pip && !s.remote && <Btn label="Картинка в картинке" onClick={actions.pip}><I.Pip /></Btn>}
+      </div>
+      <div className="lpx-title">
+        <div className="lpx-title__text">{s.title}</div>
+        <TitleInfo s={s} sep=", " />
+      </div>
+      <div className="lpx-group lpx-group--end">
+        <TogetherBtn s={s} active={togetherOpen} onOpen={onTogether} />
+        <CastBtn s={s} active={castOpen} onOpen={onCast} />
+        <Btn label="Настройки" pop expanded={menuOpen} onClick={onMenu} className={menuOpen ? 'is-active' : ''}><I.More /></Btn>
+      </div>
+    </div>
+  );
+}
+
+const WATCH: Record<string, string> = {
+  intro: 'Смотреть заставку',
+  recap: 'Смотреть',
+  credits: 'Смотреть титры',
+  preview: 'Смотреть',
+};
+
+function SkipPills({ s }: { s: Snapshot }) {
+  if (!s.skip) return null;
+  return (
+    <div className="lpx-pills" key={s.skip.type}>
+      <button type="button" tabIndex={-1} data-tv="pill-watch" className="lpx-pill lpx-pill--watch" onClick={(e) => { e.stopPropagation(); actions.dismissSkip(); }}>
+        {WATCH[s.skip.type] || 'Смотреть'}
+      </button>
+      <button type="button" tabIndex={-1} data-tv="pill-primary" className="lpx-pill lpx-pill--primary" onClick={(e) => { e.stopPropagation(); actions.skip(); }}>
+        Пропустить
+      </button>
+    </div>
+  );
+}
+
+const NEXT_COUNTDOWN = 10;
+
+/** Near the end of an episode (or in its credits): the next one, with a countdown when Lampa plays on by itself. */
+function NextUp({ s, onHide }: { s: Snapshot; onHide(): void }) {
+  const start = useRef(s.time);
+  const auto = !!field('playlist_next');
+  const left = Math.max(0, NEXT_COUNTDOWN - (s.time - start.current));
+  const fired = useRef(false);
+
+  useEffect(() => {
+    if (auto && left <= 0 && !fired.current && !s.paused) {
+      fired.current = true;
+      actions.next();
+    }
+  }, [auto, left, s.paused]);
+
+  return (
+    <div className="lpx-pills lpx-pills--next">
+      <button type="button" tabIndex={-1} data-tv="pill-watch" className="lpx-pill lpx-pill--watch" onClick={(e) => { e.stopPropagation(); if (s.skip && s.skip.type === 'credits') actions.dismissSkip(); onHide(); }}>
+        Смотреть титры
+      </button>
+      <button
+        type="button"
+        tabIndex={-1}
+        data-tv="pill-primary"
+        className={cls('lpx-pill lpx-pill--primary lpx-pill--next', auto && 'lpx-pill--count')}
+        style={auto ? { ['--lpx-left' as any]: String(left / NEXT_COUNTDOWN) } : undefined}
+        onClick={(e) => { e.stopPropagation(); actions.next(); }}
+      >
+        <span className="lpx-pill__fill" />
+        <I.NextEpisode />
+        <span>Следующая серия</span>
+      </button>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ TV
+
+/** A button the remote's focus lands on: an icon, with its name for the ones that open a panel. */
+function TvBtn({ k, label, icon, text, className, onClick }: { k: string; label: string; icon: ReactNode; text?: boolean; className?: string; onClick(): void }) {
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      data-tv={k}
+      data-tip={text ? undefined : label}
+      className={cls('lpx-tvbtn', text && 'lpx-tvbtn--text', className)}
+      aria-label={label}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={(e) => { e.stopPropagation(); onClick(); }}
+    >
+      {icon}
+      {text && <span className="lpx-tvbtn__text">{label}</span>}
+    </button>
+  );
+}
+
+/** TV bottom row: play, the panels by name | watching together, settings, the next episode. Volume, full screen and
+ *  casting are the TV's. In a room someone else drives, play shows it is theirs and the episodes go. */
+function TvBar({ s, tracks, onOpen }: { s: Snapshot; tracks: boolean; onOpen(kind: TvPanel): void }) {
+  const locked = lockedOf(s);
+  return (
+    <div className="lpx-bar lpx-bar--tv">
+      <div className="lpx-group">
+        <TvBtn
+          k="play"
+          label={s.paused ? 'Смотреть' : 'Пауза'}
+          icon={s.paused ? <I.Play /> : <I.Pause />}
+          className={playLockedOf(s) ? 'is-locked' : undefined}
+          onClick={actions.playPause}
+        />
+        {s.hasPlaylist && !locked && <TvBtn k="episodes" text label="Серии" icon={<I.Episodes />} onClick={() => onOpen('episodes')} />}
+        {tracks && <TvBtn k="audio" text label="Аудио и субтитры" icon={<I.AudioSubs />} onClick={() => onOpen('audio')} />}
+      </div>
+      <div className="lpx-group">
+        {s.together && !s.remote && (
+          <TvBtn
+            k="together"
+            label={s.together.inRoom ? 'Смотрим вместе: ' + s.together.viewers : 'Смотреть вместе'}
+            className={cls('lpx-tgbtn', s.together.inRoom && 'is-on', s.together.busy && 'is-busy')}
+            icon={<>
+              <I.Together on={s.together.inRoom} />
+              {s.together.inRoom && s.together.viewers > 1 && <span className="lpx-tgbtn__n">{s.together.viewers}</span>}
+            </>}
+            onClick={() => onOpen('together')}
+          />
+        )}
+        <TvBtn k="settings" label="Настройки" icon={<I.Settings />} onClick={() => onOpen('settings')} />
+        {s.canNext && !locked && <TvBtn k="next" label="Следующая серия" icon={<I.NextEpisode />} onClick={actions.next} />}
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ root
+
+export function App() {
+  const s = useSnapshot();
+  const [popup, setPopup] = useState<PopupKind>(null);
+  const [leaving, setLeaving] = useState(false);
+  const [awake, setAwake] = useState(true);
+  const [scrub, setScrub] = useState(false);
+  const [overControls, setOverControls] = useState(false);
+  const [volFlash, setVolFlash] = useState(0);
+  const [ripple, setRipple] = useState<{ side: 'l' | 'r'; n: number } | null>(null);
+  const [toast, setToast] = useState<{ text: string; n: number } | null>(null);
+  const [nextHidden, setNextHidden] = useState(false);
+  const [tv] = useState(isTv);
+  const [touch] = useState(() => !tv && touchDevice());
+  const [phone, setPhone] = useState(() => touch && phoneSize());
+  // TV: Back hid the controls (they stay hidden even on pause until another key), and where the arrows have moved
+  // the bar to so far
+  const [tvHidden, setTvHidden] = useState(false);
+  const [preview, setPreview] = useState<number | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  // key: the focused thing; row: the last button on the bar; opener: the button a panel came from; parent: the menu
+  // row a sub-menu came from
+  const focus = useRef({ key: 'play', row: 'play', opener: '', parent: '' });
+  const scrubRef = useRef<{ target: number; n: number; t: number; timer: number } | null>(null);
+  const popBack = useRef<(() => boolean) | null>(null);
+  const visibleRef = useRef(false);
+  const tvKey = useRef<(k: TvKey) => boolean>(() => false);
+  const idle = useRef(0);
+  const clickTimer = useRef(0);
+  const leaveTimer = useRef(0);
+  const swallow = useRef(false);
+  const lastTap = useRef({ t: 0, x: 0 });
+  const popupRef = useRef<PopupKind>(null);
+  const phoneRef = useRef(phone);
+  popupRef.current = popup;
+  phoneRef.current = phone;
+
+  const wake = useCallback(() => {
+    setAwake(true);
+    clearTimeout(idle.current);
+    idle.current = window.setTimeout(() => setAwake(false), tv ? IDLE_TV_MS : IDLE_MS);
+  }, [tv]);
+
+  const openPopup = useCallback((kind: PopupKind) => {
+    clearTimeout(leaveTimer.current);
+    setLeaving(false);
+    setPopup(kind);
+  }, []);
+
+  // a phone sheet slides away, a popup on a big screen fades out: either goes only once it is out of sight
+  const closePopup = useCallback(() => {
+    if (!popupRef.current) return;
+    setLeaving(true);
+    clearTimeout(leaveTimer.current);
+    leaveTimer.current = window.setTimeout(() => openPopup(null), phoneRef.current ? SHEET_OUT_MS : POP_OUT_MS);
+  }, [openPopup]);
+
+  // a new play (also the next episode): fresh controls, no leftovers
+  const session = s.title + '|' + s.info;
+  useEffect(() => {
+    openPopup(null);
+    setNextHidden(false);
+    wake();
+  }, [session, wake, openPopup]);
+
+  useEffect(() => {
+    if (!touch) return undefined;
+    const on = () => setPhone(phoneSize());
+    window.addEventListener('resize', on);
+    window.addEventListener('orientationchange', on);
+    return () => {
+      window.removeEventListener('resize', on);
+      window.removeEventListener('orientationchange', on);
+    };
+  }, [touch]);
+
+  useEffect(() => () => {
+    clearTimeout(idle.current);
+    clearTimeout(clickTimer.current);
+    clearTimeout(leaveTimer.current);
+    if (scrubRef.current) clearTimeout(scrubRef.current.timer);
+  }, []);
+
+  // a receiver playing: the screen here is its remote, the controls stay
+  const visible = s.open && !(tv && tvHidden) && (awake || s.paused || !!popup || scrub || preview !== null || overControls || s.remote);
+  visibleRef.current = visible;
+
+  // Lampa lifts subtitles above its own panel; ours lifts them above our controls
+  useEffect(() => {
+    const player = document.querySelector('.player');
+    if (!player) return;
+    player.classList.toggle('lpx-controls', visible);
+    player.classList.toggle('lpx-phone', phone);
+    player.classList.toggle('lpx-casting', s.remote);
+  }, [visible, phone, s.remote]);
+
+  // the receiver went away: its sheet goes with it
+  useEffect(() => {
+    if (popupRef.current === 'cast' && s.cast !== 'on') closePopup();
+  }, [s.cast, closePopup]);
+  const inRoom = !!(s.together && s.together.inRoom);
+  const wasInRoom = useRef(inRoom);
+  useEffect(() => {
+    if (wasInRoom.current && !inRoom && popupRef.current === 'together') closePopup();
+    wasInRoom.current = inRoom;
+  }, [inRoom, closePopup]);
+
+  // a card's "watch together": the creation panel opens by itself once the play is on
+  const offer = !!(s.open && s.together && s.together.offer);
+  useEffect(() => {
+    if (!offer) return;
+    actions.togetherOffered();
+    if (tv) {
+      setTvHidden(false);
+      openTv('together');
+    } else openPopup('together');
+  }, [offer]);
+
+  // messages from the cast module (a receiver that couldn't open the video, a failed connection)
+  useEffect(() => {
+    if (s.notice) setToast({ text: s.notice.text, n: s.notice.n });
+  }, [s.notice]);
+
+  // ---------------------------------------------------------------- keyboard
+  useEffect(() => {
+    if (tv) return undefined;  // a TV's keys come through Lampa's controller (below)
+    let lastSeek = 0;
+    const down = (e: KeyboardEvent) => {
+      if (!store.get().open || !keysAllowed()) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      const code = e.keyCode;
+      let handled = true;
+      switch (code) {
+        case 32: case 13: case 179: case 415: case 19:
+          if (!e.repeat) actions.playPause();
+          break;
+        case 37: case 39: {
+          const now = Date.now();
+          if (!e.repeat || now - lastSeek > 140) { lastSeek = now; actions.seekBy(code === 37 ? -10 : 10); }
+          break;
+        }
+        case 38: case 40:
+          actions.setVolume((store.get().muted ? 0 : store.get().volume) + (code === 38 ? 0.1 : -0.1));
+          setVolFlash(Date.now());
+          break;
+        case 77:
+          if (!e.repeat) { actions.toggleMute(); setVolFlash(Date.now()); }
+          break;
+        case 70:
+          if (!e.repeat) actions.fullscreen();
+          break;
+        case 27: case 8: case 461: case 10009:
+          if (popupRef.current) closePopup();
+          else handled = false;   // Lampa's Back closes the player
+          break;
+        default:
+          handled = false;
+      }
+      if (handled) {
+        e.preventDefault();
+        e.stopPropagation();
+        wake();
+      }
+    };
+    // Lampa acts on Enter when the key goes up
+    const up = (e: KeyboardEvent) => {
+      if (store.get().open && e.keyCode === 13 && keysAllowed()) { e.preventDefault(); e.stopPropagation(); }
+    };
+    window.addEventListener('keydown', down, true);
+    window.addEventListener('keyup', up, true);
+    return () => {
+      window.removeEventListener('keydown', down, true);
+      window.removeEventListener('keyup', up, true);
+    };
+  }, [wake, closePopup, tv]);
+
+  // ---------------------------------------------------------------- TV remote (ui/tv.ts)
+
+  const scope = (): HTMLElement | null => {
+    const root = rootRef.current;
+    if (!root) return null;
+    return popupRef.current ? root.querySelector<HTMLElement>('.lpx-pop') : root;
+  };
+
+  const setFocus = (el: HTMLElement | null) => {
+    if (!el) return;
+    const key = el.getAttribute('data-tv') || '';
+    focus.current.key = key;
+    if (!popupRef.current && key !== 'seek' && key.indexOf('pill') !== 0) focus.current.row = key;
+    mark(rootRef.current, el);
+    reveal(el);
+  };
+
+  /** The focus where it is, or (it went away: a panel opened or changed) on the row a sub-menu came from, the chosen /
+   *  playing item, else the first. */
+  const refocus = () => {
+    const sc = scope();
+    if (!sc) return;
+    const cur = find(sc, focus.current.key);
+    if (cur) { mark(rootRef.current, cur); return; }
+    const all = focusables(sc);
+    const pick = popupRef.current
+      ? find(sc, focus.current.parent) || all.find((e) => e.classList.contains('is-current') || e.classList.contains('is-selected')) || all[0]
+      : find(sc, focus.current.row) || find(sc, 'play') || all[0];
+    if (pick) {
+      setFocus(pick);
+      if (popupRef.current) reveal(pick, false);
+    }
+  };
+
+  const later = (fn: () => void, ms = 40) => window.setTimeout(fn, ms);
+
+  const showTv = (key?: string) => {
+    setTvHidden(false);
+    wake();
+    if (key) focus.current.key = key;
+    later(refocus);
+  };
+
+  const hideTv = () => {
+    setTvHidden(true);
+    clearTimeout(idle.current);
+    setAwake(false);
+  };
+
+  const commitScrub = () => {
+    const sc = scrubRef.current;
+    if (!sc) return;
+    clearTimeout(sc.timer);
+    scrubRef.current = null;
+    setPreview(null);
+    actions.seek(sc.target);
+    wake();
+  };
+
+  const cancelScrub = () => {
+    const sc = scrubRef.current;
+    if (!sc) return;
+    clearTimeout(sc.timer);
+    scrubRef.current = null;
+    setPreview(null);
+  };
+
+  /** One press moves the preview 10 s; a held key goes on in 30 s, then one-minute steps. */
+  const scrubBy = (dir: 1 | -1) => {
+    const st = store.get();
+    if (lockedOf(st)) { actions.lockedNotice(); return; }
+    if (!(st.duration > 0) || st.remote) { actions.seekBy(dir * 10); return; }
+    const now = Date.now();
+    const cur = scrubRef.current;
+    const n = cur && now - cur.t < 600 ? cur.n + 1 : 0;
+    const step = n < 4 ? 10 : n < 12 ? 30 : 60;
+    const target = Math.max(0, Math.min(st.duration - 1, (cur ? cur.target : st.time) + dir * step));
+    if (cur) clearTimeout(cur.timer);
+    scrubRef.current = { target, n, t: now, timer: window.setTimeout(commitScrub, SCRUB_COMMIT_MS) };
+    setPreview(target);
+  };
+
+  const move = (dir: Dir) => {
+    const sc = scope();
+    if (!sc) return;
+    const to = nextFocus(sc, find(sc, focus.current.key), dir);
+    if (to) setFocus(to);
+  };
+
+  const press = () => {
+    const el = find(scope(), focus.current.key);
+    if (focus.current.key.indexOf('row:') === 0) focus.current.parent = focus.current.key;
+    if (el) el.click();
+    later(refocus);
+    later(refocus, 260);
+  };
+
+  const openTv = (kind: TvPanel) => {
+    focus.current.opener = focus.current.key;
+    focus.current.parent = '';
+    openPopup(kind);
+    later(refocus);
+  };
+
+  const closeTv = () => {
+    popBack.current = null;
+    closePopup();
+    focus.current.key = focus.current.opener || 'play';
+    later(refocus, POP_OUT_MS + 40);
+  };
+
+  tvKey.current = (k: TvKey): boolean => {
+    const st = store.get();
+    const root = rootRef.current;
+    if (!st.open || !root || k === 'stop') return false;
+    if (k === 'playpause' || k === 'play' || k === 'pause') {
+      if (k === 'playpause' || (k === 'play') === st.paused) actions.playPause();
+      showTv();
+      return true;
+    }
+    if (k === 'ff' || k === 'rw') {
+      if (!popupRef.current) { showTv('seek'); scrubBy(k === 'ff' ? 1 : -1); }
+      return true;
+    }
+    if (popupRef.current) {
+      wake();
+      if (k === 'back') {
+        if (popBack.current && popBack.current()) later(refocus);
+        else closeTv();
+      } else if (k === 'enter') press();
+      else move(k);
+      return true;
+    }
+    if (!visibleRef.current) {
+      if (k === 'back') return false;  // Lampa closes the player
+      if (k === 'left' || k === 'right') { showTv('seek'); scrubBy(k === 'right' ? 1 : -1); return true; }
+      if (k === 'enter') {
+        // a "Пропустить" / "Следующая серия" on the screen takes OK first, the way TV players offer it
+        const pill = find(root, 'pill-primary');
+        if (pill) { pill.click(); return true; }
+        actions.playPause();
+        showTv('play');
+        return true;
+      }
+      showTv();
+      return true;
+    }
+    wake();
+    if (k === 'back') {
+      if (scrubRef.current) cancelScrub();
+      else hideTv();
+      return true;
+    }
+    if (focus.current.key === 'seek') {
+      if (k === 'left' || k === 'right') { scrubBy(k === 'right' ? 1 : -1); return true; }
+      if (k === 'enter') { if (scrubRef.current) commitScrub(); else actions.playPause(); return true; }
+      if (k === 'down') { setFocus(find(root, focus.current.row) || find(root, 'play')); return true; }
+    }
+    if (k === 'enter') { press(); return true; }
+    move(k);
+    return true;
+  };
+
+  useEffect(() => {
+    if (!tv || !s.open) return undefined;
+    claim((k) => tvKey.current(k), () => actions.close());
+    return () => release();
+  }, [tv, s.open]);
+
+  // whatever re-rendered (a new list, the controls back), the focus mark goes with its key
+  useLayoutEffect(() => {
+    if (tv && visible) refocus();
+  });
+
+  if (!s.open) return null;
+
+  const toggle = (kind: Exclude<PopupKind, null>) => (popup === kind && !leaving ? closePopup() : openPopup(kind));
+
+  const onPointerDown = (e: RPointerEvent) => {
+    if (e.pointerType === 'mouse') wake();
+    const target = e.target as Element;
+    // the scrim closes on its own click, so the tap can't land on whatever lies under it
+    if (!popup || target.closest('[data-pop]') || target.classList.contains('lpx-scrim')) return;
+    closePopup();
+    if (target.classList.contains('lpx-hit')) swallow.current = true;
+  };
+
+  const onHitClick = (e: RMouseEvent) => {
+    if (swallow.current) { swallow.current = false; return; }
+    if (touch) return;
+    // single click = play/pause, double click = fullscreen (the single one is held back so it doesn't run twice)
+    if (e.detail > 1) { clearTimeout(clickTimer.current); actions.fullscreen(); return; }
+    clearTimeout(clickTimer.current);
+    clickTimer.current = window.setTimeout(() => actions.playPause(), 220);
+  };
+
+  const onHitPointerUp = (e: RPointerEvent) => {
+    if (e.pointerType === 'mouse') return;
+    if (swallow.current) { swallow.current = false; return; }
+    const now = Date.now();
+    const width = (e.currentTarget as HTMLElement).clientWidth || 1;
+    if (now - lastTap.current.t < 300 && Math.abs(e.clientX - lastTap.current.x) < 80) {
+      clearTimeout(clickTimer.current);
+      lastTap.current = { t: 0, x: 0 };
+      const part = e.clientX / width;
+      const lock = lockedOf(store.get());
+      if (part < 0.4) { actions.seekBy(-10); if (!lock) setRipple({ side: 'l', n: now }); }
+      else if (part > 0.6) { actions.seekBy(10); if (!lock) setRipple({ side: 'r', n: now }); }
+      else actions.playPause();
+      wake();
+      return;
+    }
+    lastTap.current = { t: now, x: e.clientX };
+    clearTimeout(clickTimer.current);
+    clickTimer.current = window.setTimeout(() => {
+      if (visible) { clearTimeout(idle.current); setAwake(false); } else wake();
+    }, 280);
+  };
+
+  // phones: one tap between the whole frame and a screen filled edge to edge (Lampa's own "cover" size)
+  const filled = storage('player_size', 'default') === 'cover';
+  const toggleFill = () => {
+    actions.size(filled ? 'default' : 'cover');
+    setToast({ text: filled ? 'Кадр целиком' : 'Заполнить экран', n: Date.now() });
+    wake();
+  };
+
+  const remaining = s.duration > 0 ? s.duration - s.time : Infinity;
+  const credits = !!s.skip && s.skip.type === 'credits';
+  const showNext = s.canNext && !nextHidden && s.duration > 0 && (credits || remaining <= 20) && !s.ended;
+  const level = s.muted ? 0 : s.volume;
+  const tracks = s.hasTracks || s.hasSubs;
+  const sheetOpen = (kind: PopupKind) => popup === kind && !leaving;
+  // in a room someone else drives: their play, pause, seeking and episodes (the bridge says so when they're tried)
+  const locked = lockedOf(s);
+  const playLock = playLockedOf(s) ? 'is-locked' : undefined;
+  const seekLock = locked ? 'is-locked' : undefined;
+  const device: ShareDevice = tv ? 'tv' : touch ? 'phone' : 'desktop';
+
+  return (
+    <div
+      ref={rootRef}
+      className={cls(
+        'lpx', visible && 'lpx--visible', touch && 'lpx--touch', phone && 'lpx--phone', tv && 'lpx--tv', s.paused && 'lpx--paused',
+        s.loading && 'lpx--loading', leaving && (phone ? 'lpx--sheet-out' : 'lpx--pop-out'), tv && popup === 'episodes' && 'lpx--tvep',
+      )}
+      onPointerDown={onPointerDown}
+      onPointerMove={(e) => { if (e.pointerType === 'mouse') wake(); }}
+      // a TV's key turns Lampa's pointer events off, and the page reads that as the mouse leaving: the remote decides there
+      onPointerLeave={(e) => { if (!tv && e.pointerType === 'mouse' && !s.paused) { clearTimeout(idle.current); setAwake(false); } }}
+    >
+      {s.remote && <CastScreen s={s} />}
+      <div className="lpx-shade" />
+      <div className="lpx-hit" onClick={onHitClick} onPointerUp={onHitPointerUp} />
+
+      {phone
+        ? <PhoneTop
+            s={s} menuOpen={sheetOpen('settings')} castOpen={sheetOpen('cast')} togetherOpen={sheetOpen('together')}
+            onMenu={() => toggle('settings')} onCast={() => toggle('cast')} onTogether={() => toggle('together')}
+          />
+        : <TopBar s={s} tv={tv} />}
+
+      {s.loading && !s.remote && <div className="lpx-loader"><I.Spinner /></div>}
+
+      {ripple && (
+        <div key={ripple.n} className={'lpx-ripple lpx-ripple--' + ripple.side} onAnimationEnd={() => setRipple(null)}>
+          {ripple.side === 'l' ? <I.Back10 /> : <I.Forward10 />}
+        </div>
+      )}
+
+      {toast && <div key={toast.n} className="lpx-toast" onAnimationEnd={() => setToast(null)}>{toast.text}</div>}
+
+      {touch && (
+        <div className="lpx-center">
+          <Btn label="Назад на 10 секунд" className={seekLock} onClick={() => { actions.seekBy(-10); wake(); }}><I.Back10 /></Btn>
+          <Btn label={s.paused ? 'Смотреть' : 'Пауза'} className={cls('lpx-btn--big', playLock)} onClick={() => { actions.playPause(); wake(); }}>
+            {s.paused ? <I.Play /> : <I.Pause />}
+          </Btn>
+          <Btn label="Вперёд на 10 секунд" className={seekLock} onClick={() => { actions.seekBy(10); wake(); }}><I.Forward10 /></Btn>
+        </div>
+      )}
+
+      {/* a receiver goes on to the next episode by itself, and skips nothing it isn't told to */}
+      {!s.remote && !locked && (showNext ? <NextUp s={s} onHide={() => setNextHidden(true)} /> : <SkipPills s={s} />)}
+
+      <div
+        className="lpx-bottom"
+        onPointerEnter={(e) => { if (!tv && e.pointerType === 'mouse') setOverControls(true); }}
+        onPointerLeave={() => setOverControls(false)}
+      >
+        <Timeline time={s.time} duration={s.duration} buffered={s.buffered} marks={s.marks} phone={phone} tv={tv} preview={tv ? preview : null} locked={locked} onScrub={setScrub} />
+        {tv ? (
+          <TvBar s={s} tracks={tracks} onOpen={openTv} />
+        ) : phone ? (
+          <div className="lpx-bar">
+            <div className="lpx-group">
+              {s.hasPlaylist && !locked && <LabelBtn label="Серии" icon={<I.Episodes />} active={sheetOpen('episodes')} onClick={() => toggle('episodes')} />}
+              {tracks && <LabelBtn label="Аудио и субтитры" long icon={<I.AudioSubs />} active={sheetOpen('audio')} onClick={() => toggle('audio')} />}
+            </div>
+            <div className="lpx-group">
+              {!s.remote && <Btn label={filled ? 'Кадр целиком' : 'Заполнить экран'} onClick={toggleFill}><I.Fit filled={filled} /></Btn>}
+              {canFullscreen() && (
+                <Btn label={s.fullscreen ? 'Выйти из полноэкранного режима' : 'Во весь экран'} onClick={actions.fullscreen}>
+                  <I.Fullscreen exit={s.fullscreen} />
+                </Btn>
+              )}
+              {s.canNext && !locked && <Btn label="Следующая серия" onClick={actions.next}><I.NextEpisode /></Btn>}
+            </div>
+          </div>
+        ) : (
+          <div className="lpx-bar">
+            <div className="lpx-group">
+              {!touch && (
+                <>
+                  <Btn label={s.paused ? 'Смотреть' : 'Пауза'} tip="start" className={playLock} onClick={actions.playPause}>
+                    {s.paused ? <I.Play /> : <I.Pause />}
+                  </Btn>
+                  <Btn label="Назад на 10 секунд" className={seekLock} onClick={() => actions.seekBy(-10)}><I.Back10 /></Btn>
+                  <Btn label="Вперёд на 10 секунд" className={seekLock} onClick={() => actions.seekBy(10)}><I.Forward10 /></Btn>
+                  <VolumeControl volume={s.volume} muted={s.muted || level === 0} flash={volFlash} />
+                </>
+              )}
+              {s.canNext && !locked && <Btn label="Следующая серия" tip={touch ? 'start' : 'mid'} onClick={actions.next}><I.NextEpisode /></Btn>}
+            </div>
+            <div className="lpx-group">
+              {s.hasPlaylist && !locked && <Btn label="Серии" pop expanded={sheetOpen('episodes')} onClick={() => toggle('episodes')} className={sheetOpen('episodes') ? 'is-active' : ''}><I.Episodes /></Btn>}
+              {tracks && (
+                <Btn label="Аудио и субтитры" pop expanded={sheetOpen('audio')} onClick={() => toggle('audio')} className={sheetOpen('audio') ? 'is-active' : ''}><I.AudioSubs /></Btn>
+              )}
+              <Btn label="Настройки" pop expanded={sheetOpen('settings')} onClick={() => toggle('settings')} className={cls('lpx-btn--gear', sheetOpen('settings') && 'is-active')}><I.Settings /></Btn>
+              <TogetherBtn s={s} active={sheetOpen('together')} onOpen={() => toggle('together')} />
+              <CastBtn s={s} active={sheetOpen('cast')} onOpen={() => toggle('cast')} />
+              {s.pip && !touch && !s.remote && <Btn label="Картинка в картинке" onClick={actions.pip}><I.Pip /></Btn>}
+              <Btn label={s.fullscreen ? 'Выйти из полноэкранного режима' : 'Во весь экран'} tip="end" onClick={actions.fullscreen}>
+                <I.Fullscreen exit={s.fullscreen} />
+              </Btn>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {phone && popup && (
+        <div className={cls('lpx-scrim', leaving && 'is-leaving')} onClick={(e) => { e.stopPropagation(); closePopup(); }} />
+      )}
+      {popup === 'audio' && <AudioSubsPopup onClose={tv ? closeTv : closePopup} />}
+      {popup === 'settings' && <SettingsPopup quality={s.quality} hasFlow={s.hasFlow} onDone={tv ? closeTv : closePopup} tvBack={tv ? popBack : undefined} />}
+      {popup === 'episodes' && (tv ? <EpisodesTv title={s.title} onDone={closeTv} /> : <EpisodesPopup title={s.title} onDone={closePopup} />)}
+      {popup === 'cast' && <CastPopup s={s} onClose={closePopup} />}
+      {popup === 'together' && <TogetherPopup s={s} device={device} onClose={tv ? closeTv : closePopup} />}
+    </div>
+  );
+}

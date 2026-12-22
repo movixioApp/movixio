@@ -1,0 +1,849 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import {
+  actions, airedEpisode, back, cardSeasons, episodes, extras, field, fullEpisodes, genericName, openPanelMenu, ownMenu,
+  pick, playEpisode, playingEpisode, refresh, runExtra, searchEpisode, seasonMeta, storage, t, watchedPercent,
+  type Episode, type Menu, type MenuItem, type SeasonMeta, type Snapshot,
+} from '../lampa/bridge';
+import { stopCast } from '../lampa/cast';
+import { setStats, statsOn } from '../stats';
+import { Cast, Check, ChevronLeft, ChevronRight, Close, Flow, More, Play, Quality, Size, Speed, Stats, Together } from './icons';
+import { qualityValue, qualityView, type QualityRow } from './quality';
+import { cls } from './util';
+
+// ------------------------------------------------------------------ shared pieces
+
+/**
+ * A popup above the controls; on phones a sheet from the bottom edge (the grip and the title only show there) that
+ * follows a finger pulling it down and goes away past a third of its height or on a flick.
+ */
+function Popup({ kind, title, closable, onClose, children }: {
+  kind: string; title?: string; closable?: boolean; onClose(): void; children: ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ id: number; y: number; t: number; dy: number } | null>(null);
+
+  const down = (e: RPointerEvent<HTMLDivElement>) => {
+    const el = box.current;
+    if (!el || !el.closest('.lpx--phone') || (e.target as Element).closest('.lpx-pop__close')) return;
+    drag.current = { id: e.pointerId, y: e.clientY, t: performance.now(), dy: 0 };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    el.style.transition = 'none';
+  };
+  const move = (e: RPointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId || !box.current) return;
+    d.dy = Math.max(0, e.clientY - d.y);
+    box.current.style.transform = 'translate3d(0,' + d.dy + 'px,0)';
+  };
+  const up = (e: RPointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    const el = box.current;
+    if (!d || d.id !== e.pointerId || !el) return;
+    drag.current = null;
+    el.style.transition = '';
+    const speed = d.dy / Math.max(1, performance.now() - d.t);
+    if (d.dy > el.offsetHeight / 3 || (d.dy > 24 && speed > 0.45)) {
+      el.style.transform = 'translate3d(0,100%,0)';
+      onClose();
+    } else {
+      el.style.transform = '';
+    }
+  };
+
+  return (
+    <div ref={box} className={'lpx-pop lpx-pop--' + kind} data-pop="" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
+      <div className="lpx-pop__grab" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+        <span className="lpx-pop__grip" />
+        {title && <div className="lpx-pop__head">{title}</div>}
+        {closable && (
+          <button type="button" tabIndex={-1} className="lpx-pop__close" aria-label="Закрыть" onClick={onClose}><Close /></button>
+        )}
+      </div>
+      <div className="lpx-pop__body">{children}</div>
+    </div>
+  );
+}
+
+interface Label {
+  title: string;
+  note: string;
+}
+
+/** "2 / Русский / Дубляж, Студия / 6 Ch" from Lampa's track menu -> Русский + "Дубляж, Студия · 6 Ch". */
+function trackLabel(it: MenuItem): Label {
+  const parts = it.title.split(' / ').map((s) => s.trim()).filter(Boolean);
+  if (parts.length > 1 && /^\d+$/.test(parts[0])) parts.shift();
+  const title = parts.shift() || it.title;
+  return { title: title.charAt(0).toUpperCase() + title.slice(1), note: [...parts, it.note].filter(Boolean).join(' · ') };
+}
+
+function plainLabel(it: MenuItem): Label {
+  return { title: it.title, note: it.note };
+}
+
+function Rows({ menu, onPick, label = plainLabel, tv = 'm' }: {
+  menu: Menu; onPick(it: MenuItem): void; label?(it: MenuItem): Label; /** focus keys' prefix (ui/tv.ts) */ tv?: string;
+}) {
+  return (
+    <>
+      {menu.items.map((it) => {
+        if (it.separator) return <div key={it.key} className="lpx-sect">{it.title}</div>;
+        const l = label(it);
+        const mark = !menu.nomark && it.selected && !it.checkbox;
+        return (
+          <button
+            key={it.key}
+            type="button"
+            tabIndex={-1}
+            data-tv={it.disabled ? undefined : tv + ':' + it.key}
+            className={cls('lpx-item', mark && 'is-selected', it.disabled && 'is-disabled', it.checkbox && 'lpx-item--switch')}
+            onClick={() => onPick(it)}
+          >
+            {mark && <span className="lpx-item__check"><Check /></span>}
+            <span className="lpx-item__body">
+              <span className="lpx-item__title">
+                {l.title}
+                {l.note && <span className="lpx-item__note">{l.note}</span>}
+              </span>
+              {it.subtitle && <span className="lpx-item__sub">{it.subtitle}</span>}
+            </span>
+            {it.checkbox && <span className={cls('lpx-switch', it.checked && 'is-on')} />}
+          </button>
+        );
+      })}
+    </>
+  );
+}
+
+function QualityRows({ menu, onPick }: { menu: Menu; onPick(it: MenuItem): void }) {
+  const view = qualityView(menu);
+  const draw = (r: QualityRow) => (
+    <button
+      key={r.item.key}
+      type="button"
+      tabIndex={-1}
+      data-tv={r.item.disabled ? undefined : 'q:' + r.item.key}
+      className={cls('lpx-item', r.item.selected && 'is-selected', r.item.disabled && 'is-disabled')}
+      onClick={() => onPick(r.item)}
+    >
+      {r.item.selected && <span className="lpx-item__check"><Check /></span>}
+      <span className="lpx-item__body">
+        <span className="lpx-item__title">
+          {r.title}
+          {r.note && <span className="lpx-item__note">{r.note}</span>}
+        </span>
+      </span>
+    </button>
+  );
+  return (
+    <>
+      {view.top.map(draw)}
+      {view.compressed.length > 0 && <div className="lpx-sect lpx-sect--gap">Сжатие на сервере</div>}
+      {view.compressed.map(draw)}
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ audio and subtitles
+
+const SUB_SIZES: [string, string, string][] = [
+  ['small', 'settings_param_subtitles_size_small', 'Мелкий'],
+  ['normal', 'settings_param_subtitles_size_normal', 'Обычный'],
+  ['large', 'settings_param_subtitles_size_bigger', 'Крупный'],
+];
+
+export function AudioSubsPopup({ onClose }: { onClose(): void }) {
+  const [tracks, setTracks] = useState<Menu | null>(() => openPanelMenu('tracks'));
+  const [subs, setSubs] = useState<Menu | null>(() => openPanelMenu('subs'));
+  const [size, setSize] = useState(() => storage('subtitles_size', 'normal'));
+
+  const choose = (m: Menu, set: (m: Menu) => void) => (it: MenuItem) => {
+    const r = pick(m, it);
+    set('next' in r ? r.next : 'stay' in r ? r.stay : refresh(m));
+  };
+
+  if (!tracks && !subs) {
+    return <Popup kind="audio" title="Аудио и субтитры" onClose={onClose}><div className="lpx-empty">Других дорожек нет</div></Popup>;
+  }
+  return (
+    <Popup kind={tracks && subs ? 'audio' : 'audio lpx-pop--single'} title="Аудио и субтитры" onClose={onClose}>
+      {tracks && (
+        <div className="lpx-col">
+          <div className="lpx-sect">Аудио</div>
+          <div className="lpx-scroll"><Rows menu={tracks} onPick={choose(tracks, setTracks)} label={trackLabel} tv="a" /></div>
+        </div>
+      )}
+      {subs && (
+        <div className="lpx-col">
+          <div className="lpx-sect">Субтитры</div>
+          <div className="lpx-scroll"><Rows menu={subs} onPick={choose(subs, setSubs)} label={trackLabel} tv="s" /></div>
+          <div className="lpx-sizes">
+            <span className="lpx-sizes__label">Размер</span>
+            <span className="lpx-seg" role="radiogroup" aria-label="Размер субтитров">
+              {SUB_SIZES.map(([value, key, fallback], i) => (
+                <button
+                  key={value}
+                  type="button"
+                  tabIndex={-1}
+                  role="radio"
+                  aria-checked={size === value}
+                  data-tv={'sz:' + value}
+                  title={t(key, fallback)}
+                  className={cls('lpx-seg__opt', size === value && 'is-on')}
+                  onClick={() => { actions.subtitleSize(value); setSize(value); }}
+                >
+                  <span style={{ fontSize: 0.75 + i * 0.1875 + 'em' }}>А</span>
+                </button>
+              ))}
+            </span>
+          </div>
+        </div>
+      )}
+    </Popup>
+  );
+}
+
+// ------------------------------------------------------------------ settings
+
+const SPEEDS = ['0.25', '0.50', '0.75', 'default', '1.25', '1.50', '1.75', '2'];
+const SIZES = ['default', 'cover', 'fill', 's115', 's130', 'v115', 'v130'];
+
+function speedLabel(v: string) {
+  return v === 'default' ? 'Обычная' : String(parseFloat(v)).replace('.', ',') + '×';
+}
+
+function sizeLabel(v: string) {
+  return t('player_size_' + v + '_title', v === 'default' ? 'По умолчанию' : v);
+}
+
+function speedMenu(): Menu {
+  const sel = storage('player_speed', 'default');
+  return ownMenu({
+    title: t('player_video_speed', 'Скорость'),
+    items: SPEEDS.map((v) => ({ title: speedLabel(v), value: v, selected: v === sel })),
+    onSelect: (a: any) => actions.speed(a.value),
+  });
+}
+
+function sizeMenu(): Menu {
+  const sel = storage('player_size', 'default');
+  return ownMenu({
+    title: t('player_video_size', 'Размер видео'),
+    items: SIZES.map((v) => ({ title: sizeLabel(v), subtitle: t('player_size_' + v + '_descr', ''), value: v, selected: v === sel })),
+    onSelect: (a: any) => actions.size(a.value),
+  });
+}
+
+interface Row {
+  id: string;
+  icon: ReactNode;
+  label: string;
+  value: string;
+  open(): Menu | null;
+}
+
+function selectedTitle(m: Menu | null): string {
+  const it = m && m.items.find((i) => i.selected);
+  return it ? it.title + (it.note ? ' ' + it.note : '') : '';
+}
+
+function qualityMenu(): Menu | null {
+  const m = openPanelMenu('quality');
+  return m ? { ...m, kind: 'quality' } : null;
+}
+
+function buildRows(panelQuality: string, hasFlow: boolean): Row[] {
+  const rows: Row[] = [];
+  const quality = qualityMenu();
+  if (quality) {
+    rows.push({ id: 'quality', icon: <Quality />, label: t('player_quality', 'Качество'), value: qualityValue(quality, panelQuality), open: qualityMenu });
+  }
+  if (hasFlow) {
+    const flow = openPanelMenu('flow');
+    if (flow) rows.push({ id: 'flow', icon: <Flow />, label: t('player_flow', 'Поток'), value: selectedTitle(flow), open: () => openPanelMenu('flow') });
+  }
+  rows.push({ id: 'speed', icon: <Speed />, label: 'Скорость', value: speedLabel(storage('player_speed', 'default')), open: speedMenu });
+  rows.push({ id: 'size', icon: <Size />, label: t('player_video_size', 'Размер видео'), value: sizeLabel(storage('player_size', 'default')), open: sizeMenu });
+  extras().forEach((x) => {
+    rows.push({
+      id: x.id,
+      icon: x.icon ? <span className="lpx-ico lpx-ico--foreign" dangerouslySetInnerHTML={{ __html: x.icon }} /> : <More />,
+      label: x.title,
+      value: '',
+      open: () => runExtra(x),
+    });
+  });
+  const stats = statsOn();
+  rows.push({ id: 'stats', icon: <Stats />, label: 'Статистика для разработчиков', value: stats ? 'Вкл' : 'Выкл', open: () => { setStats(!stats); return null; } });
+  rows.push({ id: 'more', icon: <More />, label: 'Другие настройки', value: '', open: () => openPanelMenu('settings') });
+  return rows;
+}
+
+/** Moving to a menu that is already open lower in the stack (Lampa reopens a parent by showing it again) pops back to it. */
+function goTo(stack: Menu[], m: Menu): Menu[] {
+  const i = stack.findIndex((x) => x.title === m.title);
+  return i >= 0 ? [...stack.slice(0, i), m] : [...stack, m];
+}
+
+export function SettingsPopup({ quality, hasFlow, onDone, tvBack }: {
+  quality: string; hasFlow: boolean; onDone(): void;
+  /** TV: the remote's Back goes up a menu first (true), and closes the popup only from its root (false). */
+  tvBack?: { current: (() => boolean) | null };
+}) {
+  const [stack, setStack] = useState<Menu[]>([]);
+  const [version, setVersion] = useState(0);
+  // which way the last move went: a menu we come back to slides in from the left
+  const [dir, setDir] = useState<'in' | 'back'>('in');
+  // rows read Lampa's current values: rebuilt whenever we come back to the root
+  const rows = useMemo(() => buildRows(quality, hasFlow), [version, quality, hasFlow]);
+  const top = stack.length ? stack[stack.length - 1] : null;
+
+  const openRow = (row: Row) => {
+    const m = row.open();
+    if (m) { setDir('in'); setStack([m]); }
+    else onDone();      // a plain action (an extra button without a menu)
+  };
+  const choose = (it: MenuItem) => {
+    if (!top) return;
+    const r = pick(top, it);
+    if ('next' in r) { setDir('in'); setStack((s) => goTo(s, r.next)); }
+    else if ('stay' in r) setStack((s) => [...s.slice(0, -1), r.stay]);
+    else { setDir('back'); setStack([]); setVersion((v) => v + 1); }
+  };
+  const goBack = () => {
+    if (!top) return;
+    setDir('back');
+    const parent = back(top);
+    setStack((s) => (parent ? goTo(s.slice(0, -1), parent) : s.slice(0, -1)));
+    setVersion((v) => v + 1);
+  };
+
+  useEffect(() => {
+    if (!tvBack) return undefined;
+    tvBack.current = top ? () => { goBack(); return true; } : null;
+    return () => { tvBack.current = null; };
+  });
+
+  return (
+    <Popup kind="settings" title={top ? undefined : 'Настройки'} onClose={onDone}>
+      {top ? (
+        <div className={cls('lpx-sub', dir === 'back' && 'lpx-back')} key={top.title + stack.length}>
+          <button type="button" tabIndex={-1} data-tv="m:back" className="lpx-sub__head" onClick={goBack}>
+            <ChevronLeft />
+            <span>{top.title}</span>
+          </button>
+          <div className="lpx-scroll">
+            {top.kind === 'quality' ? <QualityRows menu={top} onPick={choose} /> : <Rows menu={top} onPick={choose} />}
+          </div>
+        </div>
+      ) : (
+        <div className={cls('lpx-root', dir === 'back' && 'lpx-back')} key="root">
+          {rows.map((row) => (
+            <button key={row.id} type="button" tabIndex={-1} data-tv={'row:' + row.id} className="lpx-row-item" onClick={() => openRow(row)}>
+              <span className="lpx-row-item__icon">{row.icon}</span>
+              <span className="lpx-row-item__label">{row.label}</span>
+              {row.value && <span className="lpx-row-item__value">{row.value}</span>}
+              <ChevronRight />
+            </button>
+          ))}
+        </div>
+      )}
+    </Popup>
+  );
+}
+
+// ------------------------------------------------------------------ episodes
+
+const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+
+/** "2011-04-17" -> "17 апреля 2011" */
+function airDate(d: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || '');
+  return m && MONTHS[+m[2] - 1] ? +m[3] + ' ' + MONTHS[+m[2] - 1] + ' ' + m[1] : '';
+}
+
+const hideBroken = (e: { target: EventTarget }) => { (e.target as HTMLImageElement).style.display = 'none'; };
+
+/** A row of the episodes list: the playlist's episode (it plays at once) or, in the full list, one auto-search finds. */
+interface EpRow {
+  key: string;
+  season: number;
+  episode: number;
+  num: number;
+  /** The playlist's item; null: the playing release doesn't have it (auto-search finds it). */
+  item: Episode | null;
+  current: boolean;
+  percent: number;
+  minutes: number;
+  img: string;
+  name: string;
+  /** "2014-11-30" */
+  date: string;
+  overview: string;
+  /** Out already: an episode yet to come can't be played. */
+  aired: boolean;
+}
+
+function rowOf(ep: Episode, meta: SeasonMeta): EpRow {
+  const m = (meta[ep.season] || {})[ep.episode];
+  return {
+    key: 'p' + ep.key, season: ep.season, episode: ep.episode, num: ep.episode || ep.key + 1, item: ep,
+    current: ep.current, percent: ep.percent, minutes: (m && m.minutes) || ep.minutes, img: (m && m.still) || ep.img,
+    name: (m && !genericName(m.name) ? m.name : '') || ep.title, date: m ? m.date : '', overview: m ? m.overview : '',
+    aired: true,
+  };
+}
+
+/**
+ * Season n's rows: the playlist's episodes; the full list («Автопоиск в списке серий») shows every episode TMDB has for
+ * it (1..count while its season is fetched), the playlist's where it has them.
+ */
+function seasonRows(n: number, list: Episode[], meta: SeasonMeta, full: boolean, count: number): EpRow[] {
+  const own = list.filter((e) => e.season === n);
+  if (!full || !n) return own.map((ep) => rowOf(ep, meta));
+  const tm = meta[n] || {};
+  const nums = new Set<number>(Object.keys(tm).map(Number).filter((x) => x > 0));
+  if (!nums.size) for (let i = 1; i <= count; i++) nums.add(i);
+  own.forEach((ep) => { if (ep.episode > 0) nums.add(ep.episode); });
+  const cur = playingEpisode();
+  // the playing file has numbers of its own: it marks itself; one Lampa couldn't number is marked here by the play's
+  const listed = list.some((x) => x.current && x.season > 0);
+  const rows = Array.from(nums).sort((a, b) => a - b).map((num): EpRow => {
+    const ep = own.find((x) => x.episode === num);
+    if (ep) return rowOf(ep, meta);
+    const m = tm[num];
+    const date = m ? m.date : '';
+    return {
+      key: 's' + n + 'e' + num, season: n, episode: num, num, item: null,
+      current: !listed && cur.s === n && cur.e === num, percent: watchedPercent(n, num),
+      minutes: m ? m.minutes : 0, img: m ? m.still : '', name: m && !genericName(m.name) ? m.name : '', date,
+      overview: m ? m.overview : '', aired: airedEpisode(n, num, date),
+    };
+  });
+  // the playlist's own episodes with no number stay, at the end
+  own.forEach((ep) => { if (!ep.episode) rows.push(rowOf(ep, meta)); });
+  return rows;
+}
+
+/** The playlist's episode plays at once; one the release lacks is found by auto-search (the player closes for it). */
+function pickRow(r: EpRow, onDone: () => void) {
+  if (r.item) {
+    if (!r.item.current) playEpisode(r.item);
+    onDone();
+    return;
+  }
+  if (!r.aired) return;
+  onDone();
+  if (!r.current) searchEpisode(r.season, r.episode);
+}
+
+/** The full list applies (auto-search, its setting, a series): not over a playlist Lampa couldn't number, whose
+ *  episodes could not be told from the ones auto-search would look for. */
+function fullList(list: Episode[]): boolean {
+  return fullEpisodes() && !(list.length > 1 && list.some((e) => !e.season));
+}
+
+/** The seasons the list offers: the playlist's, and in the full list every season out. */
+function listSeasons(list: Episode[], full: boolean): { seasons: number[]; counts: Record<number, number> } {
+  const counts: Record<number, number> = {};
+  const set = new Set<number>(list.map((e) => e.season).filter((n) => n > 0));
+  if (full) cardSeasons().forEach((x) => { set.add(x.n); counts[x.n] = x.count; });
+  return { seasons: Array.from(set).sort((a, b) => a - b), counts };
+}
+
+/** "Сейчас", "Выйдет 12 января 2027", or the air date. */
+function rowInfo(r: EpRow): ReactNode {
+  const date = airDate(r.date);
+  if (!r.aired) return <span className="lpx-ep__info">{date ? 'Выйдет ' + date : 'Скоро'}</span>;
+  if (!r.current && !date) return null;
+  return (
+    <span className="lpx-ep__info">
+      {r.current && <em className="lpx-ep__now">Сейчас</em>}
+      {r.current && date ? ' · ' : ''}
+      {date}
+    </span>
+  );
+}
+
+/**
+ * The series' episodes the way a catalogue shows them: a season row, then each episode with its still and length,
+ * "2. Name", the air date and what it is about. Names, dates and descriptions come from TMDB. Without the full list the
+ * playlist decides which episodes are here; with it («Автопоиск в списке серий», Modules/AutoSearch) every season is,
+ * and an episode the playing release lacks is found by auto-search.
+ */
+export function EpisodesPopup({ title, onDone }: { title: string; onDone(): void }) {
+  const list = useMemo<Episode[]>(() => episodes(), []);
+  const full = useMemo(() => fullList(list), [list]);
+  const { seasons, counts } = useMemo(() => listSeasons(list, full), [list, full]);
+  const playing = list.find((e) => e.current);
+  const [season, setSeason] = useState(() => {
+    const now = (playing && playing.season) || playingEpisode().s;
+    return seasons.indexOf(now) >= 0 ? now : seasons[0] || 0;
+  });
+  const [meta, setMeta] = useState<SeasonMeta>({});
+  const scroller = useRef<HTMLDivElement>(null);
+  const tabs = useRef<HTMLDivElement>(null);
+
+  // TMDB's names and stills: the playlist's seasons at once; in the full list also the one shown, as it is chosen
+  useEffect(() => {
+    let alive = true;
+    const own = list.map((e) => e.season).filter((n) => n > 0);
+    const want = full ? Array.from(new Set(own.concat(season > 0 ? [season] : []))) : seasons;
+    if (want.length) seasonMeta(want, (m) => { if (alive) setMeta((old) => ({ ...old, ...m })); });
+    return () => { alive = false; };
+  }, [list, full, season, seasons]);
+
+  // open at the episode that plays; the season chosen in sight in its row
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    const cur = box && box.querySelector<HTMLElement>('.is-current');
+    if (box) box.scrollTop = cur ? cur.offsetTop - box.clientHeight / 3 : 0;
+    const row = tabs.current;
+    const on = row && row.querySelector<HTMLElement>('.is-on');
+    if (row && on) row.scrollLeft = Math.max(0, on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2);
+  }, [season]);
+
+  const rows = useMemo(() => seasonRows(season, list, meta, full, counts[season] || 0), [season, list, meta, full, counts]);
+  const elsewhere = full && season > 0 && !list.some((e) => e.season === season);
+  const auto = !!field('playlist_next');
+  return (
+    <Popup kind="episodes" title={title} closable onClose={onDone}>
+      <div className="lpx-pop__title">
+        Серии
+        <span className="lpx-pop__hint">{auto ? 'Следующая включится сама' : ''}</span>
+      </div>
+      {seasons.length > 0 && (
+        <div
+          className="lpx-seasons"
+          role="tablist"
+          aria-label="Сезон"
+          ref={tabs}
+          // a mouse's wheel slides a row of many seasons
+          onWheel={(e) => {
+            const el = e.currentTarget;
+            if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) el.scrollLeft += e.deltaY;
+          }}
+        >
+          <span className="lpx-seasons__label">Сезон</span>
+          {seasons.map((n) => (
+            <button
+              key={n}
+              type="button"
+              tabIndex={-1}
+              role="tab"
+              aria-selected={n === season}
+              className={cls('lpx-seasons__tab', n === season && 'is-on')}
+              onClick={() => setSeason(n)}
+            >
+              {n}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="lpx-scroll" ref={scroller}>
+        {elsewhere && <div className="lpx-ep-note">Этого сезона нет в текущей раздаче — серию найдёт автопоиск</div>}
+        {rows.map((r) => (
+          <button
+            key={r.key}
+            type="button"
+            tabIndex={-1}
+            disabled={!r.aired}
+            className={cls('lpx-ep', r.current && 'is-current', !r.aired && 'is-soon')}
+            onClick={() => pickRow(r, onDone)}
+          >
+            <span className="lpx-ep__still">
+              {r.img ? <img key={r.img} src={r.img} alt="" loading="lazy" onError={hideBroken} /> : null}
+              <span className="lpx-ep__num">{r.num}</span>
+              {r.minutes > 0 && <span className="lpx-ep__dur">{r.minutes} мин</span>}
+              {r.percent > 0 && <span className="lpx-ep__bar"><span style={{ transform: `scaleX(${r.percent / 100})` }} /></span>}
+            </span>
+            <span className="lpx-ep__text">
+              <span className="lpx-ep__title">{r.name ? r.num + '. ' + r.name : r.num + ' серия'}</span>
+              {rowInfo(r)}
+            </span>
+            {r.overview && <span className="lpx-ep__about">{r.overview}</span>}
+          </button>
+        ))}
+      </div>
+    </Popup>
+  );
+}
+
+/** 1 серия, 2 серии, 5 серий */
+function episodesWord(n: number): string {
+  const d = n % 10;
+  const h = n % 100;
+  return n + (d === 1 && h !== 11 ? ' серия' : d >= 2 && d <= 4 && (h < 12 || h > 14) ? ' серии' : ' серий');
+}
+
+/**
+ * TV: the series' episodes over the whole screen, a row of stills for each season (the playlist's; with the full list
+ * every season out); the remote moves along a row and between rows (ui/tv.ts), OK plays the episode — one the playing
+ * release lacks through auto-search. The one playing is where the focus starts.
+ */
+export function EpisodesTv({ title, onDone }: { title: string; onDone(): void }) {
+  const list = useMemo<Episode[]>(() => episodes(), []);
+  const full = useMemo(() => fullList(list), [list]);
+  const { seasons, counts } = useMemo(() => {
+    const got = listSeasons(list, full);
+    // what has no numbers (a file Lampa couldn't read) is one row under the title
+    if (list.some((e) => !e.season)) got.seasons = [0].concat(got.seasons);
+    return got;
+  }, [list, full]);
+  const [meta, setMeta] = useState<SeasonMeta>({});
+
+  useEffect(() => {
+    let alive = true;
+    const real = seasons.filter((n) => n > 0);
+    if (real.length) seasonMeta(real, (m) => { if (alive) setMeta((old) => ({ ...old, ...m })); });
+    return () => { alive = false; };
+  }, [seasons]);
+
+  return (
+    <div className="lpx-pop lpx-pop--tvep" data-pop="" role="dialog" aria-label="Серии">
+      <div className="lpx-tvep__scroll">
+        {seasons.map((n) => {
+          const rows = n ? seasonRows(n, list, meta, full, counts[n] || 0) : list.filter((e) => !e.season).map((ep) => rowOf(ep, meta));
+          const elsewhere = full && n > 0 && !list.some((e) => e.season === n);
+          return (
+            <section key={n} className="lpx-tvep__season">
+              <div className="lpx-tvep__head">
+                {n > 0 ? n + ' сезон, ' + episodesWord(rows.length) : title}
+                {elsewhere && <span className="lpx-tvep__note"> · найдёт автопоиск</span>}
+              </div>
+              <div className="lpx-tvep__row">
+                {rows.map((r) => (
+                  <button
+                    key={r.key}
+                    type="button"
+                    tabIndex={-1}
+                    disabled={!r.aired}
+                    data-tv={'ep:' + r.key}
+                    className={cls('lpx-tvcard', r.current && 'is-current', !r.aired && 'is-soon')}
+                    onClick={() => pickRow(r, onDone)}
+                  >
+                    <span className="lpx-tvcard__still">
+                      <span className="lpx-tvcard__num">{r.num}</span>
+                      {r.img ? <img key={r.img} src={r.img} alt="" loading="lazy" onError={hideBroken} /> : null}
+                      {r.minutes > 0 && <span className="lpx-tvcard__dur">{r.minutes} мин</span>}
+                      {r.percent > 0 && <span className="lpx-tvcard__bar"><span style={{ transform: `scaleX(${r.percent / 100})` }} /></span>}
+                      <span className="lpx-tvcard__play"><Play /></span>
+                    </span>
+                    <span className="lpx-tvcard__title">
+                      {r.current && <em className="lpx-tvcard__now">Сейчас</em>}
+                      {!r.aired && <em className="lpx-tvcard__soon">{r.date ? 'Выйдет ' + airDate(r.date) : 'Скоро'}</em>}
+                      {r.name ? r.num + '. ' + r.name : r.num + ' серия'}
+                    </span>
+                    {r.overview && <span className="lpx-tvcard__about">{r.overview}</span>}
+                  </button>
+                ))}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ casting
+
+/** The connected receiver: what it is doing, and the way back to this screen. */
+export function CastPopup({ s, onClose }: { s: Snapshot; onClose(): void }) {
+  const status = !s.remote ? 'Подключено' : s.loading ? 'Загрузка' : s.paused ? 'На паузе' : 'Идёт трансляция';
+  return (
+    <Popup kind="cast" title="Трансляция" onClose={onClose}>
+      <div className="lpx-castpop">
+        <div className="lpx-castpop__dev">
+          <span className="lpx-castpop__ico"><Cast on /></span>
+          <span className="lpx-castpop__text">
+            <span className="lpx-castpop__name">{s.castDevice || 'Chromecast'}</span>
+            <span className="lpx-castpop__state">{status}</span>
+          </span>
+        </div>
+        <button type="button" tabIndex={-1} className="lpx-castpop__stop" onClick={() => { stopCast(); onClose(); }}>
+          Отключить
+        </button>
+      </div>
+    </Popup>
+  );
+}
+
+function viewers(n: number): string {
+  const d = n % 10, h = n % 100;
+  const w = d === 1 && h !== 11 ? 'зритель' : d >= 2 && d <= 4 && (h < 12 || h > 14) ? 'зрителя' : 'зрителей';
+  return n + ' ' + w;
+}
+
+/** A room option: a row with a switch (the creation panel, and the room's creator later). */
+function SwitchRow({ k, title, sub, on, onClick }: { k: string; title: string; sub: string; on: boolean; onClick(): void }) {
+  return (
+    <button type="button" tabIndex={-1} data-tv={k} role="switch" aria-checked={on} className="lpx-item lpx-item--switch" onClick={onClick}>
+      <span className="lpx-item__body">
+        <span className="lpx-item__title">{title}</span>
+        <span className="lpx-item__sub">{sub}</span>
+      </span>
+      <span className={cls('lpx-switch', on && 'is-on')} />
+    </button>
+  );
+}
+
+const pubText = (on: boolean) => (on ? 'Её увидят все в списке открытых комнат' : 'Войти можно только по ссылке или коду');
+const modeText = (all: boolean, who: string) => (all ? 'Пауза и перемотка у каждого' : 'Пауза, перемотка и серии только у ' + who);
+
+/** The invitation as a QR code for a phone's camera; nothing when it can't be drawn. */
+function TogetherQr({ link }: { link: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [drawn, setDrawn] = useState<boolean | null>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || !link) return undefined;
+    let alive = true;
+    actions.togetherQr(el, link, (ok) => { if (alive) setDrawn(ok); });
+    return () => { alive = false; };
+  }, [link]);
+  return <div ref={box} role="img" aria-label="QR-код приглашения" className={cls('lpx-tgqr', drawn && 'is-on', drawn === false && 'is-gone')} />;
+}
+
+export type ShareDevice = 'tv' | 'phone' | 'desktop';
+
+/** Where the link goes first: a TV sends it to Telegram (and shows the QR), a phone too (or its own share sheet),
+ *  a computer copies it. */
+function shareButtons(device: ShareDevice): { mode: 'telegram' | 'copy' | 'share'; label: string }[] {
+  if (device === 'tv') return [{ mode: 'telegram', label: 'Отправить ссылку в Telegram' }];
+  if (device === 'phone') {
+    const native = typeof (navigator as any).share === 'function';
+    return [
+      { mode: 'telegram', label: 'Отправить в Telegram' },
+      { mode: native ? 'share' : 'copy', label: native ? 'Поделиться ссылкой' : 'Скопировать ссылку' },
+    ];
+  }
+  return [{ mode: 'copy', label: 'Скопировать ссылку' }, { mode: 'telegram', label: 'Отправить в Telegram' }];
+}
+
+/**
+ * Watching together. Not in a room: the creation panel (open or not, who drives) for what plays. In one: its code
+ * and QR, the link once more, who is in (the creator, or whoever drives, hands the control over), the creator's
+ * options, the way out. A remote moves over all of it (data-tv); OK lands first on the main button.
+ */
+export function TogetherPopup({ s, device, onClose }: { s: Snapshot; device: ShareDevice; onClose(): void }) {
+  const t = s.together;
+  const [pub, setPub] = useState(() => !!(t && t.defPub));
+  const [mode, setMode] = useState<'one' | 'all'>(() => (t && t.defMode === 'all' ? 'all' : 'one'));
+  if (!t) return null;
+  const what = t.title || s.title;
+
+  if (!t.inRoom) {
+    return (
+      <Popup kind="together" onClose={onClose}>
+        <div className="lpx-tg lpx-scroll" key="create">
+          <div className="lpx-tg__lead">
+            <span className="lpx-tg__ico"><Together /></span>
+            <span className="lpx-tg__text">
+              <span className="lpx-tg__title">Смотреть вместе</span>
+              {what && <span className="lpx-tg__note">{what}</span>}
+            </span>
+          </div>
+          <p className="lpx-tg__about">Друзья откроют ссылку и будут смотреть с вами секунда в секунду.</p>
+          <SwitchRow k="tg:pub" title="Открытая комната" sub={pubText(pub)} on={pub} onClick={() => setPub(!pub)} />
+          <SwitchRow k="tg:mode" title="Управляют все" sub={modeText(mode === 'all', 'вас')} on={mode === 'all'} onClick={() => setMode(mode === 'all' ? 'one' : 'all')} />
+          <div className="lpx-tg__acts">
+            <button
+              type="button"
+              tabIndex={-1}
+              data-tv="tg:create"
+              aria-busy={t.busy}
+              className={cls('lpx-castpop__stop is-primary is-current', t.busy && 'is-busy')}
+              onClick={() => { if (!t.busy) actions.togetherCreate(pub, mode); }}
+            >
+              {t.busy ? 'Создаём комнату…' : 'Создать комнату'}
+            </button>
+          </div>
+        </div>
+      </Popup>
+    );
+  }
+
+  const one = t.managed && t.mode === 'one';
+  const drive = !t.managed ? (t.host ? ' · вы ведущий' : '')
+    : t.mode === 'all' ? ' · управляют все'
+      : t.control ? ' · управляете вы'
+        : ' · управляет ' + (t.controller || 'ведущий');
+  const state = !t.online ? 'Переподключение…' : viewers(t.viewers) + drive + (t.away ? ' (нет связи)' : '');
+  const canGive = one && (t.creator || t.control);
+  const shares = shareButtons(device);
+
+  return (
+    <Popup kind="together" onClose={onClose}>
+      <div className="lpx-tg lpx-scroll" key="room">
+        <div className="lpx-tg__room">
+          {device !== 'phone' && t.link && <TogetherQr link={t.link} />}
+          <div className="lpx-tg__text">
+            <span className="lpx-tg__label">Комната</span>
+            <span className="lpx-tg__code">{t.code}</span>
+            <span className={cls('lpx-tg__state', !t.online && 'is-warn')}>{state}</span>
+            {device !== 'phone' && <span className="lpx-tg__hint">Наведите камеру телефона на код или введите код комнаты на другом устройстве</span>}
+          </div>
+        </div>
+        <div className="lpx-tg__acts">
+          {shares.map((b, i) => (
+            <button
+              key={b.mode}
+              type="button"
+              tabIndex={-1}
+              data-tv={'tg:' + b.mode}
+              className={cls('lpx-castpop__stop', i === 0 && 'is-primary is-current')}
+              onClick={() => actions.together(b.mode)}
+            >
+              {b.label}
+            </button>
+          ))}
+        </div>
+        {t.people.length > 0 && (
+          <>
+            <div className="lpx-sect">В комнате</div>
+            {t.people.map((p) => {
+              const give = canGive && !p.me && !p.controller;
+              return (
+                <button
+                  key={p.pid}
+                  type="button"
+                  tabIndex={-1}
+                  data-tv={give ? 'tg:p:' + p.pid : undefined}
+                  className={cls('lpx-tgp', give ? 'lpx-tgp--give' : 'is-static')}
+                  onClick={give ? () => actions.togetherGive(p.pid) : undefined}
+                >
+                  <span className="lpx-tgp__ava" aria-hidden="true">{(p.name || '?').trim().charAt(0).toUpperCase()}</span>
+                  <span className="lpx-tgp__body">
+                    <span className="lpx-tgp__name">{p.name || 'Гость'}{p.me && <span className="lpx-tgp__me"> · вы</span>}</span>
+                    {give && <span className="lpx-tgp__act">Передать управление</span>}
+                  </span>
+                  {one && p.controller && <span className="lpx-tgp__badge">управляет</span>}
+                </button>
+              );
+            })}
+          </>
+        )}
+        {t.creator && (
+          <>
+            <div className="lpx-sect">Настройки комнаты</div>
+            {one && !t.control && (
+              <div className="lpx-tg__acts">
+                <button type="button" tabIndex={-1} data-tv="tg:take" className="lpx-castpop__stop" onClick={actions.togetherTake}>
+                  Забрать управление
+                </button>
+              </div>
+            )}
+            <SwitchRow k="tg:rmode" title="Управляют все" sub={modeText(t.mode === 'all', 'ведущего')} on={t.mode === 'all'} onClick={() => actions.togetherMode(t.mode === 'all' ? 'one' : 'all', t.pub)} />
+            <SwitchRow k="tg:rpub" title="Открытая комната" sub={pubText(t.pub)} on={t.pub} onClick={() => actions.togetherMode(t.mode, !t.pub)} />
+          </>
+        )}
+        <div className="lpx-tg__acts lpx-tg__acts--end">
+          <button type="button" tabIndex={-1} data-tv="tg:leave" className="lpx-castpop__stop" onClick={() => { actions.leaveTogether(); onClose(); }}>
+            Выйти из комнаты
+          </button>
+        </div>
+      </div>
+    </Popup>
+  );
+}

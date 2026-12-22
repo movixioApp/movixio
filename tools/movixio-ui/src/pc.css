@@ -1,0 +1,1130 @@
+/* Movixio on a computer (body.mxu.mxu-tv.mxu-pc: tv.css's look, then this): the TV concept's screens for a screen at
+   arm's length, a mouse and a keyboard (src/movixio-ui.js «a computer»).
+   Sizes: --u is smaller than a TV's — the window's width over 2560 (its height over 1300), not under 0.6 px unless the
+   1920×1080 canvas would not fit then, not over 0.92 px —, so a window holds more of the rows; text keeps a floor.
+   The rail: no TV overscan margin (icons 40 from the edge, 144 wide); it opens under the pointer over the page.
+   The pointer: what it is on lights up (cards a white ring, buttons a lighter plate); the remote's white plate
+   (.focus) shows only while the keys are in use (body.mxu-kbd), so the mouse never sees two highlights. */
+
+body.mxu.mxu-tv.mxu-pc {
+  --u: min(0.92px, 100vw / 1920, 100vh / 1080, max(0.6px, min(100vw / 2560, 100vh / 1300)));
+  --mxu-hover: rgba(255, 255, 255, 0.2);
+  --mxu-rail-w: calc(144 * var(--u));
+}
+
+body.mxu.mxu-pc ::selection {
+  background: rgba(255, 59, 59, 0.35);
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-pc .selector,
+body.mxu.mxu-pc .mxu-tile,
+.mxu-pc-arr,
+.mxu-thero__arrow,
+.mxu-thero__nav .mxu-thero__dots span {
+  cursor: pointer;
+}
+
+/* ------------------------------------------------------------------ the rail: no TV margin, open under the pointer */
+
+body.mxu.mxu-tv.mxu-pc.menu--always .wrap__left {
+  width: var(--mxu-rail-w) !important;
+}
+
+body.mxu.mxu-tv.mxu-pc.menu--always .menu {
+  padding-top: calc(176 * var(--u));
+}
+
+body.mxu.mxu-tv.mxu-pc.menu--always .menu__list {
+  padding-left: calc(40 * var(--u));
+}
+
+body.mxu.mxu-tv.mxu-pc .mxu-rail-mark {
+  left: calc(48 * var(--u));
+  top: calc(44 * var(--u));
+}
+
+body.mxu.mxu-tv.mxu-pc .mxu-rail-me {
+  left: calc(40 * var(--u));
+  bottom: calc(44 * var(--u));
+}
+
+/* open: the 480 panel of the TV, 440 here; by the keys (menu--open) the page steps aside as on a TV, under the
+   pointer (mxu-rail-peek) the panel lies over the page, which stays where it is */
+body.mxu.mxu-tv.mxu-pc.menu--always .wrap__left::before {
+  width: calc(440 * var(--u));
+  transform: translate3d(calc(-296 * var(--u)), 0, 0);
+}
+
+body.mxu.mxu-tv.mxu-pc.menu--always.menu--open .wrap__content {
+  transform: translate3d(calc(336 * var(--u)), 0, 0) !important;
+}
+
+body.mxu.mxu-tv.mxu-pc.menu--always.menu--open .wrap__left > .scroll,
+body.mxu.mxu-tv.mxu-pc.menu--always.mxu-rail-peek .wrap__left > .scroll {
+  width: calc(440 * var(--u));
+  background: none;
+  box-shadow: none;
+}
+
+body.mxu.mxu-tv.mxu-pc.menu--always.menu--open .menu__item,
+body.mxu.mxu-tv.mxu-pc.menu--always.mxu-rail-peek .menu__item,
+body.mxu.mxu-tv.mxu-pc.menu--open .mxu-rail-me,
+body.mxu.mxu-tv.mxu-pc.mxu-rail-peek .mxu-rail-me {
+  width: calc(360 * var(--u));
+}
+
+body.mxu.mxu-tv.mxu-pc.menu--always.mxu-rail-peek .wrap__left::before {
+  opacity: 1;
+  transform: none;
+  box-shadow: calc(24 * var(--u)) 0 calc(64 * var(--u)) rgba(0, 0, 0, 0.55);
+}
+
+body.mxu.mxu-tv.mxu-pc.menu--always.mxu-rail-peek .menu__text,
+body.mxu.mxu-tv.mxu-pc.mxu-rail-peek .mxu-rail-me__text {
+  opacity: 1;
+  transition: opacity 200ms var(--mxu-ease) 90ms;
+}
+
+body.mxu.mxu-tv.mxu-pc.menu--always.mxu-rail-peek .menu__item[data-mxu-rail="mxu_more"] {
+  opacity: 1;
+  visibility: visible;
+  transition: width 280ms var(--mxu-ease), transform 150ms var(--mxu-ease), background-color 150ms var(--mxu-ease), opacity 200ms var(--mxu-ease) 90ms, visibility 0s;
+}
+
+body.mxu.mxu-tv.mxu-pc.menu--always.mxu-rail-peek .menu__item.mxu-rail-on:not(.focus)::after {
+  content: "";
+  flex: none;
+  width: calc(8 * var(--u));
+  height: calc(8 * var(--u));
+  margin-left: calc(12 * var(--u));
+  border-radius: 50%;
+  background: var(--mxu-accent);
+}
+
+body.mxu.mxu-tv.mxu-pc.mxu-rail-peek .mxu-rail-mark__m {
+  opacity: 0;
+}
+
+body.mxu.mxu-tv.mxu-pc.mxu-rail-peek .mxu-rail-mark__w {
+  opacity: 1;
+}
+
+/* over search and settings the rail stays (they start right of it) and its panel opens over them. Lampa hides its
+   whole .wrap under search (body.ambience--enable .wrap) and settings stand over it (z-index 20): on a computer the
+   .wrap stays and rises over both, the page in it hidden (search and settings cover it), only the rail takes the
+   pointer. A picker (z-index 55) stays over the rail. */
+body.mxu.mxu-tv.mxu-pc.search--open .wrap,
+body.mxu.mxu-tv.mxu-pc.settings--open .wrap {
+  display: flex;
+}
+
+body.mxu.mxu-tv.mxu-pc.search--open .wrap__content,
+body.mxu.mxu-tv.mxu-pc.settings--open .wrap__content {
+  display: none;
+}
+
+body.mxu.mxu-tv.mxu-pc.search--open:not(.selectbox--open) .wrap,
+body.mxu.mxu-tv.mxu-pc.settings--open:not(.selectbox--open) .wrap {
+  z-index: 51;
+  pointer-events: none;
+}
+
+body.mxu.mxu-tv.mxu-pc.search--open .wrap__left,
+body.mxu.mxu-tv.mxu-pc.settings--open .wrap__left {
+  pointer-events: auto;
+}
+
+body.mxu.mxu-tv.mxu-pc .settings__layer {
+  left: var(--mxu-rail, 0px) !important;
+}
+
+/* ------------------------------------------------------------------ places that were the TV's (232 = rail + 40) */
+
+body.mxu.mxu-tv.mxu-pc .mxu-thero__body {
+  left: calc(40 * var(--u));
+}
+
+body.mxu.mxu-tv.mxu-pc .mxu-tvs {
+  left: calc(40 * var(--u));
+  top: calc(72 * var(--u));
+  bottom: calc(44 * var(--u));
+}
+
+body.mxu.mxu-tv.mxu-pc .mxu-tvs__keys {
+  left: calc(584 * var(--u));
+  bottom: calc(44 * var(--u));
+}
+
+body.mxu.mxu-tv.mxu-pc .mxu-tvs-on .settings__body {
+  left: calc(560 * var(--u)) !important;
+}
+
+/* ------------------------------------------------------------------ text: a floor for a small window */
+
+body.mxu.mxu-tv.mxu-pc .mxu-info__descr {
+  font-size: max(15px, calc(24 * var(--u)));
+  line-height: 1.5;
+}
+
+body.mxu.mxu-tv.mxu-pc .mxu-info__meta,
+body.mxu.mxu-tv.mxu-pc .mxu-thero__meta {
+  font-size: max(14px, calc(26 * var(--u)));
+  line-height: 1.35;
+}
+
+body.mxu.mxu-tv.mxu-pc .mxu-thero__descr,
+body.mxu.mxu-tv.mxu-pc .mxu-ft__descr {
+  font-size: max(15px, calc(26 * var(--u)));
+  line-height: 1.5;
+}
+
+body.mxu.mxu-tv.mxu-pc .mxu-rows-page .items-line__title {
+  font-size: max(17px, calc(30 * var(--u)));
+}
+
+body.mxu.mxu-tv.mxu-pc .settings__body .settings-param__name {
+  font-size: max(15px, calc(26 * var(--u)));
+  line-height: 1.3;
+}
+
+body.mxu.mxu-tv.mxu-pc .settings__body .settings-param__descr {
+  font-size: max(13px, calc(19 * var(--u)));
+  line-height: 1.35;
+}
+
+body.mxu.mxu-tv.mxu-pc .mxu-fcard__title,
+body.mxu.mxu-tv.mxu-pc .mxu-fep__title,
+body.mxu.mxu-tv.mxu-pc .mxu-fperson__name {
+  font-size: max(14px, calc(22 * var(--u)));
+}
+
+/* ------------------------------------------------------------------ the keys' hints: only while the keys are in use */
+
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-info__hints,
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-tvs__keys,
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-tvs__static-hint,
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-menu-keys {
+  visibility: hidden;
+}
+
+/* ------------------------------------------------------------------ the mouse: the remote's focus out of sight */
+
+/* the cards (rows, search, a title page's rows) */
+body.mxu.mxu-pc:not(.mxu-kbd) .card.focus {
+  transform: none;
+}
+
+body.mxu.mxu-pc:not(.mxu-kbd) .card.focus .card__view::after {
+  content: none;
+}
+
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-fep.focus .mxu-fep__img,
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-fcard.focus .mxu-fcard__img,
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-fperson.focus .mxu-fperson__img {
+  transform: none;
+  box-shadow: none;
+}
+
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-fabout.focus {
+  box-shadow: none;
+}
+
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-line--top .card.focus::before {
+  -webkit-text-stroke-color: rgba(244, 242, 247, 0.42);
+}
+
+/* buttons, the rail, tabs, settings, pickers: the plate goes */
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-tbtn.focus,
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-page .full-start__button.focus,
+body.mxu.mxu-pc:not(.mxu-kbd).menu--always .menu__item.focus,
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-rail-me.focus,
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-season.focus,
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-tvs__item.focus,
+body.mxu.mxu-pc:not(.mxu-kbd) .settings__body .settings-param.focus,
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-pcard.focus,
+body.mxu.mxu-pc:not(.mxu-kbd) .search-source.focus,
+body.mxu.mxu-pc:not(.mxu-kbd) .search-history-key.focus,
+body.mxu.mxu-pc:not(.mxu-kbd) .items-line__more.focus,
+body.mxu.mxu-pc:not(.mxu-kbd) .selectbox-item.focus {
+  transform: none;
+  box-shadow: none;
+  background: transparent;
+  color: inherit;
+}
+
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-tbtn.focus,
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-page .full-start__button.focus,
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-season.focus,
+body.mxu.mxu-pc:not(.mxu-kbd) .search-source.focus,
+body.mxu.mxu-pc:not(.mxu-kbd) .search-history-key.focus {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-pc:not(.mxu-kbd) .search-history-key.focus {
+  background: var(--mxu-s1);
+}
+
+/* the chosen season: the white pill (the pointer's light plate is another one's) */
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-low.is-episodes .mxu-ft-season.is-on,
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-low.is-episodes .mxu-ft-season.focus.is-on {
+  background: var(--mxu-plate);
+  color: var(--mxu-bg);
+}
+
+body.mxu.mxu-pc:not(.mxu-kbd).menu--always .menu__item.mxu-rail-on.focus,
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-tvs__item.focus.is-on,
+body.mxu.mxu-pc:not(.mxu-kbd) .search-source.focus.active {
+  background: rgba(255, 255, 255, 0.2);
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-pc:not(.mxu-kbd) .settings__body .settings-param.focus {
+  background: var(--mxu-s1);
+}
+
+body.mxu.mxu-pc:not(.mxu-kbd) .settings__body .settings-param.focus .settings-param__value,
+body.mxu.mxu-pc:not(.mxu-kbd) .settings__body .settings-param.focus .settings-param__descr {
+  color: var(--mxu-text-2);
+}
+
+body.mxu.mxu-pc:not(.mxu-kbd) .settings__body .settings-param.focus::after {
+  background: var(--mxu-text-2);
+}
+
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-pcard.focus {
+  background: var(--mxu-s1);
+}
+
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-pcard.focus .mxu-pcard__sub {
+  color: var(--mxu-text-2);
+}
+
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-tab.focus {
+  color: #8b8698;
+}
+
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-tab.focus.is-on {
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-tab.focus::before {
+  opacity: 0;
+}
+
+body.mxu.mxu-pc:not(.mxu-kbd) .selectbox-item.focus.selected:not(.nomark)::after,
+body.mxu.mxu-pc:not(.mxu-kbd) .selectbox-item.focus.picked::after {
+  border-right-color: var(--mxu-accent);
+  border-bottom-color: var(--mxu-accent);
+}
+
+/* the main action stays the white plate for the mouse (the hero's «Смотреть», a title's «Смотреть» / «Продолжить») */
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-tbtn--play,
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-tbtn--play.focus,
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-page .full-start__button.button--play,
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-page .full-start__button.button--play.focus,
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-page .full-start__button.button--mx-resume,
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-page .full-start__button.button--mx-resume.focus {
+  background: var(--mxu-plate);
+  color: var(--mxu-bg);
+}
+
+body.mxu.mxu-pc:not(.mxu-kbd) .full-start__button.button--mx-resume .mxw-btn__sub,
+body.mxu.mxu-pc:not(.mxu-kbd) .full-start__button.button--mx-resume .mxw-btn__detail {
+  color: #4a4656;
+}
+
+body.mxu.mxu-pc:not(.mxu-kbd) .full-start__button.button--mx-resume .mxw-btn__title {
+  color: var(--mxu-bg);
+}
+
+/* Lampa's remote "pops" (app.css, advanced--animation): focus shrinks a button to 0.9 and back, Enter blows it up
+   to 1.2. On a computer the pointer moves the focus, so every hover dipped the button: off; the hover plate, the
+   play pill's lift and the press below are the feedback */
+body.mxu.mxu-pc .full-start__button,
+body.mxu.mxu-pc .simple-button,
+body.mxu.mxu-pc .head .head__action,
+body.mxu.mxu-pc .menu .menu__item,
+body.mxu.mxu-pc .full-descr__tag,
+body.mxu.mxu-pc .tag-count,
+body.mxu.mxu-pc .full-review,
+body.mxu.mxu-pc .full-review-add,
+body.mxu.mxu-pc .full-person .full-person__photo {
+  animation: none !important;
+}
+
+body.mxu.mxu-pc .mxu-ft-page .full-start__button {
+  transition: transform 200ms var(--mxu-ease), background-color 200ms ease, color 200ms ease, box-shadow 200ms var(--mxu-ease);
+}
+
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-page .full-start__button:active,
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-page .full-start__button.focus:active,
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-page .full-start__button.button--play:hover:active,
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-page .full-start__button.button--mx-resume:hover:active {
+  transform: scale(0.97);
+  transition-duration: 100ms;
+}
+
+/* ------------------------------------------------------------------ the mouse: what the pointer is on */
+
+@media (hover: hover) and (pointer: fine) {
+  body.mxu.mxu-pc:not(.mxu-kbd) .card:hover {
+    transform: scale(1.04);
+  }
+
+  body.mxu.mxu-pc:not(.mxu-kbd) .card:hover .card__view::after {
+    content: "";
+    position: absolute;
+    top: -0.5em;
+    left: -0.5em;
+    right: -0.5em;
+    bottom: -0.5em;
+    border: calc(4 * var(--u)) solid var(--mxu-plate);
+    border-radius: 1.4em;
+    z-index: -1;
+    pointer-events: none;
+    box-shadow: 0 calc(14 * var(--u)) calc(32 * var(--u)) rgba(0, 0, 0, 0.55);
+  }
+
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-line--top .card:hover::before {
+    -webkit-text-stroke-color: var(--mxu-plate);
+  }
+
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-fep:hover .mxu-fep__img,
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-fcard:hover .mxu-fcard__img,
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-fperson:hover .mxu-fperson__img {
+    transform: scale(1.04);
+    box-shadow: 0 0 0 calc(4 * var(--u)) var(--mxu-plate), 0 calc(14 * var(--u)) calc(32 * var(--u)) rgba(0, 0, 0, 0.55);
+  }
+
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-tbtn:not(.mxu-tbtn--play):hover,
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-page .full-start__button:not(.button--play):not(.button--mx-resume):hover,
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-season:hover,
+  body.mxu.mxu-pc:not(.mxu-kbd) .search-source:hover {
+    background: rgba(255, 255, 255, 0.26);
+    color: var(--mxu-text);
+  }
+
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-tbtn--play:hover,
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-page .full-start__button.button--play:hover,
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-page .full-start__button.button--mx-resume:hover {
+    transform: scale(1.04);
+    box-shadow: 0 calc(12 * var(--u)) calc(32 * var(--u)) rgba(0, 0, 0, 0.5);
+  }
+
+  body.mxu.mxu-pc:not(.mxu-kbd).menu--always .menu__item:hover,
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-rail-me:hover,
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-tvs__item:hover {
+    background: var(--mxu-hover);
+    color: var(--mxu-text);
+  }
+
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-tab:hover {
+    color: var(--mxu-text);
+  }
+
+  body.mxu.mxu-pc:not(.mxu-kbd) .settings__body .settings-param:hover,
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-pcard:hover {
+    background: var(--mxu-s3);
+  }
+
+  body.mxu.mxu-pc:not(.mxu-kbd) .search-history-key:hover {
+    background: var(--mxu-s3);
+    color: var(--mxu-text);
+  }
+
+  body.mxu.mxu-pc:not(.mxu-kbd) .items-line__more:hover {
+    color: var(--mxu-text);
+  }
+
+  body.mxu.mxu-pc:not(.mxu-kbd) .selectbox-item:hover {
+    background: var(--mxu-plate);
+    color: var(--mxu-bg);
+  }
+
+  body.mxu.mxu-pc:not(.mxu-kbd) .selectbox-item:hover.selected:not(.nomark)::after,
+  body.mxu.mxu-pc:not(.mxu-kbd) .selectbox-item:hover.picked::after {
+    border-right-color: var(--mxu-bg);
+    border-bottom-color: var(--mxu-bg);
+  }
+
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-tile:hover img {
+    transform: scale(1.05);
+  }
+
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-tile:hover {
+    box-shadow: 0 0 0 calc(4 * var(--u)) var(--mxu-plate);
+  }
+}
+
+/* ------------------------------------------------------------------ a row's arrows (they page it) */
+
+body.mxu.mxu-pc .items-line__body,
+body.mxu.mxu-pc .mxu-ft-rowbox {
+  position: relative;
+}
+
+.mxu-pc-arr {
+  position: absolute;
+  top: 50%;
+  z-index: 5;
+  width: calc(60 * var(--u));
+  height: calc(60 * var(--u));
+  margin-top: calc(-30 * var(--u));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(18, 16, 23, 0.86);
+  color: var(--mxu-text);
+  box-shadow: 0 calc(10 * var(--u)) calc(28 * var(--u)) rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.92);
+  transition: opacity 150ms var(--mxu-ease), transform 150ms var(--mxu-ease), background-color 150ms var(--mxu-ease), color 150ms var(--mxu-ease);
+}
+
+.mxu-pc-arr svg {
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+}
+
+.mxu-pc-arr--prev {
+  left: calc(14 * var(--u));
+}
+
+.mxu-pc-arr--next {
+  right: calc(28 * var(--u));
+}
+
+/* a title page's rows: the arrows on the pictures (the names under them) */
+.mxu-ft-rowbox > .mxu-pc-arr {
+  top: calc(14 * var(--u) + 99 * var(--u));
+}
+
+.mxu-ft-prow--crew .mxu-ft-rowbox > .mxu-pc-arr,
+.mxu-ft-prow--cast .mxu-ft-rowbox > .mxu-pc-arr {
+  top: calc(14 * var(--u) + 80 * var(--u));
+}
+
+/* (Lampa's own words for its lists: «recomend», «simular») */
+.mxu-ft-prow--simular .mxu-ft-rowbox > .mxu-pc-arr,
+.mxu-ft-prow--recomend .mxu-ft-rowbox > .mxu-pc-arr,
+.mxu-ft-prow--collection .mxu-ft-rowbox > .mxu-pc-arr {
+  top: calc(14 * var(--u) + 166 * var(--u));
+}
+
+/* the seasons: a strip of their own right of the tabs (the tabs stay where they are), paged by its arrows; an edge
+   with more seasons past it fades out. In a narrow window the tabs themselves page too. */
+body.mxu.mxu-pc .mxu-ft-tabs__clip,
+body.mxu.mxu-pc .mxu-ft-seasons {
+  position: relative;
+}
+
+body.mxu.mxu-pc .mxu-ft-seasons {
+  flex: 1 1 auto;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+}
+
+.mxu-ft-seasons__clip {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 calc(4 * var(--u));
+}
+
+.mxu-ft-seasons__track {
+  display: flex;
+  align-items: center;
+  transition: transform 300ms var(--mxu-ease);
+}
+
+.mxu-ft-seasons.is-more-r .mxu-ft-seasons__clip {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 80 * var(--u)), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 80 * var(--u)), transparent);
+}
+
+.mxu-ft-seasons.is-more-l .mxu-ft-seasons__clip {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 calc(80 * var(--u)));
+  mask-image: linear-gradient(90deg, transparent, #000 calc(80 * var(--u)));
+}
+
+.mxu-ft-seasons.is-more-l.is-more-r .mxu-ft-seasons__clip {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 calc(80 * var(--u)), #000 calc(100% - 80 * var(--u)), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 calc(80 * var(--u)), #000 calc(100% - 80 * var(--u)), transparent);
+}
+
+/* the arrows on the pills' line (a pill stands 12 above the line's middle: the tabs' red line under their words) */
+.mxu-ft-seasons > .mxu-pc-arr,
+.mxu-ft-tabs__clip > .mxu-pc-arr {
+  width: max(30px, calc(44 * var(--u)));
+  height: max(30px, calc(44 * var(--u)));
+  margin-top: min(-15px, calc(-22 * var(--u)));
+}
+
+.mxu-ft-seasons > .mxu-pc-arr {
+  top: calc(50% - 6 * var(--u));
+}
+
+.mxu-ft-tabs__clip > .mxu-pc-arr {
+  top: calc(12 * var(--u) + 26 * var(--u));
+}
+
+.mxu-ft-seasons > .mxu-pc-arr svg,
+.mxu-ft-tabs__clip > .mxu-pc-arr svg {
+  width: max(16px, calc(22 * var(--u)));
+  height: max(16px, calc(22 * var(--u)));
+}
+
+.mxu-ft-seasons > .mxu-pc-arr--prev {
+  left: 0;
+}
+
+.mxu-ft-seasons > .mxu-pc-arr--next {
+  right: 0;
+}
+
+.mxu-ft-tabs__clip > .mxu-pc-arr--prev {
+  left: calc(24 * var(--u));
+}
+
+.mxu-ft-tabs__clip > .mxu-pc-arr--next {
+  right: calc(24 * var(--u));
+}
+
+/* Lampa's page is in quirks mode: there a bare «:hover» matches links only, so the row is named */
+@media (hover: hover) and (pointer: fine) {
+  body.mxu.mxu-pc:not(.mxu-kbd) .items-line__body:hover > .mxu-pc-arr:not(.is-off),
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-seasons:hover > .mxu-pc-arr:not(.is-off),
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-tabs__clip:hover > .mxu-pc-arr:not(.is-off),
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-rowbox:hover > .mxu-pc-arr:not(.is-off) {
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-pc-arr:hover {
+    background: var(--mxu-plate);
+    color: var(--mxu-bg);
+  }
+}
+
+/* ------------------------------------------------------------------ a title page: the wheel scrolls it, «Назад» */
+
+/* the words above stay as bright as they are while the wheel slides the page (the keys keep the TV's step back) */
+body.mxu.mxu-tv.mxu-pc:not(.mxu-kbd) .mxu-ft-page.mxu-ft-lifted .full-start-new__right {
+  opacity: 1;
+}
+
+/* the wheel's glide: quicker than a step of the remote, the same for the page, its backdrop, its gradients and the
+   tabs (the tabs that stay at the top go down as much as the page goes up: they stand still) */
+body.mxu.mxu-tv.mxu-pc .mxu-ft-page.mxu-ft-wheel > .scroll > .scroll__content,
+body.mxu.mxu-tv.mxu-pc .mxu-ft-page.mxu-ft-wheel > .mxu-ft-shade,
+body.mxu.mxu-tv.mxu-pc .mxu-ft-page.mxu-ft-wheel .mxu-ft-tabs {
+  transition: transform 180ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv.mxu-pc .mxu-ft-page.mxu-ft-wheel > .full-start__background {
+  transition: opacity 400ms var(--mxu-ease), transform 180ms var(--mxu-ease);
+}
+
+/* room for «Назад» above the year */
+body.mxu.mxu-tv.mxu-pc .mxu-ft-page .full-start-new {
+  padding-top: max(calc(84 * var(--u)), calc(20 * var(--u) + 48px));
+}
+
+/* while the page slides, until the tabs stay at the top (their band takes over): a shade at the top edge, the words
+   passing under «Назад» */
+body.mxu.mxu-tv.mxu-pc .mxu-ft-page::before {
+  content: "";
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: calc(48 * var(--u) + 48px);
+  background: linear-gradient(180deg, rgba(9, 8, 13, 0.92) 0, rgba(9, 8, 13, 0.72) 50%, rgba(9, 8, 13, 0) 100%);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 200ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv.mxu-pc .mxu-ft-page.mxu-ft-lifted:not(.mxu-ft-stuck)::before {
+  opacity: 1;
+}
+
+/* «Назад»: a pill at the top left, over the page and over the band of the tabs that stay at the top */
+.mxu-ft-back {
+  position: absolute;
+  z-index: 6;
+  left: calc(40 * var(--u));
+  top: calc(20 * var(--u));
+  height: max(34px, calc(48 * var(--u)));
+  display: flex;
+  align-items: center;
+  gap: max(4px, calc(6 * var(--u)));
+  padding: 0 max(14px, calc(22 * var(--u))) 0 max(9px, calc(13 * var(--u)));
+  box-sizing: border-box;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(18, 16, 23, 0.72);
+  color: var(--mxu-text);
+  font: 600 max(14px, calc(22 * var(--u))) / 1 var(--mxu-text-font);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: background-color 150ms var(--mxu-ease), color 150ms var(--mxu-ease), transform 120ms var(--mxu-ease);
+}
+
+.mxu-ft-back svg {
+  flex: none;
+  width: max(18px, calc(28 * var(--u)));
+  height: max(18px, calc(28 * var(--u)));
+}
+
+.mxu-ft-back:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  body.mxu.mxu-pc .mxu-ft-back:hover {
+    background: var(--mxu-plate);
+    color: var(--mxu-bg);
+  }
+}
+
+/* the title over the tabs that stay at the top: right of «Назад» */
+body.mxu.mxu-tv.mxu-pc .mxu-ft-page .mxu-ft-tabs::before {
+  padding-left: calc(40 * var(--u) + var(--mxu-ft-back-w, 0px) + 20 * var(--u));
+}
+
+/* ------------------------------------------------------------------ the hero: ‹ dots › */
+
+.mxu-thero__nav {
+  position: absolute;
+  right: calc(80 * var(--u));
+  top: calc(682 * var(--u));
+  display: flex;
+  align-items: center;
+  pointer-events: auto;
+}
+
+body.mxu.mxu-pc .mxu-thero__nav .mxu-thero__dots {
+  position: static;
+  margin: 0 calc(14 * var(--u));
+}
+
+body.mxu.mxu-pc .mxu-thero__nav .mxu-thero__dots span {
+  position: relative;
+}
+
+/* a dot is small; the room around it takes the click */
+body.mxu.mxu-pc .mxu-thero__nav .mxu-thero__dots span::before {
+  content: "";
+  position: absolute;
+  left: calc(-5 * var(--u));
+  right: calc(-5 * var(--u));
+  top: calc(-14 * var(--u));
+  bottom: calc(-14 * var(--u));
+}
+
+.mxu-thero__arrow {
+  width: calc(48 * var(--u));
+  height: calc(48 * var(--u));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border-radius: 50%;
+  /* a dark plate as the rows' arrows: a bright backdrop under it doesn't wash it out */
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(18, 16, 23, 0.72);
+  color: var(--mxu-text);
+  transition: background-color 150ms var(--mxu-ease), color 150ms var(--mxu-ease);
+}
+
+.mxu-thero__arrow svg {
+  width: calc(22 * var(--u));
+  height: calc(22 * var(--u));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mxu-thero__arrow:hover {
+    background: var(--mxu-plate);
+    color: var(--mxu-bg);
+  }
+
+  body.mxu.mxu-pc .mxu-thero__nav .mxu-thero__dots span:not(.is-on):hover {
+    background: rgba(255, 255, 255, 0.7);
+  }
+}
+
+/* ------------------------------------------------------------------ search: one column right of the rail */
+/* The field on top (it takes the keys at once), «Недавние» and the genres under it with no query, the sources and
+   the results with one (body.mxu-sq, src/movixio-ui.js searchPage). */
+
+body.mxu.mxu-tv.mxu-pc .search {
+  left: var(--mxu-rail, 0px);
+  width: auto;
+}
+
+body.mxu.mxu-tv.mxu-pc .search .head-backward {
+  display: block;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: calc(64 * var(--u)) 0 0 calc(56 * var(--u));
+  background: none;
+  pointer-events: none;
+}
+
+body.mxu.mxu-tv.mxu-pc .search .head-backward__button {
+  display: none !important;
+}
+
+body.mxu.mxu-tv.mxu-pc .search .head-backward__title {
+  position: static;
+  margin: 0;
+  padding: 0;
+  font: 800 calc(48 * var(--u)) / 1.15 var(--mxu-display);
+  letter-spacing: -0.01em;
+  text-align: left !important;
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-tv.mxu-pc .search__body {
+  display: block;
+  padding: calc(28 * var(--u)) calc(72 * var(--u)) calc(120 * var(--u)) calc(56 * var(--u));
+}
+
+body.mxu.mxu-tv.mxu-pc .search__input,
+body.mxu.mxu-tv.mxu-pc .search__keypad,
+body.mxu.mxu-tv.mxu-pc .search__history {
+  transform: none;
+  transition: none;
+}
+
+body.mxu.mxu-tv.mxu-pc .search__input {
+  display: none;
+}
+
+body.mxu.mxu-tv.mxu-pc .search__keypad {
+  max-width: calc(1180 * var(--u));
+}
+
+body.mxu.mxu-tv.mxu-pc .search .simple-keyboard {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+body.mxu.mxu-tv.mxu-pc .search .simple-keyboard-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: calc(80 * var(--u));
+  margin: 0;
+  padding: 0 calc(84 * var(--u)) 0 calc(76 * var(--u));
+  box-sizing: border-box;
+  border: calc(2 * var(--u)) solid rgba(255, 255, 255, 0.12);
+  border-radius: calc(40 * var(--u));
+  background: var(--mxu-s1);
+  font: 600 max(16px, calc(30 * var(--u))) / 1.2 var(--mxu-text-font);
+  color: var(--mxu-text);
+  caret-color: var(--mxu-accent);
+  outline: none;
+  box-shadow: none;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: border-color 150ms var(--mxu-ease), background-color 150ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv.mxu-pc .search .simple-keyboard-input::placeholder {
+  color: var(--mxu-text-3);
+  opacity: 1;
+}
+
+body.mxu.mxu-tv.mxu-pc .search .simple-keyboard-input:focus,
+body.mxu.mxu-tv.mxu-pc.mxu-kbd .search .simple-keyboard-input.focus {
+  border-color: rgba(255, 255, 255, 0.42);
+  background: var(--mxu-s2);
+}
+
+/* the magnifier in the field */
+body.mxu.mxu-tv.mxu-pc .search .simple-keyboard::before {
+  content: "";
+  position: absolute;
+  left: calc(28 * var(--u));
+  top: 50%;
+  z-index: 1;
+  width: calc(30 * var(--u));
+  height: calc(30 * var(--u));
+  margin-top: calc(-15 * var(--u));
+  background: var(--mxu-text-2);
+  -webkit-mask: var(--mxu-find) center / contain no-repeat;
+  mask: var(--mxu-find) center / contain no-repeat;
+  pointer-events: none;
+}
+
+/* voice: a round button inside the field, on the right */
+body.mxu.mxu-tv.mxu-pc .search .simple-keyboard-mic {
+  position: absolute;
+  right: calc(12 * var(--u));
+  top: 50%;
+  z-index: 1;
+  width: calc(56 * var(--u));
+  height: calc(56 * var(--u));
+  margin: calc(-28 * var(--u)) 0 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--mxu-text-2);
+  transition: background-color 150ms var(--mxu-ease), color 150ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv.mxu-pc .search .simple-keyboard-mic svg {
+  width: calc(26 * var(--u));
+  height: calc(26 * var(--u));
+}
+
+body.mxu.mxu-tv.mxu-pc .search .simple-keyboard-mic svg * {
+  fill: currentColor;
+}
+
+body.mxu.mxu-tv.mxu-pc.mxu-kbd .search .simple-keyboard-mic.focus {
+  background: var(--mxu-plate);
+  color: var(--mxu-bg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  body.mxu.mxu-tv.mxu-pc:not(.mxu-kbd) .search .simple-keyboard-mic:hover {
+    background: var(--mxu-hover);
+    color: var(--mxu-text);
+  }
+}
+
+body.mxu.mxu-tv.mxu-pc:not(.mxu-kbd) .search .simple-keyboard-mic.focus:not(:hover) {
+  background: transparent;
+  color: var(--mxu-text-2);
+}
+
+/* «Недавние» and the genres without a query; the sources and the results with one */
+body.mxu.mxu-tv.mxu-pc:not(.mxu-sq) .search__sources,
+body.mxu.mxu-tv.mxu-pc:not(.mxu-sq) .search__results,
+body.mxu.mxu-tv.mxu-pc.mxu-sq .mxu-sechead,
+body.mxu.mxu-tv.mxu-pc.mxu-sq .search__history,
+body.mxu.mxu-tv.mxu-pc.mxu-sq .mxu-genres,
+body.mxu.mxu-tv.mxu-pc .search__history.mxu-empty {
+  display: none !important;
+}
+
+body.mxu.mxu-tv.mxu-pc .mxu-sechead {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  margin: calc(40 * var(--u)) 0 calc(14 * var(--u));
+}
+
+body.mxu.mxu-tv.mxu-pc .mxu-sechead__title,
+body.mxu.mxu-tv.mxu-pc .mxu-genres__title {
+  margin: 0;
+  font: 700 max(17px, calc(30 * var(--u))) / 1.25 var(--mxu-text-font);
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-tv.mxu-pc .mxu-sechead__btn {
+  margin-left: calc(20 * var(--u));
+  padding: calc(4 * var(--u)) calc(8 * var(--u));
+  border-radius: calc(10 * var(--u));
+  font: 500 max(13px, calc(22 * var(--u))) / 1.2 var(--mxu-text-font);
+  color: var(--mxu-text-2);
+  transition: color 150ms var(--mxu-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  body.mxu.mxu-tv.mxu-pc .mxu-sechead__btn:hover {
+    color: var(--mxu-text);
+  }
+}
+
+body.mxu.mxu-tv.mxu-pc .search__history {
+  margin: 0;
+}
+
+body.mxu.mxu-tv.mxu-pc .search-history-key {
+  font-size: max(14px, calc(24 * var(--u)));
+}
+
+body.mxu.mxu-tv.mxu-pc .mxu-genres {
+  margin: calc(44 * var(--u)) 0 0;
+  padding: 0;
+  max-width: calc(1600 * var(--u));
+}
+
+body.mxu.mxu-tv.mxu-pc .mxu-genres__title {
+  margin-bottom: calc(18 * var(--u));
+}
+
+body.mxu.mxu-tv.mxu-pc .mxu-genres__grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: calc(20 * var(--u));
+}
+
+body.mxu.mxu-tv.mxu-pc .mxu-genres .mxu-tile {
+  height: calc(150 * var(--u));
+  border-radius: calc(20 * var(--u));
+  transition: box-shadow 150ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv.mxu-pc .mxu-genres .mxu-tile img {
+  transition: opacity 400ms var(--mxu-ease), transform 300ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv.mxu-pc .mxu-genres .mxu-tile span {
+  left: calc(24 * var(--u));
+  bottom: calc(20 * var(--u));
+  font: 700 max(16px, calc(28 * var(--u))) / 1.2 var(--mxu-text-font);
+}
+
+body.mxu.mxu-tv.mxu-pc .search__sources {
+  margin: calc(36 * var(--u)) 0 calc(8 * var(--u));
+}
+
+/* the source chips start where the field does (Lampa pads its row) */
+body.mxu.mxu-tv.mxu-pc .search__sources .scroll__content {
+  padding-left: 0;
+}
+
+body.mxu.mxu-tv.mxu-pc .search-source {
+  font-size: max(14px, calc(24 * var(--u)));
+}
+
+body.mxu.mxu-tv.mxu-pc .search__results .items-line__body > .scroll,
+body.mxu.mxu-tv.mxu-pc .search__results .items-line__head {
+  padding-right: 0;
+}
+
+body.mxu.mxu-tv.mxu-pc .search__results .items-line__body > .scroll > .scroll__content {
+  padding-left: 0;
+}
+
+/* ------------------------------------------------------------------ an episode's actions under the mouse */
+
+/* the tick of a watched episode, at a mouse's size */
+body.mxu.mxu-tv.mxu-pc .mxu-fep__seen {
+  width: max(24px, calc(40 * var(--u)));
+  height: max(24px, calc(40 * var(--u)));
+  transition: opacity 150ms var(--mxu-ease);
+}
+
+/* «⋯» in the still's corner (a right click does the same): watch from the start, mark watched, mark the ones before */
+body.mxu.mxu-tv.mxu-pc .mxu-fep__more {
+  position: absolute;
+  right: max(8px, calc(12 * var(--u)));
+  top: max(8px, calc(12 * var(--u)));
+  width: max(32px, calc(52 * var(--u)));
+  height: max(32px, calc(52 * var(--u)));
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(9, 8, 13, 0.72);
+  color: var(--mxu-text);
+  cursor: pointer;
+  transition: opacity 150ms var(--mxu-ease), background-color 150ms var(--mxu-ease), color 150ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv.mxu-pc .mxu-fep__more svg {
+  width: 56%;
+  height: 56%;
+}
+
+/* the same «⋯» on a «Продолжить» card: go on, its page, watched, out of the row */
+body.mxu.mxu-tv.mxu-pc .mxu-wide__more {
+  position: absolute;
+  right: max(8px, calc(12 * var(--u)));
+  top: max(8px, calc(12 * var(--u)));
+  z-index: 2;
+  width: max(32px, calc(48 * var(--u)));
+  height: max(32px, calc(48 * var(--u)));
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(9, 8, 13, 0.72);
+  color: var(--mxu-text);
+  cursor: pointer;
+  transition: opacity 150ms var(--mxu-ease), background-color 150ms var(--mxu-ease), color 150ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv.mxu-pc .mxu-wide__more svg {
+  width: 56%;
+  height: 56%;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  body.mxu.mxu-tv.mxu-pc:not(.mxu-kbd) .mxu-fep__more,
+  body.mxu.mxu-tv.mxu-pc:not(.mxu-kbd) .mxu-wide__more {
+    display: flex;
+    opacity: 0;
+  }
+
+  body.mxu.mxu-tv.mxu-pc:not(.mxu-kbd) .card.mxu-wide:hover .mxu-wide__more {
+    opacity: 1;
+  }
+
+  body.mxu.mxu-tv.mxu-pc:not(.mxu-kbd) .mxu-wide__more:hover {
+    background: var(--mxu-plate);
+    color: var(--mxu-bg);
+  }
+
+  body.mxu.mxu-tv.mxu-pc:not(.mxu-kbd) .mxu-fep:hover .mxu-fep__more {
+    opacity: 1;
+  }
+
+  body.mxu.mxu-tv.mxu-pc:not(.mxu-kbd) .mxu-fep:hover .mxu-fep__seen {
+    opacity: 0;
+  }
+
+  body.mxu.mxu-tv.mxu-pc:not(.mxu-kbd) .mxu-fep__more:hover {
+    background: var(--mxu-plate);
+    color: var(--mxu-bg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.mxu.mxu-pc .card,
+  .mxu-pc-arr,
+  .mxu-thero__arrow,
+  body.mxu.mxu-tv.mxu-pc .mxu-genres .mxu-tile img {
+    transition: none;
+  }
+
+  body.mxu.mxu-pc:not(.mxu-kbd) .card:hover,
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-fep:hover .mxu-fep__img,
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-fcard:hover .mxu-fcard__img,
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-fperson:hover .mxu-fperson__img,
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-tbtn--play:hover,
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-page .full-start__button.button--play:hover,
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-page .full-start__button.button--mx-resume:hover,
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-page .full-start__button:active,
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-tile:hover img {
+    transform: none;
+  }
+}
+
+/* a person's page: «Биография» under the mouse is a button, not the remote's white plate */
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-person .full-start__button.mxu-pbtn.focus {
+  transform: none;
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--mxu-text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-person .full-start__button.mxu-pbtn:hover {
+    background: rgba(255, 255, 255, 0.26);
+  }
+}

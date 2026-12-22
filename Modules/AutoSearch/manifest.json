@@ -1,0 +1,10 @@
+{
+  "enable": true,
+  "dynamic": true,
+  "tree": [
+    "Engine",
+    "Adapters.cs",
+    "Controller.cs",
+    "ModInit.cs"
+  ]
+}

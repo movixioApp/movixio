@@ -1,0 +1,139 @@
+name: Образ
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Собирает образы и ставит их установщиком: обычный режим с перекодированием и облегчённый с пределом памяти
+  # как на 512 МБ. Видеокарты у машины GitHub нет, поэтому видео перекодирует процессор
+  test:
+    name: Установка (${{ matrix.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [обычная, облегчённая]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      # на машине GitHub мало места, а эти программы здесь не нужны
+      - name: Освободить диск
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /usr/share/swift /opt/hostedtoolcache /usr/local/share/powershell
+          df -h /
+      - uses: docker/setup-buildx-action@v4.4.1
+      - uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          load: true
+          tags: movixio:ci
+          cache-from: type=gha
+          cache-to: ${{ matrix.mode == 'обычная' && 'type=gha,mode=max' || '' }}
+      - uses: docker/build-push-action@v7.4.0
+        if: matrix.mode == 'обычная'
+        with:
+          context: tools/abr
+          load: true
+          tags: movixio-abr:ci
+      # кэш сборки хранит второй экземпляр образа
+      - run: docker buildx prune -af | tail -1; docker images 'movixio*'; df -h /
+      - name: Память как на сервере 512 МБ
+        if: matrix.mode == 'облегчённая'
+        run: |
+          printf 'MemTotal: 490000 kB\nSwapTotal: 2097152 kB\n' > "$RUNNER_TEMP/meminfo"
+          echo "MEMINFO=$RUNNER_TEMP/meminfo" >> "$GITHUB_ENV"
+      - name: Установить
+        run: sudo MEMINFO="${MEMINFO:-/proc/meminfo}" MOVIXIO_IMAGE=movixio:ci MOVIXIO_ABR_IMAGE=movixio-abr:ci MOVIXIO_SKIP_PULL=1 bash install.sh --yes --accept-terms ${{ matrix.mode == 'обычная' && '--transcode' || '' }}
+      - name: Проверить страницы
+        run: |
+          for path in / /version /lampainit.js /autosearch.js \
+            /lampa-main/app.min.js /lampa-main/plugins/player-ui.js \
+            /lampa-main/plugins/movixio-ui.js /lampa-main/plugins/movixio-ui/desk.js; do
+            curl -fsS -o /dev/null -w "%{http_code} %{size_download} $path\n" "http://127.0.0.1:9118$path"
+          done
+          docker stats --no-stream
+          test "$(docker inspect -f '{{.State.OOMKilled}} {{.RestartCount}}' movixio)" = 'false 0'
+      - name: Проверить перекодирование
+        if: matrix.mode == 'обычная'
+        run: sudo bash tests/transcoder.sh
+      - name: Обновить и удалить
+        run: |
+          sudo MEMINFO="${MEMINFO:-/proc/meminfo}" MOVIXIO_SKIP_PULL=1 bash install.sh --yes --update
+          sudo bash install.sh --yes --uninstall --purge
+          test ! -e /opt/movixio
+      - name: Журнал
+        if: failure()
+        run: docker logs --tail 300 movixio; docker logs --tail 100 movixio-abr || true
+
+  publish:
+    name: Выложить образ
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      # на машине GitHub мало места, а эти программы здесь не нужны
+      - name: Освободить диск
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /usr/share/swift /opt/hostedtoolcache /usr/local/share/powershell
+          df -h /
+      - uses: docker/setup-qemu-action@v4.4.0
+      - uses: docker/setup-buildx-action@v4.4.1
+      - uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@v6.2.0
+        id: meta
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=alpha
+            type=ref,event=tag
+            type=sha
+      - uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          build-args: |
+            LAMPAC_VERSION=${{ github.ref_type == 'tag' && github.ref_name || 'alpha' }}
+            GIT_COMMIT=${{ github.sha }}
+            GITHUB_SERVER_URL=${{ github.server_url }}
+            GITHUB_REPOSITORY=${{ github.repository }}
+            GITHUB_REF=${{ github.ref }}
+            GITHUB_RUN_ID=${{ github.run_id }}
+      - uses: docker/metadata-action@v6.2.0
+        id: abr
+        with:
+          images: ghcr.io/${{ github.repository }}-abr
+          tags: |
+            type=raw,value=alpha
+            type=ref,event=tag
+            type=sha
+      - uses: docker/build-push-action@v7.4.0
+        with:
+          context: tools/abr
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.abr.outputs.tags }}
+          labels: ${{ steps.abr.outputs.labels }}

@@ -1,0 +1,1608 @@
+/* The phone's screens of the canvas (variant 1, a 390 px wide phone). Scope: body.mxu.mxu-phone = a phone's layout,
+   not a TV. Sizes are in px: Lampa scales its em with the screen, the canvas does not.
+   - the tab bar: ours (.mxu-tabbar, made by movixio-ui.js where player-ui makes none: the iPhone's Safari, the Lampa
+     app) or player-ui's (.mx-tabbar), drawn alike;
+   - «Ещё» = Lampa's settings page with the canvas's root inside (.mxu-more: the profile, Lampa's sections, the
+     settings in groups); a folder = the canvas's page (a back link, rows in cards, switches); a picker = the sheet;
+   - search, the card page, the header, «Все ›» on the rows. */
+
+body.mxu.mxu-phone {
+  --mxu-row-line: rgba(255, 255, 255, 0.07);
+  --mxu-tile: rgba(255, 255, 255, 0.07);
+  --mxu-chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9.5 6 6 6-6 6'/%3E%3C/svg%3E");
+  --mxu-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  --mxu-clock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 7.5V12l3 2'/%3E%3C/svg%3E");
+}
+
+/* ------------------------------------------------------------------ header
+   html in front: player-ui's app shell draws a phone's header of its own (a dark strip with the page's title,
+   body.mx-app.mx-phone ..., a sheet added after ours); the canvas's header wins where this layout is on. */
+
+html body.mxu.mxu-phone .head {
+  /* the app's status bar (player-ui's --mx-top) or the iPhone's notch */
+  padding-top: max(var(--mx-top, 0px), env(safe-area-inset-top, 0px));
+}
+
+html body.mxu.mxu-phone .head__body {
+  height: 60px;
+  padding: 0 16px 0 20px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html body.mxu.mxu-phone.mxu-main .head__title {
+  display: none !important;
+}
+
+html body.mxu.mxu-phone .mxu-logo {
+  height: 25px;
+}
+
+html body.mxu.mxu-phone .head__action,
+html body.mxu.mxu-phone .head__backward {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(20, 18, 26, 0.45);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  color: var(--mxu-text);
+  align-items: center;
+  justify-content: center;
+}
+
+html body.mxu.mxu-phone .head__action > svg,
+html body.mxu.mxu-phone .head__backward > svg {
+  width: 20px;
+  height: 20px;
+}
+
+html body.mxu.mxu-phone .head__actions {
+  display: flex !important;
+  gap: 12px;
+  margin-left: auto;
+}
+
+/* the canvas keeps two buttons: the account and «вместе» (the film's page: «на ТВ»); the rest is in the tab bar and
+   «Ещё»; the bell shows while something is new */
+html body.mxu.mxu-phone .head__actions > .head__action {
+  display: none !important;
+}
+
+html body.mxu.mxu-phone:not(.mxu-full) .head__actions > .head__action.open--localaccount,
+html body.mxu.mxu-phone.mxu-main .head__actions > .head__action[title="WatchTogether"],
+html body.mxu.mxu-phone .head__actions > .head__action.notice--icon.active,
+html body.mxu.mxu-phone.mxu-full .head__actions > .head__action.open--broadcast:not([style*="none"]) {
+  display: flex !important;
+}
+
+/* the canvas's order: «вместе» (on a film: «на ТВ»), then the profile */
+html body.mxu.mxu-phone .head__actions > .head__action[title="WatchTogether"],
+html body.mxu.mxu-phone .head__actions > .head__action.open--broadcast {
+  order: 1;
+}
+
+html body.mxu.mxu-phone .head__actions > .head__action.notice--icon {
+  order: 2;
+}
+
+html body.mxu.mxu-phone .head__actions > .head__action.open--localaccount {
+  order: 3;
+}
+
+html body.mxu.mxu-phone .head__menu-icon,
+html body.mxu.mxu-phone .head__logo-icon,
+html body.mxu.mxu-phone .head__markers,
+html body.mxu.mxu-phone .head__time,
+html body.mxu.mxu-phone .head__settings {
+  display: none !important;
+}
+
+/* below a tab (a film, a category): a round back button and the page's title */
+html body.mxu.mxu-phone:not(.mxu-main) .head__backward {
+  display: flex !important;
+  pointer-events: auto !important;
+}
+
+html body.mxu.mxu-phone.mxu-main .head__backward {
+  display: none !important;
+}
+
+html body.mxu.mxu-phone:not(.mxu-main) .head__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0 4px !important;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 22px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  visibility: visible !important;
+}
+
+html body.mxu.mxu-phone.mxu-full .head__title {
+  visibility: hidden !important;
+}
+
+/* ------------------------------------------------------------------ rows: «Все ›» */
+
+body.mxu.mxu-phone .items-line__more {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 2px;
+  padding: 0 !important;
+  margin: 0;
+  background: none !important;
+  border: 0;
+  font-size: 0 !important;
+  color: var(--mxu-text-2);
+}
+
+body.mxu.mxu-phone .items-line__more::before {
+  content: "Все";
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+body.mxu.mxu-phone .items-line__more::after {
+  content: "";
+  position: static;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 0;
+  transform: none;
+  background: currentColor;
+  -webkit-mask: var(--mxu-chev) center / contain no-repeat;
+  mask: var(--mxu-chev) center / contain no-repeat;
+}
+
+/* ------------------------------------------------------------------ the tab bar */
+
+/* Lampa's own bar (Назад / Главная / Поиск / Настройки) until one of the tab bars takes its place */
+body.mxu.mxu-phone .navigation-bar:not(.mxu-tabbar):not(.mx-tabbar) .navigation-bar__body {
+  visibility: hidden;
+}
+
+/* Lampa makes every page shorter by its bar's height: a bar of no height lets the pages run under the glass, as on
+   the canvas (they keep clear of it with their own padding below); the panel itself floats over them */
+body.mxu.mxu-phone.orientation--portrait .navigation-bar.mxu-tabbar,
+body.mxu.mxu-phone.orientation--portrait .navigation-bar.mx-tabbar {
+  display: block !important;
+  position: fixed;
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  height: 0;
+  padding: 0;
+  overflow: visible;
+  background: none;
+  pointer-events: none;
+}
+
+/* over the settings page (z 20) and the search (z 50, where Lampa hides its bar), under the picker (z 55) */
+body.mxu.mxu-phone.settings--open .navigation-bar {
+  z-index: 30;
+}
+
+body.mxu.mxu-phone.search--open .navigation-bar.mxu-tabbar,
+body.mxu.mxu-phone.search--open .navigation-bar.mx-tabbar {
+  z-index: 51;
+  visibility: visible !important;
+}
+
+/* the keyboard is up (a phone's browser shrinks the page): the bar steps aside */
+body.mxu.mxu-phone .navigation-bar.mxu-kb {
+  display: none !important;
+}
+
+body.mxu.mxu-phone.orientation--portrait .navigation-bar .navigation-bar__body.mxu-tabs,
+body.mxu.mxu-phone.orientation--portrait .navigation-bar .navigation-bar__body.mxd-tabs {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: max(20px, var(--mx-bottom, 0px), env(safe-area-inset-bottom, 0px));
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  height: 68px;
+  margin: 0;
+  padding: 6px;
+  box-sizing: border-box;
+  border-radius: 26px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(26, 24, 33, 0.82) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+  backdrop-filter: blur(24px) saturate(1.5);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  pointer-events: auto;
+}
+
+body.mxu.mxu-phone .mxu-tab,
+body.mxu.mxu-phone .mxd-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: none;
+  box-shadow: none;
+  color: var(--mxu-text-2);
+  font: 500 11px/14px var(--mxu-text-font);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  pointer-events: auto !important;
+  transition: background-color 0.2s var(--mxu-ease), color 0.2s var(--mxu-ease);
+}
+
+body.mxu.mxu-phone .mxu-tab__ico,
+body.mxu.mxu-phone .mxd-tab__ico {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  transition: transform 0.15s var(--mxu-ease);
+}
+
+body.mxu.mxu-phone .mxu-tab:active .mxu-tab__ico {
+  transform: scale(0.88);
+}
+
+body.mxu.mxu-phone .mxu-tab__ico > svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+}
+
+body.mxu.mxu-phone .mxu-tab__label,
+body.mxu.mxu-phone .mxd-tab__label {
+  position: static;
+  font-size: 11px;
+  font-weight: inherit;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+/* the open tab: a soft red pill */
+body.mxu.mxu-phone .mxu-tab.is-on,
+body.mxu.mxu-phone .mxd-tab.is-on {
+  background: var(--mxu-accent-soft);
+  color: var(--mxu-accent);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+body.mxu.mxu-phone .mxd-tab.is-on .f {
+  fill: none;
+}
+
+/* player-ui knows nothing of the settings and the search: their tabs are lit here */
+body.mxu.mxu-phone.settings--open .mxd-tab.is-on,
+body.mxu.mxu-phone.search--open .mxd-tab.is-on {
+  background: none;
+  color: var(--mxu-text-2);
+  font-weight: 500;
+}
+
+body.mxu.mxu-phone.settings--open .mxd-tab:nth-child(5),
+body.mxu.mxu-phone.search--open:not(.settings--open) .mxd-tab:nth-child(2) {
+  background: var(--mxu-accent-soft);
+  color: var(--mxu-accent);
+  font-weight: 600;
+}
+
+/* player-ui's tabs wear the canvas's icons (the downloads tab keeps its own, it shows the progress) */
+body.mxu.mxu-phone .mxd-tab:not(:nth-child(3)) .mxd-tab__ico > svg {
+  display: none;
+}
+
+body.mxu.mxu-phone .mxd-tab:not(:nth-child(3)) .mxd-tab__ico::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  -webkit-mask: var(--mxu-tab-ico) center / contain no-repeat;
+  mask: var(--mxu-tab-ico) center / contain no-repeat;
+}
+
+body.mxu.mxu-phone .mxd-tab:nth-child(1) {
+  --mxu-tab-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linejoin='round'%3E%3Cpath d='M4 10.4 12 4l8 6.4V19a1.5 1.5 0 0 1-1.5 1.5H15v-5.5H9v5.5H5.5A1.5 1.5 0 0 1 4 19z'/%3E%3C/svg%3E");
+}
+
+body.mxu.mxu-phone .mxd-tab:nth-child(2) {
+  --mxu-tab-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='m20 20-4.2-4.2'/%3E%3C/svg%3E");
+}
+
+body.mxu.mxu-phone .mxd-tab:nth-child(4) {
+  --mxu-tab-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linejoin='round'%3E%3Cpath d='M7 3.5h10a1 1 0 0 1 1 1v16l-6-3.8-6 3.8v-16a1 1 0 0 1 1-1z'/%3E%3C/svg%3E");
+}
+
+body.mxu.mxu-phone .mxd-tab:nth-child(5) {
+  --mxu-tab-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9'%3E%3Crect x='4' y='4' width='6.5' height='6.5' rx='1.8'/%3E%3Crect x='13.5' y='4' width='6.5' height='6.5' rx='1.8'/%3E%3Crect x='4' y='13.5' width='6.5' height='6.5' rx='1.8'/%3E%3Crect x='13.5' y='13.5' width='6.5' height='6.5' rx='1.8'/%3E%3C/svg%3E");
+}
+
+body.mxu.mxu-phone .mxd-tab__badge {
+  top: -6px;
+  font-size: 10px;
+}
+
+/* the page keeps clear of the bar (the page's own scroll, not the rows' sideways ones) */
+body.mxu.mxu-phone .activity--active .scroll:not(.scroll--horizontal) > .scroll__content > .scroll__body {
+  padding-bottom: 104px;
+}
+
+/* the main page and a film's start under the header: their page is the whole screen's height, not less the
+   header's (Lampa's sizing) */
+body.mxu.mxu-phone.orientation--portrait.mxu-main .activity--active .scroll.layer--wheight,
+body.mxu.mxu-phone.orientation--portrait.mxu-full .activity--active .scroll.layer--wheight {
+  height: 100vh !important;
+  height: 100dvh !important;
+}
+
+/* the hero and a film's picture start at the screen's top edge (Lampa pads its page by 1.5em) */
+body.mxu.mxu-phone.mxu-main .activity--active .scroll:not(.scroll--horizontal) > .scroll__content,
+body.mxu.mxu-phone.mxu-full .activity--active .scroll:not(.scroll--horizontal) > .scroll__content {
+  padding-top: 0 !important;
+}
+
+/* no fading at the page's edges: the header and the bar are glass over it */
+body.mxu.mxu-phone .activity--active .scroll--mask:not(.scroll--horizontal),
+body.mxu.mxu-phone .settings__body .scroll--mask {
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}
+
+/* ------------------------------------------------------------------ settings: a page of its own */
+
+body.mxu.mxu-phone .settings__layer {
+  background: var(--mxu-bg) !important;
+}
+
+body.mxu.mxu-phone .settings__layer,
+body.mxu.mxu-phone .settings__content,
+body.mxu.mxu-phone .selectbox__content {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+body.mxu.mxu-phone .settings__content {
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  max-height: none !important;
+  padding-top: env(safe-area-inset-top, 0px);
+  box-sizing: border-box;
+  border-radius: 0 !important;
+  background: var(--mxu-bg) !important;
+  box-shadow: none !important;
+  display: flex;
+  flex-direction: column;
+  color: var(--mxu-text);
+  font-family: var(--mxu-text-font);
+}
+
+body.mxu.mxu-phone .settings__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto !important;
+  padding: 0 !important;
+}
+
+body.mxu.mxu-phone .settings__body > .scroll {
+  height: 100% !important;
+  max-height: none !important;
+}
+
+body.mxu.mxu-phone .settings__body .scroll__body > div {
+  padding: 0 0 124px !important;
+}
+
+/* «Ещё»: the canvas's root instead of Lampa's list (the folders stay, hidden: the rows press them) */
+body.mxu.mxu-phone .settings.mxu-root .settings__head,
+body.mxu.mxu-phone .settings.mxu-root .settings-folder {
+  display: none !important;
+}
+
+.mxu-more {
+  padding: 12px 0 0;
+  color: var(--mxu-text);
+  font-family: var(--mxu-text-font);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mxu-more [hidden] {
+  display: none !important;
+}
+
+.mxu-more__title {
+  margin: 0;
+  padding: 0 20px;
+  font-family: var(--mxu-display);
+  font-weight: 800;
+  font-size: 28px;
+  line-height: 36px;
+  letter-spacing: -0.02em;
+  color: var(--mxu-text);
+}
+
+.mxu-field {
+  position: relative;
+  display: block;
+  margin: 14px 20px 0;
+}
+
+.mxu-field > svg {
+  position: absolute;
+  left: 14px;
+  top: 13px;
+  width: 18px;
+  height: 18px;
+  color: var(--mxu-text-2);
+  pointer-events: none;
+}
+
+.mxu-field > input {
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  padding: 0 14px 0 42px;
+  box-sizing: border-box;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--mxu-s1);
+  color: var(--mxu-text);
+  /* 16 px: an iPhone zooms the page into a smaller field */
+  font: 16px var(--mxu-text-font);
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.mxu-field > input::placeholder {
+  color: var(--mxu-text-3);
+}
+
+.mxu-field > input:focus {
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.mxu-field > input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+
+.mxu-profile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: calc(100% - 40px);
+  height: 76px;
+  margin: 16px 20px 0;
+  padding: 0 14px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 18px;
+  background: var(--mxu-s1);
+  color: var(--mxu-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mxu-profile__ava {
+  flex: 0 0 48px;
+  height: 48px;
+  border-radius: 24px;
+  background: var(--mxu-s4);
+  box-shadow: 0 0 0 2px var(--mxu-accent);
+  display: grid;
+  place-items: center;
+}
+
+.mxu-profile__ava > svg {
+  width: 24px;
+  height: 24px;
+}
+
+.mxu-profile__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mxu-profile__name {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 22px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mxu-profile__sub {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mxu-text-2);
+}
+
+.mxu-gtitle {
+  margin: 22px 36px 8px;
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--mxu-text-3);
+}
+
+.mxu-group {
+  margin: 0 20px;
+  border-radius: 18px;
+  background: var(--mxu-s1);
+  overflow: hidden;
+}
+
+.mxu-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 52px;
+  margin: 0;
+  padding: 0 14px;
+  box-sizing: border-box;
+  border: 0;
+  background: none;
+  color: var(--mxu-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mxu-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 56px;
+  right: 0;
+  height: 1px;
+  background: var(--mxu-row-line);
+}
+
+.mxu-row.is-first::before {
+  display: none;
+}
+
+.mxu-row:active,
+.mxu-profile:active {
+  background-color: rgba(255, 255, 255, 0.04);
+}
+
+.mxu-row__ico {
+  flex: 0 0 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--mxu-tile);
+  display: grid;
+  place-items: center;
+  color: #ece9f1;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  overflow: hidden;
+}
+
+.mxu-row__ico > svg,
+.mxu-row__ico > img {
+  width: 18px;
+  height: 18px;
+}
+
+.mxu-row__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mxu-row__val:empty {
+  display: none;
+}
+
+.mxu-row__val {
+  flex: 0 1 auto;
+  max-width: 42%;
+  font-size: 14px;
+  line-height: 18px;
+  color: var(--mxu-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mxu-row__chev {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  background: var(--mxu-text-3);
+  -webkit-mask: var(--mxu-chev) center / contain no-repeat;
+  mask: var(--mxu-chev) center / contain no-repeat;
+}
+
+.mxu-more__foot {
+  margin: 10px 36px 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--mxu-text-3);
+}
+
+.mxu-more__none {
+  margin: 28px 20px 0;
+  font-size: 15px;
+  color: var(--mxu-text-2);
+  text-align: center;
+}
+
+/* ------------------------------------------------------------------ settings: a folder */
+
+body.mxu.mxu-phone .settings.mxu-folder .settings__head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 44px;
+  margin: 8px 0 0;
+  padding: 0 8px !important;
+  background: none;
+}
+
+body.mxu.mxu-phone .settings.mxu-folder .settings__title {
+  display: none !important;
+}
+
+.mxu-sethead__back {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 44px;
+  margin: 0;
+  padding: 0 10px 0 2px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--mxu-accent);
+  font: 16px var(--mxu-text-font);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mxu-sethead__back > svg {
+  width: 24px;
+  height: 24px;
+}
+
+.mxu-sethead__title {
+  position: absolute;
+  left: 50%;
+  top: 11px;
+  max-width: 52%;
+  margin: 0;
+  transform: translateX(-50%);
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--mxu-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.mxu.mxu-phone .settings.mxu-folder .settings-param-title {
+  margin: 22px 36px 8px;
+  padding: 0;
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--mxu-text-3);
+  background: none;
+}
+
+body.mxu.mxu-phone .settings.mxu-folder .settings-param-title > span {
+  color: inherit;
+  font: inherit;
+}
+
+/* a param: the name and its line under it on the left, the value (or the switch) and a chevron on the right */
+body.mxu.mxu-phone .settings.mxu-folder .settings-param {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 10px;
+  min-height: 52px;
+  margin: 0 20px;
+  padding: 10px 14px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 0;
+  background: var(--mxu-s1);
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-phone .settings.mxu-folder .settings-param::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 0;
+  height: 1px;
+  background: var(--mxu-row-line);
+}
+
+body.mxu.mxu-phone .settings.mxu-folder .settings-param.mxu-first {
+  border-top-left-radius: 18px;
+  border-top-right-radius: 18px;
+}
+
+body.mxu.mxu-phone .settings.mxu-folder .settings-param.mxu-first::before {
+  display: none;
+}
+
+body.mxu.mxu-phone .settings.mxu-folder .settings-param.mxu-last {
+  border-bottom-left-radius: 18px;
+  border-bottom-right-radius: 18px;
+}
+
+/* a card that no group title opens (the top of a page, a run after a card) */
+body.mxu.mxu-phone .settings.mxu-folder .settings-param.mxu-gap {
+  margin-top: 14px;
+}
+
+body.mxu.mxu-phone .settings.mxu-folder .settings-param.focus,
+body.mxu.mxu-phone .settings.mxu-folder .settings-param.hover {
+  background: var(--mxu-s1);
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-phone .settings.mxu-folder .settings-param:active {
+  background: #1a1821;
+}
+
+body.mxu.mxu-phone .settings.mxu-folder .settings-param__name {
+  grid-column: 1;
+  grid-row: 1;
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-phone .settings.mxu-folder .settings-param__descr {
+  grid-column: 1;
+  grid-row: 2;
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--mxu-text-2) !important;
+  opacity: 1;
+}
+
+body.mxu.mxu-phone .settings.mxu-folder .settings-param__value {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  max-width: 46vw;
+  margin: 0;
+  font-size: 14px;
+  line-height: 18px;
+  color: var(--mxu-text-2) !important;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.mxu.mxu-phone .settings.mxu-folder .settings-param__value:empty {
+  display: none;
+}
+
+/* what opens something gets a chevron */
+body.mxu.mxu-phone .settings.mxu-folder .settings-param[data-type="select"]::after,
+body.mxu.mxu-phone .settings.mxu-folder .settings-param[data-type="input"]::after,
+body.mxu.mxu-phone .settings.mxu-folder .settings-param[data-type="button"]::after {
+  content: "";
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  width: 16px;
+  height: 16px;
+  background: var(--mxu-text-3);
+  -webkit-mask: var(--mxu-chev) center / contain no-repeat;
+  mask: var(--mxu-chev) center / contain no-repeat;
+}
+
+/* yes / no: a switch */
+body.mxu.mxu-phone .settings.mxu-folder .settings-param[data-type="toggle"] {
+  padding-right: 8px;
+}
+
+body.mxu.mxu-phone .settings.mxu-folder .settings-param[data-type="toggle"] .settings-param__value {
+  position: relative;
+  display: block !important;
+  width: 51px;
+  height: 31px;
+  max-width: none;
+  margin-right: 6px;
+  border-radius: 16px;
+  background: #3a3644;
+  font-size: 0 !important;
+  color: transparent !important;
+  transition: background-color 0.2s var(--mxu-ease);
+}
+
+body.mxu.mxu-phone .settings.mxu-folder .settings-param[data-type="toggle"] .settings-param__value::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+  transition: transform 0.2s var(--mxu-ease);
+}
+
+body.mxu.mxu-phone .settings.mxu-folder .settings-param[data-mxu-on="1"] .settings-param__value {
+  background: var(--mxu-accent);
+}
+
+body.mxu.mxu-phone .settings.mxu-folder .settings-param[data-mxu-on="1"] .settings-param__value::before {
+  transform: translateX(20px);
+}
+
+/* ------------------------------------------------------------------ the picker: a bottom sheet */
+
+body.mxu.mxu-phone .selectbox__layer {
+  background: rgba(5, 4, 8, 0.62) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+body.mxu.mxu-phone .selectbox__content {
+  top: auto !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  max-height: 86vh !important;
+  padding: 8px 16px calc(34px + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+  border-radius: 28px 28px 0 0 !important;
+  background: var(--mxu-s2) !important;
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  color: var(--mxu-text);
+  font-family: var(--mxu-text-font);
+}
+
+/* Wider than 480px (a phone on its side): Lampa parks a closed panel at left:100% and opens it with a −100% shift.
+   The rules above pin both panels at left:0, so the shift is ours here: settings come in from the right, the
+   picker from below. Without this a closed panel covers the page. */
+@media screen and (min-width: 481px) {
+  body.mxu.mxu-phone .settings__content {
+    transform: translate3d(100%, 0, 0) !important;
+  }
+
+  body.mxu.mxu-phone.settings--open .settings__content {
+    transform: none !important;
+  }
+
+  /* the tab bar stands on the right side in landscape: settings stay clear of it */
+  body.mxu.mxu-phone.orientation--landscape .settings__content {
+    padding-right: 100px !important;
+  }
+
+  body.mxu.mxu-phone .selectbox__content {
+    transform: translate3d(0, 100%, 0) !important;
+  }
+
+  body.mxu.mxu-phone.selectbox--open .selectbox__content {
+    transform: none !important;
+  }
+}
+
+body.mxu.mxu-phone .selectbox__head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding: 21px 0 0 !important;
+  background: none;
+}
+
+body.mxu.mxu-phone .selectbox__head::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 36px;
+  height: 5px;
+  margin-left: -18px;
+  border-radius: 3px;
+  background: #4a4656;
+}
+
+body.mxu.mxu-phone .selectbox__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 0 4px;
+  font: 700 18px/24px var(--mxu-text-font) !important;
+  letter-spacing: 0;
+  color: var(--mxu-text);
+}
+
+.mxu-sheet-x {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--mxu-soft);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.mxu-sheet-x > svg {
+  width: 18px;
+  height: 18px;
+}
+
+.mxu-sheet-descr {
+  margin: -10px 4px 14px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mxu-text-2);
+}
+
+body.mxu.mxu-phone .selectbox__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto !important;
+}
+
+body.mxu.mxu-phone .selectbox__body > .scroll {
+  max-height: calc(86vh - 120px);
+  border-radius: 18px;
+  background: var(--mxu-s3);
+}
+
+body.mxu.mxu-phone .selectbox-item {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  min-height: 56px;
+  margin: 0;
+  padding: 17px 46px 17px 14px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-phone .selectbox-item + .selectbox-item::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 0;
+  height: 1px;
+  background: var(--mxu-row-line);
+}
+
+body.mxu.mxu-phone .selectbox-item.focus,
+body.mxu.mxu-phone .selectbox-item.hover {
+  background: none;
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-phone .selectbox-item:active {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+body.mxu.mxu-phone .selectbox-item__title {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-phone .selectbox-item__subtitle {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mxu-text-2);
+}
+
+body.mxu.mxu-phone .selectbox-item.selected .selectbox-item__title {
+  font-weight: 600;
+}
+
+body.mxu.mxu-phone .selectbox-item.selected::after {
+  content: "";
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  margin-top: -11px;
+  border: 0;
+  border-radius: 0;
+  transform: none;
+  background: var(--mxu-accent);
+  -webkit-mask: var(--mxu-check) center / contain no-repeat;
+  mask: var(--mxu-check) center / contain no-repeat;
+}
+
+body.mxu.mxu-phone .selectbox-item__checkbox {
+  display: none;
+}
+
+/* our own sheet (downloads where there are none) */
+.mxu-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background: rgba(5, 4, 8, 0.62);
+  font-family: var(--mxu-text-font);
+  color: var(--mxu-text);
+}
+
+.mxu-sheet__box {
+  padding: 8px 20px calc(34px + env(safe-area-inset-bottom, 0px));
+  border-radius: 28px 28px 0 0;
+  background: var(--mxu-s2);
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.5);
+}
+
+.mxu-sheet__handle {
+  width: 36px;
+  height: 5px;
+  margin: 0 auto;
+  border-radius: 3px;
+  background: #4a4656;
+}
+
+.mxu-sheet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.mxu-sheet__title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 700;
+}
+
+.mxu-sheet__text {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--mxu-soft);
+}
+
+/* ------------------------------------------------------------------ search */
+
+body.mxu.mxu-phone .search .head-backward {
+  display: block;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 20px 0;
+  background: none;
+}
+
+body.mxu.mxu-phone .search .head-backward__button {
+  display: none !important;
+}
+
+body.mxu.mxu-phone .search .head-backward__title {
+  position: static;
+  margin: 0;
+  padding: 0;
+  font-family: var(--mxu-display);
+  font-weight: 800;
+  font-size: 28px;
+  line-height: 36px;
+  letter-spacing: -0.02em;
+  text-align: left !important;
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-phone .search__body {
+  padding: 14px 20px 120px;
+}
+
+/* a phone types into Lampa's real input (the keypad's); the TV's text line stays hidden */
+body.mxu.mxu-phone .search__keypad {
+  margin: 0;
+  padding: 0;
+}
+
+body.mxu.mxu-phone .search .simple-keyboard-input {
+  display: block;
+  width: 100%;
+  height: 48px;
+  margin: 0;
+  padding: 0 16px 0 44px;
+  box-sizing: border-box;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--mxu-s1) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a8a3b4' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='m20 20-4.2-4.2'/%3E%3C/svg%3E") no-repeat 14px 50% / 18px 18px;
+  color: var(--mxu-text);
+  font: 16px var(--mxu-text-font);
+  outline: none;
+  box-shadow: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+body.mxu.mxu-phone .search .simple-keyboard-input::placeholder {
+  color: var(--mxu-text-3);
+}
+
+body.mxu.mxu-phone .search .simple-keyboard-input:focus,
+body.mxu.mxu-phone .search .simple-keyboard-input.focus {
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+/* no query: «Недавние» and the genres; a query: the sources and the results (Lampa keeps the last ones) */
+body.mxu.mxu-phone:not(.mxu-sq) .search__sources,
+body.mxu.mxu-phone:not(.mxu-sq) .search__results,
+body.mxu.mxu-phone.mxu-sq .mxu-sechead,
+body.mxu.mxu-phone.mxu-sq .search__history,
+body.mxu.mxu-phone.mxu-sq .mxu-genres {
+  display: none !important;
+}
+
+.mxu-sechead[hidden] {
+  display: none !important;
+}
+
+/* the sources and the results run to the screen's edges, like the rows of the main page */
+body.mxu.mxu-phone .search__sources {
+  margin: 14px -20px 0;
+}
+
+body.mxu.mxu-phone .search__sources .scroll__content {
+  padding: 0 20px !important;
+}
+
+body.mxu.mxu-phone .search__results {
+  margin: 0 -20px;
+}
+
+body.mxu.mxu-phone .search-source {
+  height: 34px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  border-radius: 17px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* «Недавние»: Lampa's history keys as chips */
+.mxu-sechead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 24px 0 12px;
+}
+
+.mxu-sechead__title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 700;
+  color: var(--mxu-text);
+}
+
+.mxu-sechead__btn {
+  margin: 0;
+  padding: 4px 0 4px 8px;
+  border: 0;
+  background: none;
+  color: var(--mxu-text-2);
+  font: 14px var(--mxu-text-font);
+  cursor: pointer;
+}
+
+body.mxu.mxu-phone .search__history .scroll,
+body.mxu.mxu-phone .search__history .scroll__content {
+  overflow: visible !important;
+  height: auto !important;
+  padding: 0 !important;
+  white-space: normal;
+}
+
+body.mxu.mxu-phone .search__history .scroll__body {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 8px;
+  transform: none !important;
+  padding: 0;
+}
+
+body.mxu.mxu-phone .search-history-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  margin: 0;
+  padding: 0 14px 0 12px;
+  box-sizing: border-box;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--mxu-s1);
+  color: var(--mxu-text);
+  font-size: 14px;
+  line-height: 18px;
+}
+
+body.mxu.mxu-phone .search-history-key > div {
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 500;
+}
+
+body.mxu.mxu-phone .search-history-key::before {
+  content: "";
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  background: var(--mxu-text-2);
+  -webkit-mask: var(--mxu-clock) center / contain no-repeat;
+  mask: var(--mxu-clock) center / contain no-repeat;
+}
+
+body.mxu.mxu-phone .search-history-key.focus {
+  background: var(--mxu-s3);
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-phone .search-history-empty,
+body.mxu.mxu-phone .search__history.mxu-empty {
+  display: none !important;
+}
+
+body.mxu.mxu-phone .mxu-genres {
+  margin: 0;
+  padding: 0 0 20px;
+}
+
+body.mxu.mxu-phone .mxu-genres__title {
+  margin: 24px 0 12px;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 700;
+}
+
+body.mxu.mxu-phone .mxu-genres__grid {
+  gap: 10px;
+}
+
+body.mxu.mxu-phone .mxu-genres .mxu-tile {
+  height: 82px;
+  border-radius: 16px;
+}
+
+body.mxu.mxu-phone .mxu-genres .mxu-tile::after {
+  background: linear-gradient(0deg, rgba(9, 8, 13, 0.82) 0%, rgba(9, 8, 13, 0.1) 75%);
+}
+
+body.mxu.mxu-phone .mxu-genres .mxu-tile span {
+  left: 14px;
+  bottom: 12px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+/* ------------------------------------------------------------------ the card page */
+
+body.mxu.mxu-phone.mxu-full .wrap__content {
+  padding-top: 0 !important;
+}
+
+body.mxu.mxu-phone .full-start-new__left {
+  position: relative;
+}
+
+body.mxu.mxu-phone .full-start-new.mxu-has-backdrop .full-start-new__poster {
+  position: relative;
+  height: 390px;
+  padding-bottom: 0 !important;
+  border-radius: 0;
+  background: var(--mxu-s1);
+  overflow: hidden;
+}
+
+body.mxu.mxu-phone .full-start-new.mxu-has-backdrop .full-start-new__img {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover;
+  object-position: 50% 35%;
+  border-radius: 0;
+}
+
+body.mxu.mxu-phone .full-start-new.mxu-has-backdrop .full-start-new__poster::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(9, 8, 13, 0.55) 0%, rgba(9, 8, 13, 0) 22%, rgba(9, 8, 13, 0) 52%, rgba(9, 8, 13, 0.85) 82%, #09080d 100%);
+  pointer-events: none;
+}
+
+body.mxu.mxu-phone .full-start-new .card__type {
+  display: none;
+}
+
+body.mxu.mxu-phone .full-start-new__right {
+  position: relative;
+  z-index: 2;
+  margin-top: -78px;
+  padding: 0 20px !important;
+  background: transparent !important;
+}
+
+body.mxu.mxu-phone .full-start-new__right::before {
+  display: none !important;
+}
+
+body.mxu.mxu-phone .full-start-new__title {
+  margin: 0;
+  font-size: 40px;
+  line-height: 0.98;
+}
+
+body.mxu.mxu-phone .full-start-new__title.mxu-long {
+  font-size: 30px;
+}
+
+body.mxu.mxu-phone .full-start-new__title.mxu-longer {
+  font-size: 23px;
+}
+
+body.mxu.mxu-phone .full-start-new__head,
+body.mxu.mxu-phone .full-start-new__tagline,
+body.mxu.mxu-phone .full-start-new__details,
+body.mxu.mxu-phone .full-start__status,
+body.mxu.mxu-phone .full-start__rate .source--name {
+  display: none !important;
+}
+
+/* the chips: ★ rating, year, age, seasons */
+body.mxu.mxu-phone .full-start-new__rate-line {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 16px 0 0;
+}
+
+body.mxu.mxu-phone .full-start__rate,
+body.mxu.mxu-phone .full-start__pg,
+body.mxu.mxu-phone .mxu-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  margin: 0 !important;
+  padding: 0 9px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--mxu-text);
+  font: 700 13px/1 var(--mxu-text-font);
+}
+
+body.mxu.mxu-phone .full-start__rate.hide,
+body.mxu.mxu-phone .full-start__pg.hide {
+  display: none !important;
+}
+
+body.mxu.mxu-phone .full-start__rate > div:first-child {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+body.mxu.mxu-phone .full-start__rate.rate--tmdb::before {
+  content: "★";
+  color: var(--mxu-accent);
+  font-size: 12px;
+}
+
+body.mxu.mxu-phone .mxu-chip--line {
+  background: none;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+}
+
+.mxu-fsub {
+  margin: 12px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--mxu-text-2);
+}
+
+/* «Смотреть» across the page, then round buttons with words, sharing the line */
+body.mxu.mxu-phone .full-start-new__buttons {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 18px 8px;
+  margin: 20px 0 0;
+}
+
+body.mxu.mxu-phone .full-start-new__buttons > .full-start__button {
+  flex: 1 1 0;
+  min-width: 0;
+  height: auto;
+  margin: 0 !important;
+  padding: 0;
+  border: 0;
+  background: none !important;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  color: var(--mxu-soft);
+  font: 500 12px/15px var(--mxu-text-font);
+}
+
+body.mxu.mxu-phone .full-start-new__buttons > .full-start__button.hide {
+  display: none !important;
+}
+
+body.mxu.mxu-phone .full-start-new__buttons > .full-start__button > svg {
+  box-sizing: border-box;
+  width: 48px;
+  height: 48px;
+  margin: 0;
+  padding: 13px;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-phone .full-start-new__buttons > .full-start__button > span {
+  display: block !important;
+  max-width: 100%;
+  margin: 0 !important;
+  font: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.mxu.mxu-phone .full-start-new__buttons > .full-start__button.button--play {
+  order: -1;
+  flex: 0 0 100%;
+  flex-direction: row;
+  justify-content: center;
+  gap: 10px;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--mxu-text) !important;
+  color: var(--mxu-bg);
+  font: 700 16px/20px var(--mxu-text-font);
+}
+
+/* the canvas's solid triangle instead of Lampa's ringed one */
+body.mxu.mxu-phone .full-start-new__buttons > .full-start__button.button--play > svg {
+  display: none;
+}
+
+body.mxu.mxu-phone .full-start-new__buttons > .full-start__button.button--play::before {
+  content: "";
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 4.8v14.4a1 1 0 0 0 1.5.86l11.5-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 4.8v14.4a1 1 0 0 0 1.5.86l11.5-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* the canvas's order: Моё, Скачать, Трейлер, then Lampa's «Ещё» */
+body.mxu.mxu-phone .full-start-new__buttons > .button--book {
+  order: 1;
+}
+
+body.mxu.mxu-phone .full-start-new__buttons > .button--mx-dl {
+  order: 2;
+}
+
+body.mxu.mxu-phone .full-start-new__buttons > .mxu-trailer {
+  order: 3;
+}
+
+body.mxu.mxu-phone .full-start-new__buttons > .button--options {
+  order: 4;
+}
+
+/* the words of the canvas */
+body.mxu.mxu-phone .full-start-new__buttons > .button--book > span,
+body.mxu.mxu-phone .full-start-new__buttons > .button--options > span {
+  display: none !important;
+}
+
+body.mxu.mxu-phone .full-start-new__buttons > .button--book::after {
+  content: "Моё";
+}
+
+body.mxu.mxu-phone .full-start-new__buttons > .button--options::after {
+  content: "Ещё";
+}
+
+/* Lampa pads the description block by 1em (≈16px); the page grid is 20px. */
+body.mxu.mxu-phone .full-descr {
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+body.mxu.mxu-phone .full-descr__text {
+  font-size: 16px;
+  line-height: 24px;
+  color: #dcd8e3;
+}

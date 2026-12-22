@@ -1,0 +1,3125 @@
+/* Movixio on a TV (the TV concept canvas, «Movixio — концепт для ТВ»), body.mxu.mxu-tv over Lampa's TV screens.
+   Rules from the canvas's «Правила экрана»: one focus at a time — a button is a white plate (×1.05), a card a white
+   ring (×1.08); nothing blurred; motion = transform/opacity only, 150 ms; text 22 px and up at 1920.
+   Sizes: --u = one pixel of the 1920×1080 canvas, so a TV box rendering at 960 or 1920 gets the same layout; on a
+   screen of other proportions (a browser window, 16:10, 4:3) the smaller side decides, so the page always fits in it
+   (the backdrops and rows still reach the right edge). An old browser without min() keeps the width one.
+   The left menu is Lampa's own «always show the left menu» rail (menu--always): icons, a panel when focused. */
+
+body.mxu.mxu-tv {
+  --u: calc(100vw / 1920);
+  --u: min(calc(100vw / 1920), calc(100vh / 1080));
+  --mxu-plate: #f4f2f7;
+  --mxu-quiet: rgba(255, 255, 255, 0.12);
+  --mxu-find: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='m16 16 4.5 4.5'/%3E%3C/svg%3E");
+  --mxu-chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9.5 6 6 6-6 6'/%3E%3C/svg%3E");
+}
+
+/* ------------------------------------------------------------------ focus: one white plate / ring */
+
+body.mxu.mxu-tv .card {
+  transition: transform 150ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv .card.focus {
+  transform: scale(1.06);
+}
+
+body.mxu.mxu-tv .card.focus .card__view::after {
+  border-width: calc(5 * var(--u));
+  border-color: var(--mxu-plate);
+  box-shadow: 0 calc(16 * var(--u)) calc(36 * var(--u)) rgba(0, 0, 0, 0.6);
+}
+
+/* ------------------------------------------------------------------ no head: the rail and the clock hold it */
+
+/* The canvas has no head: Lampa's bar is off on a TV (src/movixio-ui.js tvHead sends Lampa's «up» back), its space is
+   the page's. Lampa sizes the pages by the head's height, which is 0 now. */
+body.mxu.mxu-tv .head {
+  display: none !important;
+}
+
+body.mxu.mxu-tv .wrap__content,
+body.mxu.mxu-tv .wrap__left {
+  padding-top: 0 !important;
+}
+
+/* the clock (top right, the canvas's «Главная» and «Ряды»): the date with the hero, the time over the rows */
+.mxu-clock {
+  display: none;
+}
+
+body.mxu.mxu-tv.mxu-rows .mxu-clock {
+  position: fixed;
+  top: calc(54 * var(--u));
+  right: calc(96 * var(--u));
+  z-index: 14;
+  display: flex;
+  align-items: center;
+  font: 600 calc(28 * var(--u)) / calc(40 * var(--u)) var(--mxu-text-font);
+  color: var(--mxu-text);
+  text-shadow: 0 1px calc(10 * var(--u)) rgba(9, 8, 13, 0.7);
+  pointer-events: none;
+  transition: opacity 150ms var(--mxu-ease);
+}
+
+.mxu-clock__date {
+  display: none;
+  margin-right: calc(24 * var(--u));
+  font-size: calc(22 * var(--u));
+  font-weight: 500;
+  color: #c9c5d2;
+}
+
+body.mxu.mxu-tv.mxu-hero-on .mxu-clock__date {
+  display: inline;
+}
+
+body.mxu.mxu-tv.menu--open .mxu-clock,
+body.mxu.mxu-tv.settings--open .mxu-clock,
+body.mxu.mxu-tv.search--open .mxu-clock,
+body.mxu.mxu-tv.selectbox--open .mxu-clock {
+  opacity: 0;
+}
+
+/* ------------------------------------------------------------------ the rail (Lampa's menu--always) */
+
+/* The canvas's rail: 192 wide over the page (a dark gradient), the mark on top, the sections from 214 down (64
+   squares, 10 apart, at 80 from the edge), the profile at the bottom. Lampa's other items are off it
+   (src/movixio-ui.js railBuild: .mxu-rail-off, under «Все разделы»). */
+body.mxu.mxu-tv.menu--always .wrap__left {
+  width: calc(192 * var(--u)) !important;
+  background: linear-gradient(90deg, rgba(9, 8, 13, 0.94) 0%, rgba(9, 8, 13, 0.72) 62%, rgba(9, 8, 13, 0) 100%);
+}
+
+body.mxu.mxu-tv.menu--always .wrap__left .scroll--mask .scroll__content {
+  padding: 0;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+body.mxu.mxu-tv.menu--always .menu {
+  padding-top: calc(214 * var(--u));
+}
+
+body.mxu.mxu-tv.menu--always .menu__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0 0 0 calc(80 * var(--u));
+}
+
+body.mxu.mxu-tv.menu--always .menu__split,
+body.mxu.mxu-tv.menu--always .menu__item.mxu-rail-off {
+  display: none !important;
+}
+
+/* the open menu was scrolled to its lower items: the few left are at the top */
+body.mxu.mxu-tv.menu--always .wrap__left .scroll__body {
+  transform: none !important;
+}
+
+body.mxu.mxu-tv.menu--always .menu__item {
+  display: flex;
+  align-items: center;
+  width: calc(64 * var(--u));
+  height: calc(64 * var(--u));
+  margin: 0 0 calc(10 * var(--u));
+  padding: 0 calc(17 * var(--u));
+  box-sizing: border-box;
+  border-radius: calc(20 * var(--u));
+  background: transparent;
+  color: var(--mxu-text-2);
+  transform-origin: left center;
+  transition: width 280ms var(--mxu-ease), transform 150ms var(--mxu-ease), background-color 150ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv.menu--always .menu__item.mxu-rail-on {
+  background: var(--mxu-quiet);
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-tv.menu--always .menu__item.focus {
+  background: var(--mxu-plate);
+  color: var(--mxu-bg);
+  transform: scale(1.05);
+  box-shadow: 0 calc(12 * var(--u)) calc(32 * var(--u)) rgba(0, 0, 0, 0.5);
+}
+
+body.mxu.mxu-tv.menu--always .menu__ico {
+  flex: none;
+  width: calc(30 * var(--u));
+  height: calc(30 * var(--u));
+  margin: 0;
+}
+
+body.mxu.mxu-tv.menu--always .menu__ico svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+body.mxu.mxu-tv.menu--always .menu__text {
+  display: block;
+  opacity: 0;
+  transition: opacity 120ms var(--mxu-ease);
+  flex: 1 1 auto;
+  margin-left: calc(22 * var(--u));
+  font: 600 calc(26 * var(--u)) / 1.2 var(--mxu-text-font);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.mxu.mxu-tv.menu--always .menu__item[data-mxu-rail="mxu_more"] {
+  opacity: 0;
+  visibility: hidden;
+  transition: width 280ms var(--mxu-ease), transform 150ms var(--mxu-ease), background-color 150ms var(--mxu-ease), opacity 200ms var(--mxu-ease), visibility 0s 200ms;
+}
+
+/* the mark; open, the wordmark in its place (its own M stands where the mark was: one logo, not two) */
+.mxu-rail-mark {
+  display: none;
+}
+
+body.mxu.mxu-tv .mxu-rail-mark {
+  position: absolute;
+  left: calc(88 * var(--u));
+  top: calc(54 * var(--u));
+  width: calc(320 * var(--u));
+  height: calc(64 * var(--u));
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+.mxu-rail-mark__m,
+.mxu-rail-mark__w {
+  position: absolute;
+  left: 0;
+  top: calc(12 * var(--u));
+  display: block;
+  height: calc(40 * var(--u));
+  transition: opacity 200ms var(--mxu-ease);
+}
+
+.mxu-rail-mark__m {
+  width: calc(48 * var(--u));
+}
+
+.mxu-rail-mark__w {
+  width: calc(191 * var(--u));
+  opacity: 0;
+}
+
+body.mxu.mxu-tv.menu--open .mxu-rail-mark__m {
+  opacity: 0;
+}
+
+body.mxu.mxu-tv.menu--open .mxu-rail-mark__w {
+  opacity: 1;
+}
+
+/* the profile at the bottom */
+.mxu-rail-me {
+  display: none;
+}
+
+body.mxu.mxu-tv .mxu-rail-me {
+  position: absolute;
+  left: calc(80 * var(--u));
+  bottom: calc(54 * var(--u));
+  height: calc(64 * var(--u));
+  display: flex;
+  align-items: center;
+  padding: 0 0 0 calc(4 * var(--u));
+  box-sizing: border-box;
+  border-radius: calc(20 * var(--u));
+  color: var(--mxu-text);
+  overflow: hidden;
+  transform-origin: left center;
+  transition: width 280ms var(--mxu-ease), transform 150ms var(--mxu-ease), background-color 150ms var(--mxu-ease);
+}
+
+.mxu-rail-me__ava {
+  flex: none;
+  width: calc(52 * var(--u));
+  height: calc(52 * var(--u));
+  box-sizing: border-box;
+  border: calc(3 * var(--u)) solid var(--mxu-accent);
+  border-radius: 50%;
+  background: var(--mxu-s3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 calc(22 * var(--u)) / 1 var(--mxu-text-font);
+  color: var(--mxu-text);
+}
+
+.mxu-rail-me__ava svg {
+  width: calc(26 * var(--u));
+  height: calc(26 * var(--u));
+}
+
+.mxu-rail-me__text {
+  display: flex;
+  opacity: 0;
+  transition: opacity 120ms var(--mxu-ease);
+  flex-direction: column;
+  margin-left: calc(18 * var(--u));
+  min-width: 0;
+}
+
+.mxu-rail-me__name {
+  font: 600 calc(24 * var(--u)) / 1.25 var(--mxu-text-font);
+}
+
+.mxu-rail-me__sub {
+  margin-top: calc(2 * var(--u));
+  font: 400 calc(20 * var(--u)) / 1.25 var(--mxu-text-font);
+  color: var(--mxu-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* open (the canvas's «Меню»): a 480 panel over the dimmed page, names next to the icons, the section on screen
+   with a red dot, the keys at the page's bottom */
+body.mxu.mxu-tv.menu--always .wrap__left {
+  transition: background-color 280ms var(--mxu-ease);
+}
+
+/* the panel is always there, folded under the rail; open, it slides out (a transform: no repaint of the page) */
+body.mxu.mxu-tv.menu--always .wrap__left::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: calc(480 * var(--u));
+  background: #121017;
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
+  z-index: -1;
+  opacity: 0;
+  transform: translate3d(calc(-288 * var(--u)), 0, 0);
+  transition: transform 280ms var(--mxu-ease), opacity 200ms var(--mxu-ease);
+  pointer-events: none;
+}
+
+body.mxu.mxu-tv.menu--always.menu--open .wrap__left::before {
+  opacity: 1;
+  transform: none;
+}
+
+body.mxu.mxu-tv.menu--always.menu--open .wrap__left > .scroll {
+  width: calc(480 * var(--u));
+  background: none;
+  box-shadow: none;
+}
+
+body.mxu.mxu-tv.menu--always.menu--open .menu__item {
+  width: calc(344 * var(--u));
+}
+
+/* the names come after the panel is half out (and go at once when it folds) */
+body.mxu.mxu-tv.menu--always.menu--open .menu__text,
+body.mxu.mxu-tv.menu--open .mxu-rail-me__text {
+  opacity: 1;
+  transition: opacity 200ms var(--mxu-ease) 90ms;
+}
+
+body.mxu.mxu-tv.menu--always.menu--open .menu__item[data-mxu-rail="mxu_more"] {
+  opacity: 1;
+  visibility: visible;
+  transition: width 280ms var(--mxu-ease), transform 150ms var(--mxu-ease), background-color 150ms var(--mxu-ease), opacity 200ms var(--mxu-ease) 90ms, visibility 0s;
+}
+
+body.mxu.mxu-tv.menu--always.menu--open .menu__item.mxu-rail-on:not(.focus)::after {
+  content: "";
+  flex: none;
+  width: calc(8 * var(--u));
+  height: calc(8 * var(--u));
+  margin-left: calc(12 * var(--u));
+  border-radius: 50%;
+  background: var(--mxu-accent);
+}
+
+body.mxu.mxu-tv .mxu-rail-me {
+  width: calc(60 * var(--u));
+}
+
+body.mxu.mxu-tv.menu--open .mxu-rail-me {
+  width: calc(344 * var(--u));
+}
+
+body.mxu.mxu-tv .mxu-rail-me.focus {
+  background: var(--mxu-plate);
+  color: var(--mxu-bg);
+  transform: scale(1.05);
+  box-shadow: 0 calc(12 * var(--u)) calc(32 * var(--u)) rgba(0, 0, 0, 0.5);
+}
+
+body.mxu.mxu-tv .mxu-rail-me.focus .mxu-rail-me__sub {
+  color: #4a4656;
+}
+
+body.mxu.mxu-tv.menu--always .wrap__content {
+  transform: none !important;
+  transition: transform 280ms var(--mxu-ease), opacity 280ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv.menu--always.menu--open .wrap__content {
+  transform: translate3d(calc(328 * var(--u)), 0, 0) !important;
+  opacity: 0.3;
+}
+
+.mxu-menu-keys {
+  display: none;
+}
+
+body.mxu.mxu-tv.menu--open .mxu-menu-keys {
+  position: fixed;
+  left: calc(560 * var(--u));
+  bottom: calc(54 * var(--u));
+  z-index: 3;
+  display: flex;
+  font: 400 calc(20 * var(--u)) / calc(32 * var(--u)) var(--mxu-text-font);
+  color: var(--mxu-text-2);
+  pointer-events: none;
+}
+
+.mxu-menu-keys > span {
+  display: inline-flex;
+  align-items: center;
+  margin-right: calc(28 * var(--u));
+}
+
+.mxu-menu-keys b {
+  min-width: calc(44 * var(--u));
+  height: calc(32 * var(--u));
+  margin-right: calc(10 * var(--u));
+  padding: 0 calc(10 * var(--u));
+  box-sizing: border-box;
+  border: calc(2 * var(--u)) solid #6f6a7c;
+  border-radius: calc(8 * var(--u));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  color: var(--mxu-text);
+}
+
+.mxu-menu-keys svg {
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+}
+
+/* ------------------------------------------------------------------ a page of rows: the focused card's panel */
+
+/* The canvas's «Ряды»: a panel about the card in focus on top (src/movixio-ui.js puts .mxu-info into the page and
+   marks the page .mxu-rows-page), its backdrop on the right behind everything, the rows under the panel: the first
+   row's title at 520. Lampa scrolls a row to the top of its scroll box, so the row in focus stays there. */
+body.mxu.mxu-tv {
+  --mxu-info-h: calc(463 * var(--u));
+  --mxu-hero-shift: calc(266 * var(--u)); /* the canvas's «Главная»: the first row's title at 786 under the hero */
+}
+
+body.mxu.mxu-tv.mxu-rows .background {
+  opacity: 0 !important; /* Lampa's blurred page background: the panel's backdrop is the background here */
+}
+
+body.mxu.mxu-tv .mxu-rows-page .activity__body {
+  position: relative;
+}
+
+/* top, not margin-top: a margin would collapse through the wrappers and move the whole page (the panel too) down */
+body.mxu.mxu-tv .mxu-rows-page .activity__body > div > .scroll {
+  position: relative;
+  z-index: 1;
+  top: var(--mxu-info-h);
+  height: calc(100vh - var(--mxu-head-h, 0px) - var(--mxu-info-h)) !important;
+  transition: transform 300ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv.mxu-hero-on .activity--active.mxu-rows-page .activity__body > div > .scroll {
+  transform: translateY(var(--mxu-hero-shift));
+}
+
+/* the rows' titles and first cards at the canvas's 232 (40 right of the rail) */
+body.mxu.mxu-tv .mxu-rows-page .items-line__head {
+  padding-left: calc(40 * var(--u));
+}
+
+body.mxu.mxu-tv .mxu-rows-page .items-line__title {
+  font: 700 calc(30 * var(--u)) / 1.3 var(--mxu-text-font);
+}
+
+.mxu-info {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  height: calc(100vh - var(--mxu-head-h, 0px));
+  background: var(--mxu-bg);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.mxu-info__bg {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 74%;
+  height: calc(720 * var(--u));
+  transition: opacity 300ms var(--mxu-ease);
+}
+
+.mxu-info__bg i,
+.mxu-thero__bg i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: center 20% / cover no-repeat;
+  opacity: 0;
+  transition: opacity 300ms var(--mxu-ease);
+}
+
+.mxu-info__bg i.on,
+.mxu-thero__bg i.on {
+  opacity: 1;
+}
+
+/* into the page: the text side and the rows side */
+.mxu-info__bg::after {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 0;
+  right: 0;
+  bottom: -1px;
+  background:
+    linear-gradient(90deg, var(--mxu-bg) 0%, rgba(9, 8, 13, 0.82) 22%, rgba(9, 8, 13, 0.25) 55%, rgba(9, 8, 13, 0) 75%),
+    linear-gradient(0deg, var(--mxu-bg) 0%, rgba(9, 8, 13, 0.6) 30%, rgba(9, 8, 13, 0) 62%);
+}
+
+.mxu-info__text {
+  position: absolute;
+  left: calc(40 * var(--u));
+  top: calc(118 * var(--u));
+  width: calc(1000 * var(--u));
+  opacity: 0;
+  transition: opacity 150ms var(--mxu-ease);
+}
+
+.mxu-info.is-ready .mxu-info__text {
+  opacity: 1;
+}
+
+.mxu-info__kicker {
+  font: 700 calc(20 * var(--u)) / calc(26 * var(--u)) var(--mxu-text-font);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mxu-accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* the whole name: a long one is set smaller and may take two lines (src/movixio-ui.js marks the panel .is-two) */
+.mxu-info__title {
+  margin-top: calc(14 * var(--u));
+  font: 800 calc(64 * var(--u)) / 1.1 var(--mxu-display);
+  color: var(--mxu-text);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.mxu-info__title.is-long {
+  font-size: calc(54 * var(--u));
+}
+
+.mxu-info__title.is-longer {
+  font-size: calc(46 * var(--u));
+}
+
+.mxu-info.is-two .mxu-info__title,
+.mxu-info.is-two .mxu-info__meta {
+  margin-top: calc(10 * var(--u));
+}
+
+/* the panel's height is the rows' place: the description gives the second line of the name room */
+.mxu-info.is-two .mxu-info__descr {
+  -webkit-line-clamp: 2;
+}
+
+.mxu-info__meta {
+  margin-top: calc(14 * var(--u));
+  font: 500 calc(26 * var(--u)) / calc(34 * var(--u)) var(--mxu-text-font);
+  color: var(--mxu-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mxu-info__descr {
+  margin-top: calc(16 * var(--u));
+  max-width: calc(760 * var(--u));
+  font: 400 calc(24 * var(--u)) / calc(36 * var(--u)) var(--mxu-text-font);
+  color: #b9b4c4;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.mxu-info__descr:empty {
+  display: none;
+}
+
+.mxu-info__hints {
+  margin-top: calc(22 * var(--u));
+  display: flex;
+  font: 400 calc(20 * var(--u)) / calc(32 * var(--u)) var(--mxu-text-font);
+  color: var(--mxu-text-2);
+}
+
+.mxu-info__hints > span {
+  display: inline-flex;
+  align-items: center;
+  margin-right: calc(28 * var(--u));
+  white-space: nowrap;
+}
+
+.mxu-info__key {
+  min-width: calc(44 * var(--u));
+  height: calc(32 * var(--u));
+  margin-right: calc(10 * var(--u));
+  padding: 0 calc(10 * var(--u));
+  box-sizing: border-box;
+  border: calc(2 * var(--u)) solid #6f6a7c;
+  border-radius: calc(8 * var(--u));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  color: var(--mxu-text);
+}
+
+/* with the hero on (the canvas's «Главная») the panel steps back */
+body.mxu.mxu-tv.mxu-hero-on .mxu-info.has-hero .mxu-info__text,
+body.mxu.mxu-tv.mxu-hero-on .mxu-info.has-hero .mxu-info__bg {
+  opacity: 0;
+}
+
+/* ------------------------------------------------------------------ the main page's hero */
+
+.mxu-thero {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 300ms var(--mxu-ease), visibility 0s linear 300ms;
+}
+
+body.mxu.mxu-tv.mxu-hero-on .mxu-thero.is-ready {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 300ms var(--mxu-ease), visibility 0s;
+}
+
+/* the backdrop takes the whole screen, under the rail too */
+.mxu-thero__bg {
+  position: absolute;
+  top: 0;
+  left: calc(-1 * var(--mxu-rail, 0px));
+  width: 100vw;
+  height: 100vh;
+}
+
+.mxu-thero__bg i {
+  background-position: 50% 38%;
+}
+
+.mxu-thero__bg::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background:
+    linear-gradient(90deg, var(--mxu-bg) 0%, rgba(9, 8, 13, 0.9) 20%, rgba(9, 8, 13, 0.5) 44%, rgba(9, 8, 13, 0) 70%),
+    linear-gradient(180deg, rgba(9, 8, 13, 0.35) 0%, rgba(9, 8, 13, 0) 22%, rgba(9, 8, 13, 0) 50%, rgba(9, 8, 13, 0.88) 74%, var(--mxu-bg) 90%);
+}
+
+.mxu-thero__body {
+  position: absolute;
+  left: calc(232 * var(--u) - var(--mxu-rail, 0px));
+  top: calc(196 * var(--u));
+  width: calc(1120 * var(--u));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  transition: opacity 150ms var(--mxu-ease);
+}
+
+.mxu-thero__body.is-swap {
+  opacity: 0;
+}
+
+.mxu-thero__badge {
+  display: inline-flex;
+  align-items: center;
+  height: calc(40 * var(--u));
+  padding: 0 calc(18 * var(--u));
+  box-sizing: border-box;
+  border-radius: calc(20 * var(--u));
+  background: rgba(9, 8, 13, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font: 700 calc(18 * var(--u)) / 1 var(--mxu-text-font);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mxu-text);
+}
+
+.mxu-thero__badge b {
+  width: calc(10 * var(--u));
+  height: calc(10 * var(--u));
+  margin-right: calc(12 * var(--u));
+  border-radius: 50%;
+  background: var(--mxu-accent);
+}
+
+.mxu-thero__title {
+  margin-top: calc(24 * var(--u));
+  max-width: 100%;
+  font: 800 calc(80 * var(--u)) / 1.1 var(--mxu-display);
+  letter-spacing: -0.01em;
+  color: var(--mxu-text);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.mxu-thero__title.is-long {
+  font-size: calc(64 * var(--u));
+}
+
+.mxu-thero__title.is-longer {
+  font-size: calc(52 * var(--u));
+}
+
+.mxu-thero__meta {
+  margin-top: calc(18 * var(--u));
+  font: 400 calc(28 * var(--u)) / calc(34 * var(--u)) var(--mxu-text-font);
+  color: var(--mxu-soft);
+}
+
+.mxu-thero__chips {
+  margin-top: calc(16 * var(--u));
+  display: flex;
+}
+
+.mxu-thero__chips:empty {
+  display: none;
+}
+
+.mxu-thero__chip {
+  display: inline-flex;
+  align-items: center;
+  height: calc(40 * var(--u));
+  margin-right: calc(10 * var(--u));
+  padding: 0 calc(14 * var(--u));
+  border-radius: calc(12 * var(--u));
+  background: var(--mxu-quiet);
+  font: 600 calc(20 * var(--u)) / 1 var(--mxu-text-font);
+  color: var(--mxu-text);
+}
+
+.mxu-thero__chip svg {
+  width: calc(18 * var(--u));
+  height: calc(18 * var(--u));
+  margin-right: calc(8 * var(--u));
+  color: var(--mxu-accent);
+}
+
+.mxu-thero__descr {
+  margin-top: calc(24 * var(--u));
+  max-width: calc(820 * var(--u));
+  font: 400 calc(26 * var(--u)) / calc(38 * var(--u)) var(--mxu-text-font);
+  color: #c9c5d2;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.mxu-thero__descr:empty {
+  display: none;
+}
+
+.mxu-thero__btns {
+  margin-top: calc(40 * var(--u));
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.mxu-tbtn {
+  display: inline-flex;
+  align-items: center;
+  height: calc(76 * var(--u));
+  margin-right: calc(24 * var(--u));
+  padding: 0 calc(32 * var(--u));
+  box-sizing: border-box;
+  border-radius: calc(38 * var(--u));
+  background: rgba(255, 255, 255, 0.14);
+  font: 600 calc(26 * var(--u)) / 1 var(--mxu-text-font);
+  color: var(--mxu-text);
+  transition: transform 150ms var(--mxu-ease), background-color 150ms var(--mxu-ease), color 150ms var(--mxu-ease);
+}
+
+.mxu-tbtn svg {
+  flex: none;
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+  margin-right: calc(12 * var(--u));
+}
+
+.mxu-tbtn--play {
+  padding: 0 calc(40 * var(--u)) 0 calc(32 * var(--u));
+  font-size: calc(28 * var(--u));
+  font-weight: 700;
+}
+
+.mxu-tbtn--play svg {
+  width: calc(30 * var(--u));
+  height: calc(30 * var(--u));
+  margin-right: calc(14 * var(--u));
+}
+
+.mxu-tbtn--round {
+  width: calc(76 * var(--u));
+  padding: 0;
+  justify-content: center;
+}
+
+.mxu-tbtn--round svg {
+  width: calc(30 * var(--u));
+  height: calc(30 * var(--u));
+  margin: 0;
+}
+
+.mxu-tbtn.focus {
+  background: var(--mxu-plate);
+  color: var(--mxu-bg);
+  transform: scale(1.05);
+  box-shadow: 0 calc(16 * var(--u)) calc(40 * var(--u)) rgba(0, 0, 0, 0.55);
+}
+
+.mxu-thero__dots {
+  position: absolute;
+  right: calc(96 * var(--u));
+  top: calc(704 * var(--u));
+  display: flex;
+  align-items: center;
+}
+
+.mxu-thero__dots span {
+  width: calc(10 * var(--u));
+  height: calc(6 * var(--u));
+  margin-right: calc(10 * var(--u));
+  border-radius: calc(3 * var(--u));
+  background: rgba(255, 255, 255, 0.35);
+  transition: width 200ms var(--mxu-ease), background-color 200ms var(--mxu-ease);
+}
+
+.mxu-thero__dots span.is-on {
+  width: calc(36 * var(--u));
+  background: var(--mxu-plate);
+}
+
+/* the rows: posters only (the panel tells the rest), smaller, so a row and the next row's title fit under it */
+body.mxu.mxu-tv .mxu-rows-page .items-line .card:not(.card--wide):not(.card--collection) {
+  width: calc(222 * var(--u));
+}
+
+body.mxu.mxu-tv .mxu-rows-page .items-line .card:not(.card--wide):not(.card--collection) .card__title,
+body.mxu.mxu-tv .mxu-rows-page .items-line .card:not(.card--wide):not(.card--collection) .card__age {
+  display: none;
+}
+
+/* «Топ-10 за неделю» (movixio-ui.css numbers it): the card is wider by the number's room, the poster stays 222 */
+body.mxu.mxu-tv .mxu-rows-page .mxu-line--top .card {
+  width: calc(348 * var(--u)) !important;
+  padding-left: calc(126 * var(--u));
+  box-sizing: border-box;
+}
+
+body.mxu.mxu-tv .mxu-rows-page .mxu-line--top .card::before {
+  left: 0;
+  bottom: calc(-22 * var(--u));
+  font-size: calc(260 * var(--u));
+  line-height: 1;
+  letter-spacing: -0.06em;
+  color: transparent;
+  -webkit-text-stroke: calc(4 * var(--u)) rgba(244, 242, 247, 0.42);
+}
+
+body.mxu.mxu-tv .mxu-rows-page .mxu-line--top .card.focus::before {
+  -webkit-text-stroke-color: var(--mxu-plate);
+}
+
+/* «Продолжить просмотр»: wide cards — the still, the title, what comes next, the bar (src/movixio-ui.js wideCard) */
+body.mxu.mxu-tv .mxu-line--continue .card.mxu-wide {
+  width: calc(384 * var(--u)) !important;
+}
+
+body.mxu.mxu-tv .mxu-line--continue .card.mxu-wide .card__view {
+  padding-bottom: 56.25%;
+  border-radius: calc(18 * var(--u));
+}
+
+body.mxu.mxu-tv .card.mxu-wide .card__view > :not(.mxu-wide__box) {
+  visibility: hidden; /* Lampa's poster and its badges: the wide card shows the still */
+}
+
+body.mxu.mxu-tv .card.mxu-wide .card__title,
+body.mxu.mxu-tv .card.mxu-wide .card__age {
+  display: none;
+}
+
+.mxu-wide__box {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--mxu-s2);
+}
+
+.mxu-wide__img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 200ms var(--mxu-ease);
+}
+
+.mxu-wide__img.is-loaded {
+  opacity: 1;
+}
+
+.mxu-wide__box::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(180deg, rgba(9, 8, 13, 0) 30%, rgba(9, 8, 13, 0.95) 100%);
+}
+
+.mxu-wide__text {
+  position: absolute;
+  left: calc(20 * var(--u));
+  right: calc(20 * var(--u));
+  bottom: calc(12 * var(--u));
+  z-index: 1;
+}
+
+.mxu-wide__title {
+  font: 700 calc(22 * var(--u)) / 1.25 var(--mxu-text-font);
+  color: var(--mxu-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mxu-wide__line {
+  margin-top: calc(4 * var(--u));
+  font: 400 calc(18 * var(--u)) / 1.3 var(--mxu-text-font);
+  color: #c9c5d2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mxu-wide__bar {
+  margin-top: calc(7 * var(--u));
+  height: calc(5 * var(--u));
+  border-radius: calc(3 * var(--u));
+  background: rgba(255, 255, 255, 0.25);
+  overflow: hidden;
+}
+
+.mxu-wide__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--mxu-accent);
+}
+
+/* a card marked watched or taken out of the row (its menu): it stays till the row is built again, dimmed, with what
+   happened on a plate */
+.card.mxu-wide[data-mxu-gone] .mxu-wide__img.is-loaded,
+.card.mxu-wide[data-mxu-gone] .mxu-wide__text {
+  opacity: 0.4;
+}
+
+.mxu-wide__gone {
+  position: absolute;
+  left: calc(16 * var(--u));
+  top: calc(14 * var(--u));
+  z-index: 2;
+  padding: calc(5 * var(--u)) calc(14 * var(--u));
+  border-radius: calc(20 * var(--u));
+  background: var(--mxu-plate);
+  color: var(--mxu-bg);
+  font: 600 calc(17 * var(--u)) / 1.2 var(--mxu-text-font);
+}
+
+.mxu-wide__more {
+  display: none;
+}
+
+/* reduced motion: no slides, no growing plates */
+@media (prefers-reduced-motion: reduce) {
+  body.mxu.mxu-tv .mxu-rows-page .activity__body > div > .scroll,
+  .mxu-thero,
+  .mxu-thero__body,
+  .mxu-tbtn,
+  body.mxu.mxu-tv.menu--always .menu__item {
+    transition: none;
+  }
+
+  .mxu-tbtn.focus,
+  body.mxu.mxu-tv.menu--always .menu__item.focus,
+  body.mxu.mxu-tv .mxu-rail-me.focus {
+    transform: none;
+  }
+
+  /* the menu: it fades in place, the page dims where it is */
+  body.mxu.mxu-tv.menu--always .wrap__left::before,
+  body.mxu.mxu-tv.menu--always.menu--open .wrap__content {
+    transform: none !important;
+  }
+
+  body.mxu.mxu-tv.menu--always .wrap__left::before,
+  body.mxu.mxu-tv.menu--always .wrap__content {
+    transition: opacity 200ms var(--mxu-ease);
+  }
+}
+
+/* ------------------------------------------------------------------ the card page */
+
+body.mxu.mxu-tv .full-start-new__left {
+  display: none;
+}
+
+body.mxu.mxu-tv .full-start-new__right {
+  max-width: calc(1240 * var(--u));
+}
+
+body.mxu.mxu-tv .full-start-new__title {
+  font-size: calc(80 * var(--u));
+  text-transform: none;
+  line-height: 1.1;
+}
+
+body.mxu.mxu-tv .full-start-new__tagline {
+  font-size: calc(28 * var(--u));
+  color: var(--mxu-soft);
+}
+
+body.mxu.mxu-tv .full-start-new__details,
+body.mxu.mxu-tv .full-start-new__head {
+  font-size: calc(24 * var(--u));
+}
+
+body.mxu.mxu-tv .full-start__button {
+  height: calc(72 * var(--u));
+  padding: 0 calc(30 * var(--u));
+  border: 0;
+  border-radius: calc(20 * var(--u));
+  background: var(--mxu-quiet);
+  color: var(--mxu-text);
+  font-size: calc(26 * var(--u));
+  font-weight: 600;
+  transition: transform 150ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv .full-start__button.button--play {
+  background: var(--mxu-quiet);
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-tv .full-start__button.focus,
+body.mxu.mxu-tv .full-start__button.button--play.focus {
+  background: var(--mxu-plate);
+  color: var(--mxu-bg);
+  transform: scale(1.05);
+  box-shadow: 0 calc(14 * var(--u)) calc(36 * var(--u)) rgba(0, 0, 0, 0.55);
+}
+
+/* our «Продолжить · 2 сезон, 1 серия» (src/watch.js): two lines, a red ▶ while it is not focused; its words stay
+   when the focus leaves (Lampa shows a TV button's words on focus only) */
+body.mxu.mxu-tv .full-start__button.button--mx-resume:not(.focus) .mxw-btn__text {
+  display: flex;
+}
+
+body.mxu.mxu-tv .full-start__button.button--mx-resume:not(.focus) .mxw-btn__title,
+body.mxu.mxu-tv .full-start__button.button--mx-resume:not(.focus) .mxw-btn__sub {
+  display: block;
+}
+
+body.mxu.mxu-tv .full-start__button.button--mx-resume:not(.focus) .mxw-btn__detail {
+  display: inline;
+}
+
+body.mxu.mxu-tv .full-start__button.button--mx-resume {
+  height: auto;
+  min-height: calc(72 * var(--u));
+  padding: calc(10 * var(--u)) calc(34 * var(--u)) calc(10 * var(--u)) calc(26 * var(--u));
+  gap: calc(16 * var(--u));
+}
+
+.mxw-btn__ico {
+  width: calc(30 * var(--u, 1px));
+  height: calc(30 * var(--u, 1px));
+  flex: 0 0 auto;
+  color: var(--mxu-accent);
+}
+
+.button--mx-resume.focus .mxw-btn__ico {
+  color: var(--mxu-bg);
+}
+
+.mxw-btn__text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  white-space: nowrap;
+}
+
+.mxw-btn__title {
+  font-weight: 700;
+}
+
+.mxw-btn__detail {
+  font-weight: 600;
+}
+
+.mxw-btn__sub {
+  font-size: 0.78em;
+  font-weight: 500;
+  color: var(--mxu-text-2);
+  margin-top: calc(2 * var(--u, 1px));
+}
+
+.button--mx-resume.focus .mxw-btn__sub {
+  color: #4a4656;
+}
+
+body.mxu.mxu-tv .full-start__button.button--mx-other svg {
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+}
+
+/* Lampa's «Смотреть» while ours stands in (it stays in the DOM: «Другой источник» presses it) */
+.full-start__button.mxw-hidden {
+  display: none !important;
+}
+
+/* ------------------------------------------------------------------ the title page as the canvas (movixio-ui.js tvTitle)
+   The canvas's «Карточка»: 96 from the screen's left there, 40 right of the rail here (as on the main page); the
+   backdrop 1400×800 at the top right under two gradients; the tabs and one row under the buttons. Lampa's blocks
+   under its buttons are off screen (the remote goes to the tabs), its scroll mask is off (a mask repaints the whole
+   page each frame of a move). */
+
+body.mxu.mxu-tv .mxu-ft-page {
+  position: relative;
+}
+
+body.mxu.mxu-tv.mxu-full .background {
+  opacity: 0 !important;
+}
+
+body.mxu.mxu-tv .mxu-ft-page > .full-start__background {
+  left: calc(464 * var(--u));
+  top: 0;
+  /* to the screen's right edge, however wide the window (the page's own box reaches past it) */
+  width: calc(100vw - 464 * var(--u) - var(--mxu-rail, 0px));
+  height: calc(800 * var(--u));
+  object-fit: cover;
+  object-position: 50% 30%;
+  -webkit-mask-image: none;
+  mask-image: none;
+  /* it slides with the page (the words over it are in the page's scroll): ftLift sets its transform */
+  transition: opacity 400ms var(--mxu-ease), transform 300ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv .mxu-ft-page > .full-start__background.loaded,
+body.mxu.mxu-tv .mxu-ft-page > .full-start__background.dim {
+  opacity: 1;
+}
+
+/* the canvas's two gradients: dark under the words on the left, into the page's colour under the backdrop (2 px past
+   its edge: while the backdrop fades in, its layer may show its last row of pixels one lower) */
+body.mxu.mxu-tv .mxu-ft-page > .mxu-ft-shade {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  height: calc(800 * var(--u) + 2px);
+  z-index: -1;
+  pointer-events: none;
+  /* it slides with the page: ftLift sets its transform */
+  transition: transform 300ms var(--mxu-ease);
+  background:
+    linear-gradient(180deg, rgba(9, 8, 13, 0) 50%, rgba(9, 8, 13, 0.92) 78%, #09080d 97%),
+    linear-gradient(90deg, #09080d 0, #09080d calc(470 * var(--u)), rgba(9, 8, 13, 0.6) calc(800 * var(--u)), rgba(9, 8, 13, 0) calc(1260 * var(--u)));
+}
+
+body.mxu.mxu-tv .mxu-ft-page > .scroll {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+body.mxu.mxu-tv .mxu-ft-page > .scroll > .scroll__content {
+  padding: 0;
+  transition: transform 300ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv .mxu-ft-page .scroll__body > :not(.full-start-new):not(.mxu-ft-low) {
+  display: none !important;
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start-new {
+  padding: calc(84 * var(--u)) 0 0 calc(40 * var(--u));
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start-new__body {
+  display: block;
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start-new__right {
+  max-width: calc(1240 * var(--u));
+  transition: opacity 300ms var(--mxu-ease);
+}
+
+/* lifted for a tall row: the words above step back */
+body.mxu.mxu-tv .mxu-ft-page.mxu-ft-lifted .full-start-new__right {
+  opacity: 0.35;
+}
+
+/* Lampa's own lines (its year and countries, the title, the slogan, the TMDB / IMDb / КП ratings, the age, the
+   status, the length and all the genres) in the canvas's look; the text under them is the TMDB overview */
+body.mxu.mxu-tv .mxu-ft-page .full-start-new__reactions {
+  display: none !important;
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start-new__head {
+  margin: 0 0 calc(14 * var(--u));
+  font: 600 calc(24 * var(--u)) / calc(32 * var(--u)) var(--mxu-text-font);
+  color: #a8a3b4;
+  opacity: 1;
+}
+
+/* the size: movixio-ui.js ftFit — one line from 72 down to 56, a longer title two lines from 56 down to 44 */
+body.mxu.mxu-tv .mxu-ft-page .full-start-new__title {
+  margin: 0;
+  font-family: var(--mxu-display);
+  font-weight: 800;
+  font-size: calc(72 * var(--u));
+  line-height: 1.08;
+  max-width: calc(1100 * var(--u));
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: break-word;
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start-new__title.mxu-fit {
+  display: block;
+  -webkit-line-clamp: none;
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start-new__tagline {
+  margin: calc(12 * var(--u)) 0 0;
+  max-width: calc(1100 * var(--u));
+  font: italic 400 calc(24 * var(--u)) / calc(32 * var(--u)) var(--mxu-text-font);
+  color: #c9c5d2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start-new__rate-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: calc(20 * var(--u)) 0 0;
+  padding: 0;
+  font-size: calc(20 * var(--u));
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start-new__rate-line > :not(.hide) {
+  display: inline-flex;
+  align-items: center;
+  height: calc(40 * var(--u));
+  margin: 0 calc(10 * var(--u)) 0 0;
+  padding: 0 calc(14 * var(--u));
+  box-sizing: border-box;
+  border: 0;
+  border-radius: calc(12 * var(--u));
+  background: rgba(255, 255, 255, 0.12);
+  font: 600 calc(20 * var(--u)) / 1 var(--mxu-text-font);
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start__rate > div {
+  margin: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+}
+
+/* «8.8 TMDB»: the number white, the source's name quiet after it */
+body.mxu.mxu-tv .mxu-ft-page .full-start__rate > div + div {
+  margin-left: calc(8 * var(--u));
+  font-weight: 500;
+  font-size: calc(17 * var(--u));
+  color: #a8a3b4;
+  text-transform: none;
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start-new__rate-line > .full-start__pg,
+body.mxu.mxu-tv .mxu-ft-page .full-start-new__rate-line > .mxu-ft__chip--line {
+  background: none;
+  border: calc(2 * var(--u)) solid rgba(255, 255, 255, 0.5);
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start-new__details {
+  display: block;
+  margin: calc(16 * var(--u)) 0 0;
+  max-width: calc(1100 * var(--u));
+  font: 400 calc(26 * var(--u)) / calc(34 * var(--u)) var(--mxu-text-font);
+  color: #d6d2dd;
+  opacity: 1;
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start-new__details > span {
+  display: inline;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start-new__details > .full-start-new__split {
+  margin: 0 0.28em;
+}
+
+.mxu-ft__descr {
+  margin: calc(18 * var(--u, 1px)) 0 0;
+  max-width: calc(820 * var(--u, 1px));
+  font: 400 calc(26 * var(--u, 1px)) / calc(38 * var(--u, 1px)) var(--mxu-text-font);
+  color: #c9c5d2;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+/* a title in two lines leaves two for the text, so the buttons and the tabs stay where they were */
+.mxu-ft-two .mxu-ft__descr {
+  -webkit-line-clamp: 2;
+}
+
+.mxu-ft__hint {
+  margin: calc(18 * var(--u, 1px)) 0 0;
+  font: 400 calc(20 * var(--u, 1px)) / 1.3 var(--mxu-text-font);
+  color: var(--mxu-text-2, #a8a3b4);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: calc(1240 * var(--u, 1px));
+}
+
+/* the buttons: pills of 76 with their words, round ones for «Смотреть вместе» and «…»; one white plate = the focus */
+body.mxu.mxu-tv .mxu-ft-page .full-start-new__buttons {
+  margin-top: calc(36 * var(--u));
+  flex-wrap: nowrap;
+  overflow: visible;
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start__button {
+  height: calc(76 * var(--u));
+  margin-right: calc(20 * var(--u));
+  padding: 0 calc(32 * var(--u));
+  border-radius: calc(38 * var(--u));
+  background: rgba(255, 255, 255, 0.14);
+  font-size: calc(26 * var(--u));
+  font-weight: 600;
+  transition: transform 150ms var(--mxu-ease), background-color 150ms var(--mxu-ease), color 150ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start__button > svg {
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start__button > svg + span {
+  margin: 0 0 0 calc(12 * var(--u));
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start-new__buttons .full-start__button.button--play span,
+body.mxu.mxu-tv .mxu-ft-page .full-start-new__buttons .full-start__button.mxu-ft-trailer span,
+body.mxu.mxu-tv .mxu-ft-page .full-start-new__buttons .full-start__button.button--book span,
+body.mxu.mxu-tv .mxu-ft-page .full-start-new__buttons .full-start__button.button--mx-other span {
+  display: inline;
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start__button.button--play,
+body.mxu.mxu-tv .mxu-ft-page .full-start__button.button--mx-resume {
+  padding: 0 calc(40 * var(--u)) 0 calc(32 * var(--u));
+  font-size: calc(28 * var(--u));
+  font-weight: 700;
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start__button.button--play > svg {
+  width: calc(30 * var(--u));
+  height: calc(30 * var(--u));
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start__button.button--play > svg + span {
+  margin-left: calc(14 * var(--u));
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start__button.button--mx-resume {
+  height: auto;
+  min-height: calc(76 * var(--u));
+  border-radius: calc(38 * var(--u));
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start__button.mxu-ft-wt,
+body.mxu.mxu-tv .mxu-ft-page .full-start__button.mxu-ft-share,
+body.mxu.mxu-tv .mxu-ft-page .full-start__button.mxu-ft-rate,
+body.mxu.mxu-tv .mxu-ft-page .full-start__button.button--options {
+  width: calc(76 * var(--u));
+  padding: 0;
+  justify-content: center;
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start__button.mxu-ft-wt svg,
+body.mxu.mxu-tv .mxu-ft-page .full-start__button.mxu-ft-share svg,
+body.mxu.mxu-tv .mxu-ft-page .full-start__button.mxu-ft-rate svg,
+body.mxu.mxu-tv .mxu-ft-page .full-start__button.button--options svg {
+  width: calc(30 * var(--u));
+  height: calc(30 * var(--u));
+}
+
+/* «Нравится» / «Не моё»: a pair, closer to each other than to the rest; the one set is filled */
+body.mxu.mxu-tv .mxu-ft-page .full-start__button.mxu-ft-rate--like {
+  margin-right: calc(8 * var(--u));
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start__button.mxu-ft-rate.is-on .mxu-thumb {
+  fill: currentColor;
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start__button.mxu-ft-rate.is-on:not(.focus) {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+body.mxu.mxu-tv .mxu-ft-page .full-start__button.focus {
+  background: var(--mxu-plate);
+  color: var(--mxu-bg);
+  transform: scale(1.05);
+  box-shadow: 0 calc(16 * var(--u)) calc(40 * var(--u)) rgba(0, 0, 0, 0.55);
+}
+
+/* the tabs: 28 bold, the chosen one white with the red line; the seasons as pills after a divider */
+.mxu-ft-low {
+  margin-top: calc(81 * var(--u, 1px));
+  padding: 0 0 0 calc(40 * var(--u, 1px));
+}
+
+.mxu-ft-tabs {
+  position: relative;
+  z-index: 3;
+  transition: transform 300ms var(--mxu-ease);
+}
+
+.mxu-ft-tabs__clip {
+  margin: calc(-12 * var(--u, 1px)) 0 0 calc(-24 * var(--u, 1px));
+  padding: calc(12 * var(--u, 1px)) 0 0 calc(24 * var(--u, 1px));
+  overflow: hidden;
+}
+
+.mxu-ft-tabs__track {
+  display: flex;
+  align-items: center;
+  height: calc(64 * var(--u, 1px));
+  transition: transform 300ms var(--mxu-ease);
+}
+
+/* stuck at the top: a band of the page's colour behind the tabs, from the screen's top edge, the title in it */
+.mxu-ft-tabs::before {
+  content: attr(data-title);
+  position: absolute;
+  z-index: -1;
+  left: calc(-40 * var(--u, 1px));
+  top: calc(-96 * var(--u, 1px));
+  width: 100vw;
+  height: calc(188 * var(--u, 1px));
+  box-sizing: border-box;
+  padding: calc(28 * var(--u, 1px)) calc(320 * var(--u, 1px)) 0 calc(40 * var(--u, 1px));
+  background: linear-gradient(180deg, #09080d 0, #09080d 84%, rgba(9, 8, 13, 0) 100%);
+  font: 800 calc(30 * var(--u, 1px)) / 1.2 var(--mxu-display);
+  color: var(--mxu-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 200ms var(--mxu-ease);
+}
+
+.mxu-ft-stuck .mxu-ft-tabs::before {
+  opacity: 1;
+}
+
+.mxu-ft-tab {
+  position: relative;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  margin-right: calc(44 * var(--u, 1px));
+  padding-bottom: calc(12 * var(--u, 1px));
+  font: 700 calc(28 * var(--u, 1px)) / 1.2 var(--mxu-text-font);
+  color: #8b8698;
+  transition: color 150ms var(--mxu-ease);
+}
+
+.mxu-ft-tab span {
+  position: relative;
+}
+
+.mxu-ft-tab.is-on {
+  color: var(--mxu-text);
+}
+
+.mxu-ft-tab::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(4 * var(--u, 1px));
+  border-radius: calc(2 * var(--u, 1px));
+  background: var(--mxu-accent);
+  opacity: 0;
+  transform: scaleX(0.4);
+  transition: opacity 200ms var(--mxu-ease), transform 200ms var(--mxu-ease);
+}
+
+.mxu-ft-tab.is-on::after {
+  opacity: 1;
+  transform: none;
+}
+
+/* the focus: a white plate behind the word (the canvas's one focus) */
+.mxu-ft-tab::before {
+  content: "";
+  position: absolute;
+  left: calc(-18 * var(--u, 1px));
+  right: calc(-18 * var(--u, 1px));
+  top: calc(-10 * var(--u, 1px));
+  bottom: calc(4 * var(--u, 1px));
+  border-radius: calc(14 * var(--u, 1px));
+  background: var(--mxu-plate);
+  opacity: 0;
+  transform: scale(0.94);
+  transition: opacity 150ms var(--mxu-ease), transform 150ms var(--mxu-ease);
+}
+
+.mxu-ft-tab.focus {
+  color: var(--mxu-bg);
+}
+
+.mxu-ft-tab.focus::before {
+  opacity: 1;
+  transform: none;
+}
+
+.mxu-ft-tabs__split {
+  width: calc(2 * var(--u, 1px));
+  height: calc(32 * var(--u, 1px));
+  margin: 0 calc(44 * var(--u, 1px)) calc(12 * var(--u, 1px)) 0;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.mxu-ft-season {
+  display: inline-flex;
+  align-items: center;
+  height: calc(44 * var(--u, 1px));
+  flex: 0 0 auto;
+  margin: 0 calc(16 * var(--u, 1px)) calc(12 * var(--u, 1px)) 0;
+  padding: 0 calc(20 * var(--u, 1px));
+  border-radius: calc(22 * var(--u, 1px));
+  background: rgba(255, 255, 255, 0.08);
+  font: 600 calc(22 * var(--u, 1px)) / 1 var(--mxu-text-font);
+  color: var(--mxu-text-2, #a8a3b4);
+  white-space: nowrap;
+  transition: transform 150ms var(--mxu-ease), background-color 150ms var(--mxu-ease), color 150ms var(--mxu-ease), opacity 200ms var(--mxu-ease);
+}
+
+.mxu-ft-low.is-episodes .mxu-ft-season.is-on {
+  background: rgba(255, 255, 255, 0.2);
+  color: var(--mxu-text);
+}
+
+.mxu-ft-season.focus {
+  background: var(--mxu-plate);
+  color: var(--mxu-bg);
+  transform: scale(1.05);
+}
+
+/* the chosen tab's rows; a title over each when there are more than one («Коллекция · Мстители · 6 фильмов») */
+.mxu-ft-prow + .mxu-ft-prow {
+  margin-top: calc(12 * var(--u, 1px));
+}
+
+.mxu-ft-prow__head {
+  display: flex;
+  align-items: baseline;
+  margin-top: calc(18 * var(--u, 1px));
+  white-space: nowrap;
+}
+
+.mxu-ft-prow__head b {
+  font: 700 calc(26 * var(--u, 1px)) / 1.2 var(--mxu-text-font);
+  color: var(--mxu-text);
+}
+
+.mxu-ft-prow__head span {
+  margin-left: calc(14 * var(--u, 1px));
+  font: 500 calc(21 * var(--u, 1px)) / 1.2 var(--mxu-text-font);
+  color: var(--mxu-text-3, #8b8698);
+}
+
+/* a row: it glides (a transform, on the GPU) and crossfades in when its cards change */
+.mxu-ft-rowbox {
+  margin-top: calc(10 * var(--u, 1px));
+  margin-left: calc(-40 * var(--u, 1px));
+  padding: calc(14 * var(--u, 1px)) 0 calc(24 * var(--u, 1px)) calc(40 * var(--u, 1px));
+  overflow: hidden;
+}
+
+.mxu-ft-track {
+  display: flex;
+  align-items: flex-start;
+  opacity: 0;
+  transform: translate3d(0, 0, 0);
+  transition: transform 300ms var(--mxu-ease), opacity 200ms var(--mxu-ease);
+  will-change: transform;
+}
+
+.mxu-ft-track.is-in {
+  opacity: 1;
+}
+
+.mxu-fep {
+  flex: 0 0 calc(352 * var(--u, 1px));
+  width: calc(352 * var(--u, 1px));
+  min-width: 0;
+  margin-right: calc(28 * var(--u, 1px));
+}
+
+.mxu-fep__img {
+  position: relative;
+  height: calc(198 * var(--u, 1px));
+  border-radius: calc(16 * var(--u, 1px));
+  overflow: hidden;
+  background: #1b1922;
+  transition: transform 150ms var(--mxu-ease), box-shadow 150ms var(--mxu-ease);
+}
+
+.mxu-fep__img img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mxu-fep__img > b {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  text-align: center;
+  font: 800 calc(64 * var(--u, 1px)) / 1 var(--mxu-display);
+  color: rgba(255, 255, 255, 0.18);
+}
+
+.mxu-fep__new {
+  position: absolute;
+  left: calc(12 * var(--u, 1px));
+  top: calc(12 * var(--u, 1px));
+  height: calc(30 * var(--u, 1px));
+  padding: 0 calc(12 * var(--u, 1px));
+  display: inline-flex;
+  align-items: center;
+  border-radius: calc(15 * var(--u, 1px));
+  background: var(--mxu-accent);
+  color: var(--mxu-bg);
+  font: 800 calc(16 * var(--u, 1px)) / 1 var(--mxu-text-font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.mxu-fep__new:empty {
+  display: none;
+}
+
+/* where the series goes on: «Продолжить» / «Следующая», light over the still */
+.mxu-fep__new.is-next {
+  background: var(--mxu-plate);
+  color: var(--mxu-bg);
+}
+
+/* watched: a tick in the corner (the bar under it full) */
+.mxu-fep__seen {
+  position: absolute;
+  right: calc(12 * var(--u, 1px));
+  top: calc(12 * var(--u, 1px));
+  width: calc(32 * var(--u, 1px));
+  height: calc(32 * var(--u, 1px));
+  display: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(9, 8, 13, 0.72);
+  color: var(--mxu-text);
+}
+
+.mxu-fep__seen svg {
+  width: 62%;
+  height: 62%;
+}
+
+.mxu-fep.is-seen .mxu-fep__seen {
+  display: flex;
+}
+
+.mxu-fep__bar.is-off,
+.mxu-fep__more,
+.mxu-fep__desc {
+  display: none;
+}
+
+.mxu-fep__len {
+  position: absolute;
+  right: calc(12 * var(--u, 1px));
+  bottom: calc(12 * var(--u, 1px));
+  height: calc(28 * var(--u, 1px));
+  padding: 0 calc(10 * var(--u, 1px));
+  display: inline-flex;
+  align-items: center;
+  border-radius: calc(8 * var(--u, 1px));
+  background: rgba(9, 8, 13, 0.78);
+  font: 600 calc(17 * var(--u, 1px)) / 1 var(--mxu-text-font);
+  color: var(--mxu-text);
+}
+
+.mxu-fep__bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(5 * var(--u, 1px));
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.mxu-fep__bar b {
+  display: block;
+  height: 100%;
+  background: var(--mxu-accent);
+}
+
+.mxu-fep__title {
+  margin-top: calc(12 * var(--u, 1px));
+  font: 600 calc(22 * var(--u, 1px)) / 1.3 var(--mxu-text-font);
+  color: var(--mxu-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mxu-fep.is-soon .mxu-fep__img img {
+  opacity: 0.45;
+}
+
+.mxu-fep.is-soon .mxu-fep__title {
+  color: var(--mxu-text-3, #8b8698);
+}
+
+.mxu-fep.is-ghost .mxu-fep__img {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* one focus: the white ring (cards) */
+.mxu-fep.focus .mxu-fep__img,
+.mxu-fcard.focus .mxu-fcard__img,
+.mxu-fperson.focus .mxu-fperson__img {
+  transform: scale(1.05);
+  box-shadow: 0 0 0 calc(5 * var(--u, 1px)) var(--mxu-plate), 0 calc(16 * var(--u, 1px)) calc(40 * var(--u, 1px)) rgba(0, 0, 0, 0.55);
+}
+
+.mxu-fcard {
+  flex: 0 0 calc(222 * var(--u, 1px));
+  width: calc(222 * var(--u, 1px));
+  min-width: 0;
+  margin-right: calc(28 * var(--u, 1px));
+}
+
+.mxu-fcard__img {
+  position: relative;
+  height: calc(333 * var(--u, 1px));
+  border-radius: calc(16 * var(--u, 1px));
+  overflow: hidden;
+  background: #1b1922;
+  transition: transform 150ms var(--mxu-ease), box-shadow 150ms var(--mxu-ease);
+}
+
+.mxu-fcard__img img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mxu-fcard__vote {
+  position: absolute;
+  left: calc(10 * var(--u, 1px));
+  top: calc(10 * var(--u, 1px));
+  height: calc(30 * var(--u, 1px));
+  padding: 0 calc(10 * var(--u, 1px));
+  display: inline-flex;
+  align-items: center;
+  border-radius: calc(8 * var(--u, 1px));
+  background: rgba(9, 8, 13, 0.8);
+  font: 700 calc(18 * var(--u, 1px)) / 1 var(--mxu-text-font);
+  color: var(--mxu-text);
+}
+
+.mxu-fcard__vote.is-good {
+  color: #5fd068;
+}
+
+.mxu-fcard__vote.is-low {
+  color: #ff6b6b;
+}
+
+.mxu-fcard__here {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: calc(8 * var(--u, 1px)) 0;
+  background: var(--mxu-accent);
+  text-align: center;
+  font: 800 calc(15 * var(--u, 1px)) / 1 var(--mxu-text-font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fff;
+}
+
+.mxu-fcard.is-here .mxu-fcard__img img {
+  opacity: 0.6;
+}
+
+.mxu-fcard__title {
+  margin-top: calc(12 * var(--u, 1px));
+  font: 600 calc(22 * var(--u, 1px)) / 1.3 var(--mxu-text-font);
+  color: var(--mxu-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mxu-fcard__sub {
+  margin-top: calc(4 * var(--u, 1px));
+  font: 500 calc(18 * var(--u, 1px)) / 1.3 var(--mxu-text-font);
+  color: var(--mxu-text-2, #a8a3b4);
+}
+
+.mxu-fperson {
+  flex: 0 0 calc(184 * var(--u, 1px));
+  width: calc(184 * var(--u, 1px));
+  min-width: 0;
+  margin-right: calc(28 * var(--u, 1px));
+  text-align: center;
+}
+
+.mxu-fperson__img {
+  position: relative;
+  width: calc(168 * var(--u, 1px));
+  height: calc(168 * var(--u, 1px));
+  margin: 0 auto;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #24212c;
+  transition: transform 150ms var(--mxu-ease), box-shadow 150ms var(--mxu-ease);
+}
+
+.mxu-fperson__img img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mxu-fperson__img b {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 800 calc(56 * var(--u, 1px)) / 1 var(--mxu-display);
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.mxu-fperson__name {
+  margin-top: calc(14 * var(--u, 1px));
+  font: 600 calc(22 * var(--u, 1px)) / 1.25 var(--mxu-text-font);
+  color: var(--mxu-text);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.mxu-fperson__role {
+  margin-top: calc(4 * var(--u, 1px));
+  font: 500 calc(18 * var(--u, 1px)) / 1.25 var(--mxu-text-font);
+  color: var(--mxu-text-2, #a8a3b4);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* «Подробно» on the page's own colour (a quiet plate, never black): the poster | the slogan, the whole text and who
+   made it | the rating with its bar, IMDb / КП and the facts two to a line; the studios' logos white at the foot */
+.mxu-fabout {
+  width: calc(1560 * var(--u, 1px));
+  padding: calc(36 * var(--u, 1px)) calc(40 * var(--u, 1px));
+  box-sizing: border-box;
+  border-radius: calc(24 * var(--u, 1px));
+  /* a plate of the page's own dark violet (not black), solid enough that a bright backdrop does not show through */
+  background: linear-gradient(135deg, rgba(40, 37, 50, 0.95) 0%, rgba(25, 23, 32, 0.95) 100%);
+  transition: box-shadow 150ms var(--mxu-ease);
+}
+
+.mxu-fabout.focus {
+  box-shadow: 0 0 0 calc(3 * var(--u, 1px)) var(--mxu-plate);
+}
+
+.mxu-fabout__main {
+  display: flex;
+  align-items: flex-start;
+}
+
+.mxu-fabout__poster {
+  flex: 0 0 auto;
+  width: calc(200 * var(--u, 1px));
+  height: calc(300 * var(--u, 1px));
+  margin-right: calc(40 * var(--u, 1px));
+  border-radius: calc(16 * var(--u, 1px));
+  object-fit: cover;
+  background: #1b1922;
+  box-shadow: 0 calc(12 * var(--u, 1px)) calc(32 * var(--u, 1px)) rgba(0, 0, 0, 0.45);
+}
+
+.mxu-fabout__body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mxu-fabout__tag {
+  margin: 0 0 calc(12 * var(--u, 1px));
+  font: italic 500 calc(26 * var(--u, 1px)) / calc(34 * var(--u, 1px)) var(--mxu-text-font);
+  color: var(--mxu-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mxu-fabout__text {
+  margin: 0;
+  font: 400 calc(22 * var(--u, 1px)) / calc(34 * var(--u, 1px)) var(--mxu-text-font);
+  color: #c9c5d2;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+}
+
+.mxu-fabout.has-tag .mxu-fabout__text {
+  -webkit-line-clamp: 5;
+}
+
+.mxu-fabout__crew {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: calc(18 * var(--u, 1px));
+  max-height: calc(60 * var(--u, 1px));
+  overflow: hidden;
+  font: 500 calc(20 * var(--u, 1px)) / calc(30 * var(--u, 1px)) var(--mxu-text-font);
+  color: var(--mxu-text);
+}
+
+.mxu-fabout__who {
+  max-width: 100%;
+  margin-right: calc(28 * var(--u, 1px));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mxu-fabout__who i {
+  margin-right: calc(10 * var(--u, 1px));
+  font-style: normal;
+  color: var(--mxu-text-3, #8b8698);
+}
+
+.mxu-fabout__side {
+  flex: 0 0 calc(500 * var(--u, 1px));
+  margin-left: calc(48 * var(--u, 1px));
+}
+
+.mxu-fabout__rate {
+  display: flex;
+  align-items: center;
+}
+
+.mxu-fabout__rate > b {
+  margin-right: calc(16 * var(--u, 1px));
+  font: 800 calc(60 * var(--u, 1px)) / 1 var(--mxu-display);
+  color: var(--mxu-text);
+}
+
+.mxu-fabout__rate span,
+.mxu-fabout__rate i {
+  display: block;
+  font: 600 calc(20 * var(--u, 1px)) / 1.3 var(--mxu-text-font);
+  color: var(--mxu-text);
+}
+
+.mxu-fabout__rate i {
+  font-style: normal;
+  font-weight: 500;
+  font-size: calc(18 * var(--u, 1px));
+  color: var(--mxu-text-2, #a8a3b4);
+}
+
+.mxu-fabout__bar {
+  height: calc(6 * var(--u, 1px));
+  margin-top: calc(14 * var(--u, 1px));
+  border-radius: calc(3 * var(--u, 1px));
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.mxu-fabout__bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--mxu-accent);
+}
+
+.mxu-fabout__chips {
+  margin-top: calc(14 * var(--u, 1px));
+}
+
+.mxu-fabout__chip {
+  display: inline-flex;
+  align-items: center;
+  height: calc(34 * var(--u, 1px));
+  margin-right: calc(10 * var(--u, 1px));
+  padding: 0 calc(12 * var(--u, 1px));
+  border-radius: calc(10 * var(--u, 1px));
+  background: rgba(255, 255, 255, 0.1);
+  font: 500 calc(17 * var(--u, 1px)) / 1 var(--mxu-text-font);
+  color: var(--mxu-text-2, #a8a3b4);
+}
+
+.mxu-fabout__chip b {
+  margin-left: calc(8 * var(--u, 1px));
+  font-weight: 700;
+  font-size: calc(19 * var(--u, 1px));
+  color: var(--mxu-text);
+}
+
+/* two facts to a line, the label quiet over the value */
+.mxu-fabout__facts {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: calc(10 * var(--u, 1px));
+}
+
+.mxu-fabout__fact {
+  width: 50%;
+  margin-top: calc(16 * var(--u, 1px));
+  padding-right: calc(16 * var(--u, 1px));
+  box-sizing: border-box;
+}
+
+.mxu-fabout__fact span {
+  display: block;
+  font: 500 calc(17 * var(--u, 1px)) / 1.3 var(--mxu-text-font);
+  color: var(--mxu-text-3, #8b8698);
+}
+
+.mxu-fabout__fact b {
+  display: block;
+  margin-top: calc(4 * var(--u, 1px));
+  font: 600 calc(21 * var(--u, 1px)) / 1.3 var(--mxu-text-font);
+  color: var(--mxu-text);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+/* the studios' logos, white (their own colours fight the page) */
+.mxu-fabout__foot {
+  display: flex;
+  align-items: center;
+  margin-top: calc(28 * var(--u, 1px));
+  padding-top: calc(24 * var(--u, 1px));
+  border-top: calc(2 * var(--u, 1px)) solid rgba(255, 255, 255, 0.08);
+}
+
+.mxu-fabout__logo {
+  max-width: calc(170 * var(--u, 1px));
+  max-height: calc(40 * var(--u, 1px));
+  margin-right: calc(48 * var(--u, 1px));
+  -webkit-filter: brightness(0) invert(1);
+  filter: brightness(0) invert(1);
+  opacity: 0.8;
+}
+
+.mxu-fabout__names {
+  font: 600 calc(20 * var(--u, 1px)) / 1.3 var(--mxu-text-font);
+  color: var(--mxu-text-2, #a8a3b4);
+}
+
+.mxu-ft-empty {
+  margin: calc(40 * var(--u, 1px)) 0;
+  font: 500 calc(24 * var(--u, 1px)) / 1.3 var(--mxu-text-font);
+  color: var(--mxu-text-2, #a8a3b4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.mxu.mxu-tv .mxu-ft-page > .scroll > .scroll__content,
+  body.mxu.mxu-tv .mxu-ft-page > .full-start__background,
+  body.mxu.mxu-tv .mxu-ft-page > .mxu-ft-shade,
+  .mxu-ft-tabs,
+  .mxu-ft-tabs__track,
+  .mxu-ft-track {
+    transition: opacity 200ms var(--mxu-ease);
+  }
+}
+
+/* ------------------------------------------------------------------ opening a release: the wait window */
+
+/* the file list Lampa shows before the remembered file is pressed (one frame at most) */
+body.mxw-auto .modal .torrent-files,
+body.mxw-auto .modal .modal__title {
+  visibility: hidden;
+}
+
+.mxw-wait {
+  padding: calc(40 * var(--u, 1px)) calc(48 * var(--u, 1px));
+  text-align: left;
+  color: var(--mxu-text, #f4f2f7);
+}
+
+.mxw-wait__kicker {
+  font-size: calc(20 * var(--u, 1px));
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mxu-text-3, #8b8698);
+}
+
+.mxw-wait__title {
+  margin-top: calc(10 * var(--u, 1px));
+  font-family: var(--mxu-display, sans-serif);
+  font-weight: 800;
+  font-size: calc(48 * var(--u, 1px));
+  line-height: 1.15;
+}
+
+.mxw-wait__detail {
+  margin-top: calc(10 * var(--u, 1px));
+  font-size: calc(26 * var(--u, 1px));
+  color: var(--mxu-text-2, #a8a3b4);
+}
+
+.mxw-wait__bar {
+  position: relative;
+  margin-top: calc(36 * var(--u, 1px));
+  height: calc(6 * var(--u, 1px));
+  border-radius: calc(3 * var(--u, 1px));
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.mxw-wait__bar > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 30%;
+  border-radius: inherit;
+  background: var(--mxu-accent, #ff3b3b);
+  animation: mxw-run 1.4s linear infinite;
+}
+
+@keyframes mxw-run {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+.mxw-wait__status {
+  margin-top: calc(20 * var(--u, 1px));
+  font-size: calc(24 * var(--u, 1px));
+  line-height: 1.4;
+}
+
+.mxw-wait__hint {
+  margin-top: calc(14 * var(--u, 1px));
+  font-size: calc(22 * var(--u, 1px));
+  color: var(--mxu-text-3, #8b8698);
+}
+
+/* Lampa's own spinner of this window (a 6em box with an svg): our bar replaces it */
+.modal-loading.mxw-has-wait {
+  height: auto;
+  background: none !important;
+}
+
+/* the window itself: in the middle of the screen, the width of its text (only while it waits: Lampa puts the file
+   list into the same window, which must get its own size back — src/watch.js takes the class away) */
+body.mxu-tv .modal.mxw-modal {
+  display: flex;
+  align-items: center;
+}
+
+body.mxu-tv .modal.mxw-modal .modal__content {
+  width: calc(1040 * var(--u));
+  max-width: 90%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.mxu.mxu-tv .card,
+  body.mxu.mxu-tv .full-start__button,
+  body.mxu.mxu-tv.menu--always .wrap__content {
+    transition: none;
+  }
+  .mxw-wait__bar > span {
+    animation: none;
+    width: 100%;
+    opacity: 0.5;
+  }
+}
+
+/* ------------------------------------------------------------------ settings: the sections left, one right */
+/* The canvas's «Настройки» (src/movixio-ui.js tvSettings): right of the rail, our .mxu-tvs on the left (a kicker,
+   the shown section's name and line, the sections in groups) and Lampa's section in .settings__body on the right,
+   a card per param; the remote's hints under it. Places are the canvas's, measured from the screen's left edge
+   (the panel starts at the rail: --mxu-rail, measured on open). Lampa's panel keeps its slide-in from the right. */
+
+body.mxu.mxu-tv .settings__layer {
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+body.mxu.mxu-tv .settings__content {
+  width: calc(100vw - var(--mxu-rail, 0px)) !important;
+  height: 100vh !important;
+  background: var(--mxu-bg) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+body.mxu.mxu-tv .mxu-tvs-on .settings__head {
+  display: none;
+}
+
+/* the left side */
+.mxu-tvs {
+  position: absolute;
+  left: calc(232 * var(--u) - var(--mxu-rail, 0px));
+  top: calc(96 * var(--u));
+  bottom: calc(54 * var(--u));
+  width: calc(480 * var(--u));
+  display: flex;
+  flex-direction: column;
+  color: var(--mxu-text);
+}
+
+/* the head keeps its size (the list below takes what is left, and scrolls) */
+.mxu-tvs__kicker,
+.mxu-tvs__title,
+.mxu-tvs__descr {
+  flex: none;
+}
+
+.mxu-tvs__kicker {
+  font: 600 calc(22 * var(--u)) / calc(29 * var(--u)) var(--mxu-text-font);
+  color: var(--mxu-text-3);
+}
+
+/* one line in the canvas's 56 or smaller (fitTitle), two lines for a long name: the list below never moves */
+.mxu-tvs__title {
+  height: calc(64 * var(--u));
+  margin: calc(10 * var(--u)) 0 0;
+  font: 800 calc(56 * var(--u)) / calc(64 * var(--u)) var(--mxu-display);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.mxu-tvs__title.is-two {
+  font-size: calc(28 * var(--u));
+  line-height: calc(32 * var(--u));
+  white-space: normal;
+}
+
+.mxu-tvs__descr {
+  height: calc(64 * var(--u));
+  margin: calc(14 * var(--u)) 0 0;
+  font: 400 calc(22 * var(--u)) / calc(32 * var(--u)) var(--mxu-text-font);
+  color: var(--mxu-text-2);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+/* the sections: a scrolled box (tvsScroll keeps the focused one in view), room for the focus plate's growth */
+.mxu-tvs__list {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: calc(40 * var(--u)) calc(-16 * var(--u)) 0 0;
+  padding: 0 calc(16 * var(--u)) calc(48 * var(--u)) 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 48 * var(--u)), transparent);
+  mask-image: linear-gradient(180deg, #000 calc(100% - 48 * var(--u)), transparent);
+}
+
+.mxu-tvs__group {
+  margin: calc(18 * var(--u)) 0 calc(12 * var(--u)) calc(20 * var(--u));
+  font: 700 calc(18 * var(--u)) / calc(24 * var(--u)) var(--mxu-text-font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mxu-text-3);
+}
+
+.mxu-tvs__item {
+  display: flex;
+  align-items: center;
+  height: calc(56 * var(--u));
+  margin-bottom: calc(6 * var(--u));
+  padding: 0 calc(20 * var(--u));
+  box-sizing: border-box;
+  border-radius: calc(16 * var(--u));
+  font: 600 calc(24 * var(--u)) / 1.2 var(--mxu-text-font);
+  color: var(--mxu-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transform-origin: left center;
+  transition: transform 150ms var(--mxu-ease);
+}
+
+.mxu-tvs__item.is-on {
+  background: var(--mxu-quiet);
+  color: var(--mxu-text);
+}
+
+.mxu-tvs__item.focus {
+  transform: scale(1.03);
+  background: var(--mxu-plate);
+  color: var(--mxu-bg);
+  box-shadow: 0 calc(12 * var(--u)) calc(32 * var(--u)) rgba(0, 0, 0, 0.5);
+}
+
+/* the remote's hints, under the right side */
+.mxu-tvs__keys {
+  position: absolute;
+  left: calc(776 * var(--u) - var(--mxu-rail, 0px));
+  bottom: calc(54 * var(--u));
+  display: flex;
+  font: 400 calc(20 * var(--u)) / calc(32 * var(--u)) var(--mxu-text-font);
+  color: var(--mxu-text-2);
+}
+
+.mxu-tvs__keys > span {
+  display: inline-flex;
+  align-items: center;
+  margin-right: calc(28 * var(--u));
+  white-space: nowrap;
+}
+
+.mxu-tvs__key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(32 * var(--u));
+  min-width: calc(44 * var(--u));
+  margin-right: calc(10 * var(--u));
+  padding: 0 calc(10 * var(--u));
+  box-sizing: border-box;
+  border: calc(2 * var(--u)) solid #6f6a7c;
+  border-radius: calc(8 * var(--u));
+  font-weight: 700;
+  color: var(--mxu-text);
+}
+
+.mxu-tvs__key svg {
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+}
+
+/* the right side: Lampa's section, 1048 wide from 776 (24 more each side: the focused card grows over them) */
+body.mxu.mxu-tv .mxu-tvs-on .settings__body {
+  position: absolute;
+  left: calc(752 * var(--u) - var(--mxu-rail, 0px));
+  top: 0;
+  width: calc(1096 * var(--u));
+  height: calc(100vh - 110 * var(--u)) !important;
+  padding: 0 !important;
+}
+
+body.mxu.mxu-tv .mxu-tvs-on .settings__body > .scroll,
+body.mxu.mxu-tv .mxu-tvs-on .settings__body > .scroll > .scroll__content {
+  height: 100% !important;
+  max-height: none !important;
+}
+
+body.mxu.mxu-tv .mxu-tvs-on .settings__body > .scroll > .scroll__content {
+  padding: 0 !important;
+}
+
+body.mxu.mxu-tv .mxu-tvs-on .settings__body .scroll__body > div {
+  padding: calc(96 * var(--u)) calc(24 * var(--u)) calc(60 * var(--u)) !important;
+}
+
+.mxu-tvs__static {
+  padding: calc(96 * var(--u)) calc(28 * var(--u)) 0;
+  font: 400 calc(26 * var(--u)) / 1.4 var(--mxu-text-font);
+  color: var(--mxu-text-2);
+}
+
+.mxu-tvs__static p {
+  margin: 0 0 calc(20 * var(--u));
+}
+
+.mxu-tvs__static-hint {
+  display: flex;
+  align-items: center;
+  font-size: calc(22 * var(--u));
+}
+
+/* a group's title */
+body.mxu.mxu-tv .settings__body .settings-param-title {
+  margin: calc(36 * var(--u)) 0 calc(16 * var(--u)) calc(4 * var(--u));
+  padding: 0;
+  font: 700 calc(20 * var(--u)) / calc(26 * var(--u)) var(--mxu-text-font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mxu-text-3);
+}
+
+body.mxu.mxu-tv .settings__body .scroll__body > div > .settings-param-title:first-child,
+body.mxu.mxu-tv .settings__body .mxu-pcards > .settings-param-title:first-child {
+  margin-top: 0;
+}
+
+body.mxu.mxu-tv .settings__body .settings-param-title > span {
+  font: inherit;
+  color: inherit;
+}
+
+/* a param: a card — the name, its hint under it, the value with a chevron (or a switch) on the right */
+body.mxu.mxu-tv .settings__body .settings-param {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  align-content: center;
+  column-gap: calc(16 * var(--u));
+  min-height: calc(84 * var(--u));
+  margin-bottom: calc(8 * var(--u));
+  padding: calc(12 * var(--u)) calc(28 * var(--u));
+  box-sizing: border-box;
+  border-radius: calc(20 * var(--u));
+  background: var(--mxu-s1);
+  color: var(--mxu-text);
+  transition: transform 150ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv .settings__body .settings-param__name {
+  grid-column: 1;
+  margin: 0;
+  font: 600 calc(26 * var(--u)) / calc(33 * var(--u)) var(--mxu-text-font);
+}
+
+body.mxu.mxu-tv .settings__body .settings-param__descr {
+  grid-column: 1;
+  margin: calc(2 * var(--u)) 0 0;
+  font: 400 calc(19 * var(--u)) / calc(25 * var(--u)) var(--mxu-text-font);
+  color: var(--mxu-text-2);
+  opacity: 1;
+}
+
+body.mxu.mxu-tv .settings__body .settings-param__value {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  max-width: calc(460 * var(--u));
+  margin: 0;
+  font: 400 calc(24 * var(--u)) / 1.25 var(--mxu-text-font);
+  color: var(--mxu-text-2);
+  text-align: right;
+  opacity: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.mxu.mxu-tv .settings__body .settings-param__value:empty {
+  display: none;
+}
+
+body.mxu.mxu-tv .settings__body .settings-param[data-type="select"]::after,
+body.mxu.mxu-tv .settings__body .settings-param[data-type="input"]::after,
+body.mxu.mxu-tv .settings__body .settings-param[data-type="button"]::after,
+body.mxu.mxu-tv .settings__body .settings-param[data-static]:not([data-type])::after {
+  content: "";
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  width: calc(22 * var(--u));
+  height: calc(22 * var(--u));
+  background: var(--mxu-text-2);
+  -webkit-mask: var(--mxu-chev) center / contain no-repeat;
+  mask: var(--mxu-chev) center / contain no-repeat;
+}
+
+body.mxu.mxu-tv .settings__body .settings-param.focus {
+  z-index: 1;
+  transform: scale(1.03);
+  background: var(--mxu-plate);
+  color: var(--mxu-bg);
+  box-shadow: 0 calc(14 * var(--u)) calc(36 * var(--u)) rgba(0, 0, 0, 0.55);
+}
+
+body.mxu.mxu-tv .settings__body .settings-param.focus .settings-param__value,
+body.mxu.mxu-tv .settings__body .settings-param.focus .settings-param__descr {
+  color: #4a4656;
+}
+
+body.mxu.mxu-tv .settings__body .settings-param.focus::after {
+  background: #4a4656;
+}
+
+/* yes / no: a switch (data-mxu-on, set by markParams) */
+body.mxu.mxu-tv .settings__body .settings-param[data-type="toggle"] .settings-param__value {
+  position: relative;
+  display: block !important;
+  width: calc(76 * var(--u));
+  height: calc(44 * var(--u));
+  max-width: none;
+  border-radius: calc(22 * var(--u));
+  background: #4a4656;
+  font-size: 0 !important;
+  color: transparent !important;
+  transition: background-color 150ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv .settings__body .settings-param[data-type="toggle"] .settings-param__value::before {
+  content: "";
+  position: absolute;
+  top: calc(4 * var(--u));
+  left: calc(4 * var(--u));
+  width: calc(36 * var(--u));
+  height: calc(36 * var(--u));
+  border-radius: 50%;
+  background: var(--mxu-plate);
+  box-shadow: 0 calc(2 * var(--u)) calc(6 * var(--u)) rgba(0, 0, 0, 0.35);
+  transition: transform 150ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv .settings__body .settings-param[data-mxu-on="1"] .settings-param__value {
+  background: var(--mxu-accent);
+}
+
+body.mxu.mxu-tv .settings__body .settings-param[data-mxu-on="1"] .settings-param__value::before {
+  transform: translateX(calc(32 * var(--u)));
+}
+
+/* «Плеер»: player-ui's «Интерфейс плеера» as two cards (its select row stays for Lampa, hidden) */
+.mxu-pcards__src {
+  display: none !important;
+}
+
+.mxu-pcards__row {
+  display: flex;
+  margin-bottom: calc(8 * var(--u));
+}
+
+.mxu-pcard {
+  flex: 1 1 0;
+  min-width: 0;
+  margin-right: calc(24 * var(--u));
+  padding: calc(18 * var(--u));
+  border-radius: calc(24 * var(--u));
+  background: var(--mxu-s2);
+  color: var(--mxu-text);
+  transition: transform 150ms var(--mxu-ease);
+}
+
+.mxu-pcard:last-child {
+  margin-right: 0;
+}
+
+.mxu-pcard.is-on {
+  box-shadow: inset 0 0 0 calc(3 * var(--u)) var(--mxu-accent);
+}
+
+/* the picture: a dark frame with a player's line (ours: a red part played; Lampa's: a plain line) */
+.mxu-pcard__pic {
+  position: relative;
+  height: calc(150 * var(--u));
+  border-radius: calc(14 * var(--u));
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 78% 0%, rgba(255, 59, 59, 0.22), rgba(255, 59, 59, 0) 60%),
+    radial-gradient(90% 80% at 10% 100%, rgba(120, 90, 200, 0.22), rgba(120, 90, 200, 0) 65%),
+    #120f18;
+}
+
+.mxu-pcard__pic--classic {
+  opacity: 0.7;
+}
+
+.mxu-pcard__pic i {
+  position: absolute;
+  left: calc(18 * var(--u));
+  right: calc(18 * var(--u));
+  bottom: calc(18 * var(--u));
+  height: calc(6 * var(--u));
+  border-radius: calc(3 * var(--u));
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.mxu-pcard__pic i b {
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--mxu-accent);
+}
+
+.mxu-pcard__pic--classic i {
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.mxu-pcard__pic--classic i b {
+  display: none;
+}
+
+.mxu-pcard__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: calc(16 * var(--u));
+}
+
+.mxu-pcard__foot > div {
+  min-width: 0;
+}
+
+.mxu-pcard__name {
+  font: 700 calc(26 * var(--u)) / calc(33 * var(--u)) var(--mxu-text-font);
+}
+
+.mxu-pcard__sub {
+  margin-top: calc(4 * var(--u));
+  font: 400 calc(20 * var(--u)) / calc(26 * var(--u)) var(--mxu-text-font);
+  color: var(--mxu-text-2);
+}
+
+.mxu-pcard__mark {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(40 * var(--u));
+  height: calc(40 * var(--u));
+  margin-left: calc(16 * var(--u));
+  box-sizing: border-box;
+  border: calc(3 * var(--u)) solid #6f6a7c;
+  border-radius: 50%;
+  color: transparent;
+}
+
+.mxu-pcard__mark svg {
+  width: calc(22 * var(--u));
+  height: calc(22 * var(--u));
+}
+
+.mxu-pcard.is-on .mxu-pcard__mark {
+  border: 0;
+  background: var(--mxu-accent);
+  color: var(--mxu-bg);
+}
+
+.mxu-pcard.focus {
+  position: relative;
+  z-index: 1;
+  transform: scale(1.03);
+  background: var(--mxu-plate);
+  color: var(--mxu-bg);
+  box-shadow: 0 calc(14 * var(--u)) calc(36 * var(--u)) rgba(0, 0, 0, 0.55);
+}
+
+.mxu-pcard.focus.is-on {
+  box-shadow: inset 0 0 0 calc(3 * var(--u)) var(--mxu-accent), 0 calc(14 * var(--u)) calc(36 * var(--u)) rgba(0, 0, 0, 0.55);
+}
+
+.mxu-pcard.focus .mxu-pcard__sub {
+  color: #4a4656;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mxu-tvs__item,
+  .mxu-pcard,
+  body.mxu.mxu-tv .settings__body .settings-param,
+  body.mxu.mxu-tv .settings__body .settings-param[data-type="toggle"] .settings-param__value::before {
+    transition: none;
+  }
+}
+
+/* the picker: Lampa's right panel, titled with the param (patchSelect), its hint under the title */
+body.mxu.mxu-tv .selectbox__layer {
+  background: rgba(9, 8, 13, 0.6) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+body.mxu.mxu-tv .selectbox__content {
+  width: calc(720 * var(--u)) !important;
+  background: #121017 !important;
+  box-shadow: calc(-24 * var(--u)) 0 calc(60 * var(--u)) rgba(0, 0, 0, 0.55);
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+body.mxu.mxu-tv .selectbox__head {
+  padding: calc(88 * var(--u)) calc(56 * var(--u)) calc(20 * var(--u));
+}
+
+body.mxu.mxu-tv .selectbox__title {
+  font: 800 calc(44 * var(--u)) / 1.15 var(--mxu-display);
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-tv .mxu-sheet-descr {
+  margin: 0 calc(56 * var(--u)) calc(24 * var(--u));
+  font: 500 calc(24 * var(--u)) / 1.35 var(--mxu-text-font);
+  color: var(--mxu-text-2);
+}
+
+body.mxu.mxu-tv .selectbox-item {
+  margin: 0 calc(32 * var(--u)) calc(6 * var(--u));
+  padding: calc(20 * var(--u)) calc(24 * var(--u));
+  border-radius: calc(18 * var(--u));
+  transition: transform 150ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv .selectbox-item__title {
+  font: 600 calc(30 * var(--u)) / 1.25 var(--mxu-text-font);
+}
+
+body.mxu.mxu-tv .selectbox-item__subtitle {
+  font: 500 calc(22 * var(--u)) / 1.3 var(--mxu-text-font);
+}
+
+body.mxu.mxu-tv .selectbox-item.focus {
+  transform: scale(1.02);
+}
+
+/* the chosen value: the accent tick (Lampa's is white, gone on the white plate) */
+body.mxu.mxu-tv .selectbox-item.selected:not(.nomark)::after,
+body.mxu.mxu-tv .selectbox-item.picked::after {
+  border-right-color: var(--mxu-accent);
+  border-bottom-color: var(--mxu-accent);
+}
+
+body.mxu.mxu-tv .selectbox-item.focus.selected:not(.nomark)::after,
+body.mxu.mxu-tv .selectbox-item.focus.picked::after {
+  border-right-color: var(--mxu-bg);
+  border-bottom-color: var(--mxu-bg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.mxu.mxu-tv .selectbox-item {
+    transition: none;
+  }
+}
+
+/* ------------------------------------------------------------------ search: the keyboard left, results right */
+/* The canvas's «Поиск»: right of the rail, the query and Lampa's keyboard (its rows kept: the remote walks them by
+   row) on the left, the source tabs and the result rows on the right. Lampa's search is one scroll: the left side
+   goes up with the results when they are walked, and comes back with the keyboard. */
+
+body.mxu.mxu-tv .main-search > .scroll.search {
+  background: var(--mxu-bg);
+}
+
+body.mxu.mxu-tv .search__body {
+  display: grid;
+  grid-template-columns: calc(820 * var(--u)) minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+  column-gap: calc(64 * var(--u));
+  align-items: start;
+  padding: calc(64 * var(--u)) 0 calc(120 * var(--u)) calc(var(--mxu-rail, calc(192 * var(--u))) + 56 * var(--u));
+}
+
+/* the left side stands still while Lampa's scroll moves (--mxu-stick = its offset, set by onTvSearch) */
+body.mxu.mxu-tv .search__input,
+body.mxu.mxu-tv .search__keypad,
+body.mxu.mxu-tv .search__history {
+  transform: translate3d(0, var(--mxu-stick, 0px), 0);
+  transition: transform 0.3s;
+}
+
+body.mxu.mxu-tv .search__input {
+  grid-column: 1;
+  grid-row: 1;
+  position: relative;
+  margin: 0 0 calc(20 * var(--u));
+  padding: 0 calc(28 * var(--u)) 0 calc(76 * var(--u));
+  height: calc(80 * var(--u));
+  box-sizing: border-box;
+  border: calc(2 * var(--u)) solid rgba(255, 255, 255, 0.14);
+  border-radius: calc(40 * var(--u));
+  background: var(--mxu-s1);
+  font: 600 calc(34 * var(--u)) / calc(76 * var(--u)) var(--mxu-text-font);
+  color: var(--mxu-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.mxu.mxu-tv .search__input.filled {
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-tv .search__input::before {
+  content: "";
+  position: absolute;
+  left: calc(28 * var(--u));
+  top: 50%;
+  width: calc(30 * var(--u));
+  height: calc(30 * var(--u));
+  margin-top: calc(-15 * var(--u));
+  background: var(--mxu-text-2);
+  -webkit-mask: var(--mxu-find) center / contain no-repeat;
+  mask: var(--mxu-find) center / contain no-repeat;
+}
+
+body.mxu.mxu-tv .search__keypad {
+  grid-column: 1;
+  grid-row: 2;
+  margin: 0;
+  padding: 0 !important;
+}
+
+body.mxu.mxu-tv .search__keypad .simple-keyboard {
+  width: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: none !important;
+}
+
+body.mxu.mxu-tv .search__keypad .hg-row {
+  margin: 0 0 calc(8 * var(--u)) !important;
+}
+
+body.mxu.mxu-tv .search__keypad .hg-button {
+  height: calc(64 * var(--u)) !important;
+  margin: 0 calc(8 * var(--u)) 0 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: calc(14 * var(--u)) !important;
+  background: var(--mxu-s1) !important;
+  box-shadow: none !important;
+  font: 600 calc(30 * var(--u)) / 1 var(--mxu-text-font) !important;
+  color: var(--mxu-text) !important;
+  transition: transform 150ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv .search__keypad .hg-button:last-child {
+  margin-right: 0 !important;
+}
+
+body.mxu.mxu-tv .search__keypad .hg-button svg {
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+}
+
+body.mxu.mxu-tv .search__keypad .hg-button.hg-functionBtn {
+  background: rgba(255, 255, 255, 0.06) !important;
+  color: var(--mxu-text-2) !important;
+}
+
+body.mxu.mxu-tv .search__keypad .hg-button.focus {
+  position: relative;
+  z-index: 1;
+  transform: scale(1.08);
+  background: var(--mxu-plate) !important;
+  color: var(--mxu-bg) !important;
+}
+
+body.mxu.mxu-tv .search__history {
+  grid-column: 1;
+  grid-row: 3;
+  margin: calc(20 * var(--u)) 0 0;
+  min-width: 0;
+}
+
+body.mxu.mxu-tv .search-history-key,
+body.mxu.mxu-tv .search-history-empty {
+  margin-right: calc(10 * var(--u));
+  padding: calc(12 * var(--u)) calc(22 * var(--u));
+  border: 0;
+  border-radius: calc(30 * var(--u));
+  background: var(--mxu-s1);
+  font: 500 calc(24 * var(--u)) / 1.2 var(--mxu-text-font);
+  color: var(--mxu-text-2);
+  transition: transform 150ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv .search-history-key.focus,
+body.mxu.mxu-tv .search-history-empty.focus {
+  transform: scale(1.05);
+  background: var(--mxu-plate);
+  color: var(--mxu-bg);
+}
+
+body.mxu.mxu-tv .search__sources {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  margin: 0 0 calc(20 * var(--u));
+}
+
+body.mxu.mxu-tv .search-source {
+  margin-right: calc(10 * var(--u));
+  padding: calc(10 * var(--u)) calc(24 * var(--u));
+  border-radius: calc(30 * var(--u));
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: none;
+  font: 600 calc(26 * var(--u)) / 1.2 var(--mxu-text-font);
+  color: var(--mxu-text-2);
+  transition: transform 150ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv .search-source.active {
+  background: rgba(255, 255, 255, 0.18);
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-tv .search-source.focus {
+  transform: scale(1.05);
+  background: var(--mxu-plate);
+  box-shadow: none;
+  color: var(--mxu-bg);
+}
+
+body.mxu.mxu-tv .search-source__count {
+  margin-left: calc(8 * var(--u));
+  padding: 0 calc(8 * var(--u));
+  border-radius: calc(12 * var(--u));
+  background: rgba(255, 255, 255, 0.12);
+  font-size: calc(20 * var(--u));
+  color: inherit;
+}
+
+body.mxu.mxu-tv .search-source.focus .search-source__count {
+  background: rgba(9, 8, 13, 0.12);
+}
+
+body.mxu.mxu-tv .search__results {
+  grid-column: 2;
+  grid-row: 2 / span 2;
+  min-width: 0;
+}
+
+body.mxu.mxu-tv .search__results .items-line__head {
+  padding-left: 0;
+}
+
+body.mxu.mxu-tv .search__results .items-line__body > .scroll,
+body.mxu.mxu-tv .search__results .items-line__head {
+  padding-right: calc(56 * var(--u));
+}
+
+body.mxu.mxu-tv .search__results .card:not(.card--wide):not(.card--collection) {
+  width: calc(200 * var(--u));
+}
+
+body.mxu.mxu-tv .search__results .items-line__title {
+  font-size: calc(34 * var(--u));
+}
+
+body.mxu.mxu-tv .search__results .card__title {
+  font-size: calc(24 * var(--u));
+  -webkit-line-clamp: 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.mxu.mxu-tv .search__keypad .hg-button,
+  body.mxu.mxu-tv .search-history-key,
+  body.mxu.mxu-tv .search-source {
+    transition: none;
+  }
+}
+
+/* ---- a person's page (movixio-ui.js personPage): what they do, the facts in words, a few lines of the biography */
+body.mxu.mxu-tv .person-start.mxu-person {
+  padding: calc(8 * var(--u)) 0 calc(24 * var(--u));
+}
+
+body.mxu.mxu-tv .mxu-person .person-start__body {
+  align-items: flex-end;
+}
+
+body.mxu.mxu-tv .mxu-person .person-start__img {
+  width: calc(240 * var(--u));
+  height: calc(320 * var(--u));
+  border-radius: calc(24 * var(--u));
+  object-fit: cover;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 calc(24 * var(--u)) calc(60 * var(--u)) rgba(0, 0, 0, 0.5);
+}
+
+body.mxu.mxu-tv .mxu-person .person-start__left {
+  min-width: 0;
+  max-width: calc(1100 * var(--u));
+  padding-left: calc(48 * var(--u));
+}
+
+body.mxu.mxu-tv .mxu-person .person-start__tags,
+body.mxu.mxu-tv .mxu-person .person-start__place {
+  display: none;
+}
+
+body.mxu.mxu-tv .mxu-person__role {
+  margin-bottom: calc(16 * var(--u));
+  font: 600 calc(20 * var(--u)) / 1 var(--mxu-text-font);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--mxu-accent);
+}
+
+body.mxu.mxu-tv .mxu-person .person-start__name {
+  max-width: none;
+  margin: 0 0 calc(14 * var(--u));
+  font-family: var(--mxu-display);
+  font-size: calc(64 * var(--u));
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+}
+
+body.mxu.mxu-tv .mxu-person__facts {
+  font: 500 calc(24 * var(--u)) / 1.4 var(--mxu-text-font);
+  color: rgba(244, 242, 247, 0.72);
+}
+
+body.mxu.mxu-tv .mxu-person__bio {
+  display: -webkit-box;
+  max-width: calc(980 * var(--u));
+  margin-top: calc(18 * var(--u));
+  overflow: hidden;
+  font: 400 calc(22 * var(--u)) / 1.5 var(--mxu-text-font);
+  color: rgba(244, 242, 247, 0.8);
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+body.mxu.mxu-tv .mxu-person .person-start__bottom {
+  margin-top: calc(26 * var(--u));
+}
+
+body.mxu.mxu-tv .mxu-person .full-start__button.mxu-pbtn {
+  display: flex;
+  align-items: center;
+  height: calc(64 * var(--u));
+  margin: 0;
+  padding: 0 calc(28 * var(--u));
+  border-radius: calc(32 * var(--u));
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--mxu-text);
+  font: 600 calc(22 * var(--u)) / 1 var(--mxu-text-font);
+  transition: transform 150ms var(--mxu-ease), background-color 150ms var(--mxu-ease), color 150ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv .mxu-person .full-start__button.mxu-pbtn svg {
+  width: calc(24 * var(--u));
+  height: calc(24 * var(--u));
+}
+
+body.mxu.mxu-tv .mxu-person .full-start__button.mxu-pbtn span {
+  margin-left: calc(12 * var(--u));
+}
+
+body.mxu.mxu-tv .mxu-person .full-start__button.mxu-pbtn.focus {
+  background: var(--mxu-plate);
+  color: var(--mxu-bg);
+  transform: scale(1.05);
+}
