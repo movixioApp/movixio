@@ -944,10 +944,27 @@ check_transcode() {
   esac
 }
 
+# Закрытый образ и недоступная сеть выглядят похоже, а делать нужно разное
+explain_pull() {
+  local v image said
+  for v in MOVIXIO_IMAGE MOVIXIO_ABR_IMAGE; do
+    image="$(env_value "$v")"
+    [ -n "$image" ] || continue
+    said="$(docker pull -q "$image" 2>&1 || true)"
+    if grep -qiE 'unauthorized|denied' <<<"$said"; then
+      info "Ответы сохранены: когда образ откроют, просто запустите скрипт снова."
+      die "Образ $image закрыт: его должен открыть владелец. С вашим сервером всё в порядке"
+    fi
+  done
+}
+
 launch() {
   step "Загрузка и запуск"
   local what=(); if [ "${MOVIXIO_SKIP_PULL:-0}" = 1 ]; then what=(postgres); fi
-  compose pull ${what[@]+"${what[@]}"} || die "Не удалось скачать образы. Проверьте, что с сервера открываются ghcr.io и docker.io, и запустите скрипт снова"
+  if ! compose pull ${what[@]+"${what[@]}"}; then
+    explain_pull
+    die "Не удалось скачать образы. Проверьте, что с сервера открываются ghcr.io и docker.io, и запустите скрипт снова"
+  fi
   compose up -d --remove-orphans
   if wait_ready; then
     ok "Movixio работает"
@@ -1029,6 +1046,7 @@ parse_args() {
 }
 
 installed() { [ -f "$DIR/docker-compose.yaml" ] && [ -f "$DIR/.env" ]; }
+started()   { docker container inspect movixio >/dev/null 2>&1; }
 
 do_install() {
   accept_terms
@@ -1098,7 +1116,13 @@ main() {
     uninstall) do_uninstall ;;
     reconfigure) installed || die "Movixio не найден в $DIR"; do_install ;;
     install)
-      if installed; then
+      if installed && ! started; then
+        info "Настройки в $DIR уже есть, но Movixio не запущен: продолжаю с ними."
+        info "Ответить на вопросы заново: --reconfigure"
+        do_update
+        BIND="$(env_value MOVIXIO_BIND)"
+        finish
+      elif installed; then
         info "Movixio уже установлен в $DIR, поэтому выполняется обновление."
         info "Ответить на вопросы заново: --reconfigure"
         do_update

@@ -73,7 +73,9 @@ echo "$*" >> "$STUB_LOG"
 case "$*" in
   --version) echo "Docker version 0-stub" ;;
   *"--gpus"*) [ -e "$STUB_CTK" ] ;;
+  "pull -q"*) if [ -n "$STUB_DENIED" ]; then echo "Error response from daemon: error from registry: unauthorized"; exit 1; fi ;;
   *" pull"*) exit "${STUB_PULL:-0}" ;;
+  "container inspect"*) exit "${STUB_STARTED:-0}" ;;
 esac
 S
 stub curl <<'S'
@@ -206,6 +208,12 @@ part_again() {
   check "новые условия приняты" code 0
   STUB_PULL=1 run "" --update
   check "образы не скачались: понятная ошибка" has "Не удалось скачать образы"
+  STUB_PULL=1 STUB_DENIED=1 run "" --update
+  check "образ закрыт: сказано прямо" has "закрыт: его должен открыть владелец"
+  check "образ закрыт: сеть ни при чём" hasnt "Проверьте, что с сервера" "$T/out"
+  STUB_STARTED=1 run ""
+  check "прошлая установка не закончилась: продолжается" has "Movixio не запущен: продолжаю"
+  check "и показывает адрес" has ":$((PORT + 1))"
 }
 
 part_remove() {
