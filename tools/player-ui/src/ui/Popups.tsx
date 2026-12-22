@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import {
   actions, airedEpisode, back, cardSeasons, episodes, extras, field, fullEpisodes, genericName, openPanelMenu, ownMenu,
-  pick, playEpisode, playingEpisode, refresh, runExtra, searchEpisode, seasonMeta, storage, t, watchedPercent,
+  pick, pickTrack, playEpisode, playingEpisode, runExtra, searchEpisode, seasonMeta, storage, t, watchedPercent,
   type Episode, type Menu, type MenuItem, type SeasonMeta, type Snapshot,
 } from '../lampa/bridge';
 import { stopCast } from '../lampa/cast';
@@ -152,14 +152,28 @@ const SUB_SIZES: [string, string, string][] = [
   ['large', 'settings_param_subtitles_size_bigger', 'Крупный'],
 ];
 
-export function AudioSubsPopup({ onClose }: { onClose(): void }) {
+export function AudioSubsPopup({ lists, onClose }: { /** Snapshot.lists */ lists: number; onClose(): void }) {
   const [tracks, setTracks] = useState<Menu | null>(() => openPanelMenu('tracks'));
   const [subs, setSubs] = useState<Menu | null>(() => openPanelMenu('subs'));
   const [size, setSize] = useState(() => storage('subtitles_size', 'normal'));
 
-  const choose = (m: Menu, set: (m: Menu) => void) => (it: MenuItem) => {
-    const r = pick(m, it);
-    set('next' in r ? r.next : 'stay' in r ? r.stay : refresh(m));
+  // the lists change under an open popup; the wait skips the stream's own list, which is replaced at once
+  const seen = useRef(lists);
+  useEffect(() => {
+    if (seen.current === lists) return undefined;
+    const timer = setTimeout(() => {
+      seen.current = lists;
+      const audio = openPanelMenu('tracks');
+      const text = openPanelMenu('subs');
+      if (audio) setTracks(audio);
+      if (text) setSubs(text);
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [lists]);
+
+  const choose = (name: 'tracks' | 'subs', set: (m: Menu) => void) => (it: MenuItem) => {
+    const m = pickTrack(name, it);
+    if (m) set(m);
   };
 
   if (!tracks && !subs) {
@@ -170,13 +184,13 @@ export function AudioSubsPopup({ onClose }: { onClose(): void }) {
       {tracks && (
         <div className="lpx-col">
           <div className="lpx-sect">Аудио</div>
-          <div className="lpx-scroll"><Rows menu={tracks} onPick={choose(tracks, setTracks)} label={trackLabel} tv="a" /></div>
+          <div className="lpx-scroll"><Rows menu={tracks} onPick={choose('tracks', setTracks)} label={trackLabel} tv="a" /></div>
         </div>
       )}
       {subs && (
         <div className="lpx-col">
           <div className="lpx-sect">Субтитры</div>
-          <div className="lpx-scroll"><Rows menu={subs} onPick={choose(subs, setSubs)} label={trackLabel} tv="s" /></div>
+          <div className="lpx-scroll"><Rows menu={subs} onPick={choose('subs', setSubs)} label={trackLabel} tv="s" /></div>
           <div className="lpx-sizes">
             <span className="lpx-sizes__label">Размер</span>
             <span className="lpx-seg" role="radiogroup" aria-label="Размер субтитров">

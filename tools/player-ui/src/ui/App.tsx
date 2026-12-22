@@ -818,7 +818,7 @@ export function App() {
       {phone && popup && (
         <div className={cls('lpx-scrim', leaving && 'is-leaving')} onClick={(e) => { e.stopPropagation(); closePopup(); }} />
       )}
-      {popup === 'audio' && <AudioSubsPopup onClose={tv ? closeTv : closePopup} />}
+      {popup === 'audio' && <AudioSubsPopup lists={s.lists} onClose={tv ? closeTv : closePopup} />}
       {popup === 'settings' && <SettingsPopup quality={s.quality} hasFlow={s.hasFlow} onDone={tv ? closeTv : closePopup} tvBack={tv ? popBack : undefined} />}
       {popup === 'episodes' && (tv ? <EpisodesTv title={s.title} onDone={closeTv} /> : <EpisodesPopup title={s.title} onDone={closePopup} />)}
       {popup === 'cast' && <CastPopup s={s} onClose={closePopup} />}

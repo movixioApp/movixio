@@ -94,6 +94,8 @@ export interface Snapshot {
   logo: string;
   hasTracks: boolean;
   hasSubs: boolean;
+  /** Goes up when the player gets a new list of audio tracks or subtitles: an open menu reads it again. */
+  lists: number;
   quality: string;
   hasFlow: boolean;
   hasPlaylist: boolean;
@@ -121,7 +123,7 @@ export interface Snapshot {
 
 const initial: Snapshot = {
   open: false, paused: true, loading: false, ended: false, time: 0, duration: 0, buffered: 0, volume: 1,
-  muted: false, rate: 1, title: '', info: '', name: '', logo: '', hasTracks: false, hasSubs: false,
+  muted: false, rate: 1, title: '', info: '', name: '', logo: '', hasTracks: false, hasSubs: false, lists: 0,
   quality: '', hasFlow: false, hasPlaylist: false, canNext: false, canPrev: false, nextTitle: '', nextImg: '',
   pip: false, fullscreen: false, skip: null, marks: [], cast: 'none', castDevice: '', remote: false, poster: '', hdr: '', together: null, notice: null,
 };
@@ -232,6 +234,26 @@ function capture(fn: () => void): Menu | null {
   return p ? toMenu(p) : null;
 }
 
+// A new audio track is a new stream, and the player then gets new lists of tracks and subtitles. A menu that is open
+// at that moment must follow: Lampa takes the old mark off in its current list only.
+function hookLists() {
+  const P = Lampa.PlayerPanel;
+  if (!P || P.__lpx) return;
+  const renewed = () => set({ lists: state.lists + 1 });
+  for (const name of ['setTracks', 'setSubs']) {
+    const orig = P[name];
+    if (typeof orig !== 'function') continue;
+    P[name] = function () {
+      const r = orig.apply(this, arguments as any);
+      renewed();
+      return r;
+    };
+  }
+  // the stream's own subtitles reach the panel past setSubs
+  Lampa.PlayerVideo.listener.follow('subs', renewed);
+  P.__lpx = true;
+}
+
 /** Re-read a menu after its items changed (a pick updates Lampa's own item objects). */
 export function refresh(m: Menu): Menu {
   return toMenu(m.params);
@@ -291,6 +313,16 @@ export function openPanelMenu(name: 'tracks' | 'subs' | 'quality' | 'flow' | 'se
   const btn = panelButton(name);
   if (!btn) return null;
   return capture(() => btn.trigger('hover:enter'));
+}
+
+/** A pick in the audio or subtitle menu, made in the list the player has now; returns that list with its new mark. */
+export function pickTrack(name: 'tracks' | 'subs', item: MenuItem): Menu | null {
+  const m = openPanelMenu(name);
+  if (!m) return null;
+  const now = m.items.find((x) => x.title === item.title);
+  if (!now) return m;
+  const r = pick(m, now);
+  return 'next' in r ? r.next : 'stay' in r ? r.stay : refresh(m);
 }
 
 export interface Extra {
@@ -943,6 +975,7 @@ let nameSeq = 0;
 /** A play started (also every episode switch) with our UI on. */
 export function attach(data: any, player: HTMLElement) {
   hookSelect();
+  hookLists();
   W.lampac_player_ui_active = true;
   const tt = titleOf(data);
   playingCard = tt.card;
@@ -988,7 +1021,7 @@ export function detach() {
   remote = null;
   pendingSeek = -1;
   // the receiver outlives the player: its state stays for the next one
-  set({ ...initial, cast: state.cast, castDevice: state.castDevice });
+  set({ ...initial, lists: state.lists, cast: state.cast, castDevice: state.castDevice });
 }
 
 /** The small window: the app's own, else the browser's (Android's WebView has none). */

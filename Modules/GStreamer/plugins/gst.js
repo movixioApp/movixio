@@ -197,7 +197,7 @@
 
     var _gstProbes = {};       // сырой /ts/ -> проба /gst/ (дорожки)
     var _gstRawByTask = {};    // id задачи /gst/ -> сырой /ts/
-    var _gstTracksSeq = 0, _gstSwitchSeek = 0;
+    var _gstTracksSeq = 0, _gstSwitchSeek = 0, _gstSwitchSeq = 0, _gstSwitching = false, _gstList = null;
     var _gstSubs = null, _gstKeepSub = -1;   // субтитры текущего потока; номер включённых на время смены дорожки
 
     function gstAudioOf(url) {
@@ -260,6 +260,12 @@
             var audios = gstAudioTracks(probe);
             if (audios.length < 2) return;
             var selected = gstAudioOf(url);
+            // тот же поток (canplay приходит и после каждой перемотки): тот же список. Новый список под открытым меню
+            // оставлял в нём две галочки: Lampa снимает отметку в текущем списке, а ставит в том, что на экране
+            if (_gstList && _gstList.url === url) {
+                try { Lampa.PlayerPanel.setTracks(_gstList.tracks); } catch (e) {}
+                return;
+            }
             var tracks = audios.map(function (t, i) {
                 var it = formatAudioItem(t, i);
                 var lang = (t.language && !/^(und|unk)$/i.test(t.language)) ? String(t.language).toUpperCase() : '';
@@ -268,25 +274,37 @@
                     name: lang ? '' : it.title,
                     label: lang ? it.title : '',
                     extra: { fourCC: t.isAAC ? 'AAC' : (/^audio\/mpeg$/i.test(t.capsName || '') ? 'MP3' : nameAudioCodec(t.capsName)), channels: t.channels || 0 },
-                    ignore_translate: true,
-                    selected: i === selected
+                    ignore_translate: true
                 };
                 // панель включает дорожку через enabled = true (как у дорожек hls.js)
                 Object.defineProperty(track, 'enabled', {
-                    set: function (v) { if (v && i !== selected) { selected = i; switchGstAudio(raw, i); } },
+                    set: function (v) {
+                        if (!v || i === selected) return;
+                        var before = selected;
+                        selected = i;
+                        switchGstAudio(raw, i, function () {   // не переключилась: играет прежняя, отметка снова на ней
+                            selected = before;
+                            useGstAudio(raw, before);
+                            try { Lampa.PlayerPanel.setTracks(tracks); } catch (e) {}
+                        });
+                    },
+                    get: function () { return i === selected; }
+                });
+                // отметка в меню: всегда одна и у той дорожки, что играет
+                Object.defineProperty(track, 'selected', {
+                    enumerable: true,
+                    set: function () {},
                     get: function () { return i === selected; }
                 });
                 return track;
             });
+            _gstList = { url: url, tracks: tracks };
             try { Lampa.PlayerPanel.setTracks(tracks); } catch (e) {}
         });
     }
 
-    function switchGstAudio(raw, idx) {
-        var pd = Lampa.Player.playdata();
-        var v = Lampa.PlayerVideo.video && Lampa.PlayerVideo.video();
-        var t = v && v.currentTime > 1 ? v.currentTime : 0;
-        var start = gstStartUrl(raw, idx);
+    // выбранная озвучка: для этого файла, для сжатия на сервере и для следующих серий
+    function useGstAudio(raw, idx) {
         rememberGstAudio(raw, idx);
         try { if (window.lampac_abr && window.lampac_abr.setAudio) window.lampac_abr.setAudio(idx); } catch (e) {}
         // следующие серии — с той же озвучкой
@@ -296,15 +314,32 @@
                     p.url = p.url.replace(/([?&]audio=)\d+/, '$1' + idx);
             });
         } catch (e) {}
+    }
+
+    function stopGstSwitch() {
+        if (!_gstSwitching) return;
+        _gstSwitching = false;
+        try { Lampa.Loading.stop(); } catch (e) {}
+    }
+
+    function switchGstAudio(raw, idx, fail) {
+        var pd = Lampa.Player.playdata();
+        var v = Lampa.PlayerVideo.video && Lampa.PlayerVideo.video();
+        var t = v && v.currentTime > 1 ? v.currentTime : 0;
+        var start = gstStartUrl(raw, idx), seq = ++_gstSwitchSeq;
+        useGstAudio(raw, idx);
+        _gstSwitching = true;
         try { Lampa.Loading.start(function () {}, 'Смена дорожки…'); } catch (e) {}
         // start.m3u8 создаёт задачу и редиректит на её master.m3u8: узнаём id (heartbeat держит задачу на паузе)
         var xhr = new XMLHttpRequest();
         xhr.open('GET', start, true);
         xhr.timeout = 60000;
         xhr.onloadend = function () {
-            try { Lampa.Loading.stop(); } catch (e) {}
+            if (seq !== _gstSwitchSeq) return;   // уже выбрана другая дорожка или плеер закрыт
+            stopGstSwitch();
             if (xhr.status !== 200) {
                 try { Lampa.Noty.show('Не удалось переключить дорожку' + (xhr.responseText ? ': ' + String(xhr.responseText).slice(0, 120) : '')); } catch (e) {}
+                fail();
                 return;
             }
             var url = start, id = gstTaskOf(xhr.responseURL);
@@ -1576,7 +1611,7 @@
         Lampa.PlayerVideo.listener.follow('tracks', function () { setTimeout(showGstTracks, 0); });
         Lampa.PlayerVideo.listener.follow('canplay', function () { showGstTracks(); gstSwitchSeekCheck(); });
         Lampa.PlayerVideo.listener.follow('subs', function (e) { try { keepSubs(e && e.subs); } catch (x) {} });
-        Lampa.Player.listener.follow('destroy', function () { _gstTracksSeq++; _gstSwitchSeek = 0; _gstSubs = null; _gstKeepSub = -1; });
+        Lampa.Player.listener.follow('destroy', function () { _gstTracksSeq++; _gstSwitchSeq++; stopGstSwitch(); _gstSwitchSeek = 0; _gstList = null; _gstSubs = null; _gstKeepSub = -1; });
         // fork: API для abr.js (⚡ сжатие): «Оригинал» MKV-торрента идёт через /gst/ с выбранной дорожкой
         window.lampac_gst = { wants: gstWants, startUrl: gstStartUrl };
         try { allowAndroidBrowser(); } catch (e) {}
