@@ -211,7 +211,8 @@ part_again() {
   STUB_PULL=1 STUB_DENIED=1 run "" --update
   check "образ закрыт: сказано прямо" has "закрыт: его должен открыть владелец"
   check "образ закрыт: сеть ни при чём" hasnt "Проверьте, что с сервера" "$T/out"
-  STUB_STARTED=1 run ""
+  sed -i -E 's#^(MOVIXIO_IMAGE=.*)-server:alpha#\1:alpha#' "$MOVIXIO_DIR/.env"; STUB_STARTED=1 run ""
+  check "прежнее имя образа заменено" grep -q "^MOVIXIO_IMAGE=ghcr.io/.*-server:alpha$" "$MOVIXIO_DIR/.env"
   check "прошлая установка не закончилась: продолжается" has "Movixio не запущен: продолжаю"
   check "и показывает адрес" has ":$((PORT + 1))"
 }

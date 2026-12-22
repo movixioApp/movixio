@@ -11,7 +11,7 @@ set -Eeuo pipefail
 OWNER="movixioApp"
 REPO="movixio"
 TERMS_VERSION="2026-12-22"
-IMAGE="${MOVIXIO_IMAGE:-ghcr.io/${OWNER,,}/${REPO,,}:alpha}"   # адрес образа бывает только строчными
+IMAGE="${MOVIXIO_IMAGE:-ghcr.io/${OWNER,,}/${REPO,,}-server:alpha}"   # адрес образа бывает только строчными
 ABR_IMAGE="${MOVIXIO_ABR_IMAGE:-ghcr.io/${OWNER,,}/${REPO,,}-abr:alpha}"   # перекодирование видео
 POSTGRES_IMAGE="postgres:18-alpine"
 DIR="${MOVIXIO_DIR:-/opt/movixio}"
@@ -1075,6 +1075,8 @@ do_update() {
     note_accepted
   fi
   step "Обновление"
+  # первые часы образ назывался короче и был закрыт
+  sed -i "s#^MOVIXIO_IMAGE=ghcr.io/${OWNER,,}/${REPO,,}:alpha\$#MOVIXIO_IMAGE=$IMAGE#" "$DIR/.env"
   PORT="$(env_value MOVIXIO_PORT)"
   RAM_MB="$(ram_mb)"
   if [ "$RAM_MB" -lt "$LIGHT_RAM_MB" ]; then LIGHT=1; fi

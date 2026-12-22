@@ -10,9 +10,11 @@ trap 'rm -rf "$T"; docker exec -u 0 movixio rm -f "/lampac/wwwroot/$CLIP" || tru
 
 fail() { echo "✗ $*" >&2; docker logs --tail 30 movixio-abr >&2; exit 1; }
 get()  { curl -fsS -m 120 "$@"; }
+# grep -q закрывает поток раньше curl, и pipefail принимает это за ошибку: сначала ответ целиком
+has()  { local body; body="$(get "$1")" && grep -qF -- "$2" <<< "$body"; }
 
 echo "Работает: $(get "$SITE/abr/health")"
-get "$SITE/abr/abr.js" | grep -qF "'$SITE/abr/'" || fail "abr.js не знает адрес сервера"
+has "$SITE/abr/abr.js" "'$SITE/abr/'" || fail "abr.js не знает адрес сервера"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$SITE/abr/status")" = 404 ] || fail "внутренний адрес /abr/status открыт"
 
 # серый кадр яркостью 203 нита: так в HDR выглядит обычный белый лист
@@ -25,12 +27,12 @@ docker cp movixio-abr:/tmp/clip.mp4 "$T/clip.mp4" || fail "ролик не со�
 docker cp "$T/clip.mp4" "movixio:/lampac/wwwroot/$CLIP"
 docker exec -u 0 movixio chmod 644 "/lampac/wwwroot/$CLIP"
 
-get "$SITE/abr/info?src=$SITE/$CLIP" | grep -q '"hdr": true' || fail "HDR не распознан"
+has "$SITE/abr/info?src=$SITE/$CLIP" '"hdr": true' || fail "HDR не распознан"
 get "$SITE/abr/master.m3u8?src=$SITE/$CLIP" > "$T/master.m3u8"
 grep -q 'NAME="Русский"' "$T/master.m3u8" || fail "нет звуковой дорожки: $(cat "$T/master.m3u8")"
 
 for track in $(grep -oE 's/[0-9a-f]{20}/[va][0-9]+' "$T/master.m3u8"); do
-  get "$SITE/abr/$track.m3u8" | grep -q '#EXT-X-ENDLIST' || fail "$track: нет списка кусков"
+  has "$SITE/abr/$track.m3u8" '#EXT-X-ENDLIST' || fail "$track: нет списка кусков"
   for n in 2 0; do                                  # сначала перемотка вперёд, потом назад
     get "$SITE/abr/$track/$n.ts" -o "$T/$n.ts" || fail "$track/$n: кусок не получен"
     docker cp "$T/$n.ts" movixio-abr:/tmp/part.ts

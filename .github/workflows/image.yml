@@ -102,7 +102,7 @@ jobs:
       - uses: docker/metadata-action@v6.2.0
         id: meta
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ghcr.io/${{ github.repository }}-server
           tags: |
             type=raw,value=alpha
             type=ref,event=tag
@@ -137,3 +137,11 @@ jobs:
           push: true
           tags: ${{ steps.abr.outputs.tags }}
           labels: ${{ steps.abr.outputs.labels }}
+      # установщик скачивает образы без входа
+      - name: Образы открыты для всех
+        run: |
+          docker logout ghcr.io
+          for image in server abr; do
+            docker manifest inspect "ghcr.io/${GITHUB_REPOSITORY,,}-$image:alpha" >/dev/null
+            echo "$image: открыт"
+          done
