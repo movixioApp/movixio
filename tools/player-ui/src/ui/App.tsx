@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { isTv } from '../dl/util';
+import { N, T } from '../i18n';
 import { actions, field, keysAllowed, storage, store, type Snapshot } from '../lampa/bridge';
 import { startCast } from '../lampa/cast';
 import * as I from './icons';
@@ -73,7 +74,7 @@ function LabelBtn({ label, icon, onClick, active, long }: { label: string; icon:
 function TogetherBtn({ s, active, onOpen, tip }: { s: Snapshot; active: boolean; onOpen(): void; tip?: 'start' | 'mid' | 'end' }) {
   const t = s.together;
   if (!t || s.remote) return null;
-  const label = t.busy ? 'Создаём комнату' : t.inRoom ? 'Смотрим вместе: ' + t.viewers : 'Смотреть вместе';
+  const label = t.busy ? T('Создаём комнату') : t.inRoom ? T('Смотрим вместе: {n}', { n: t.viewers }) : T('Смотреть вместе');
   return (
     <Btn
       label={label}
@@ -98,7 +99,8 @@ const playLockedOf = (s: Snapshot) => lockedOf(s) && !(s.together!.playing && s.
 function CastBtn({ s, active, onOpen, tip }: { s: Snapshot; active: boolean; onOpen(): void; tip?: 'start' | 'mid' | 'end' }) {
   if (s.cast === 'none') return null;
   const on = s.cast === 'on';
-  const label = on ? 'Трансляция на ' + (s.castDevice || 'устройство') : s.cast === 'connecting' ? 'Подключение к устройству' : 'Транслировать на устройство';
+  const label = on ? (s.castDevice ? T('Трансляция на {device}', { device: s.castDevice }) : T('Трансляция на устройство'))
+    : s.cast === 'connecting' ? T('Подключение к устройству') : T('Транслировать на устройство');
   return (
     <Btn
       label={label}
@@ -120,7 +122,7 @@ function CastScreen({ s }: { s: Snapshot }) {
       {s.poster && <div className="lpx-cast__bg" style={{ backgroundImage: 'url(' + JSON.stringify(s.poster) + ')' }} />}
       <div className="lpx-cast__box">
         <span className="lpx-cast__ico"><I.Cast on /></span>
-        <div className="lpx-cast__label">{s.loading ? 'Загрузка на устройстве' : 'Трансляция на устройство'}</div>
+        <div className="lpx-cast__label">{s.loading ? T('Загрузка на устройстве') : T('Трансляция на устройство')}</div>
         <div className="lpx-cast__device">{s.castDevice || 'Chromecast'}</div>
       </div>
     </div>
@@ -145,7 +147,7 @@ function TopBar({ s, tv }: { s: Snapshot; tv?: boolean }) {
   const [broken, setBroken] = useState('');
   return (
     <div className="lpx-top">
-      {!tv && <Btn label="Закрыть" className="lpx-close" tip="start" onClick={actions.close}><I.Close /></Btn>}
+      {!tv && <Btn label={T('Закрыть')} className="lpx-close" tip="start" onClick={actions.close}><I.Close /></Btn>}
       <div className="lpx-title">
         {s.logo && broken !== s.logo
           ? <img className="lpx-title__logo" src={s.logo} alt={s.title} onError={() => setBroken(s.logo)} />
@@ -163,8 +165,8 @@ function PhoneTop({ s, menuOpen, castOpen, togetherOpen, onMenu, onCast, onToget
   return (
     <div className="lpx-top lpx-top--phone">
       <div className="lpx-group">
-        <Btn label="Закрыть" onClick={actions.close}><I.Close /></Btn>
-        {s.pip && !s.remote && <Btn label="Картинка в картинке" onClick={actions.pip}><I.Pip /></Btn>}
+        <Btn label={T('Закрыть')} onClick={actions.close}><I.Close /></Btn>
+        {s.pip && !s.remote && <Btn label={T('Картинка в картинке')} onClick={actions.pip}><I.Pip /></Btn>}
       </div>
       <div className="lpx-title">
         <div className="lpx-title__text">{s.title}</div>
@@ -173,17 +175,17 @@ function PhoneTop({ s, menuOpen, castOpen, togetherOpen, onMenu, onCast, onToget
       <div className="lpx-group lpx-group--end">
         <TogetherBtn s={s} active={togetherOpen} onOpen={onTogether} />
         <CastBtn s={s} active={castOpen} onOpen={onCast} />
-        <Btn label="Настройки" pop expanded={menuOpen} onClick={onMenu} className={menuOpen ? 'is-active' : ''}><I.More /></Btn>
+        <Btn label={T('Настройки')} pop expanded={menuOpen} onClick={onMenu} className={menuOpen ? 'is-active' : ''}><I.More /></Btn>
       </div>
     </div>
   );
 }
 
 const WATCH: Record<string, string> = {
-  intro: 'Смотреть заставку',
-  recap: 'Смотреть',
-  credits: 'Смотреть титры',
-  preview: 'Смотреть',
+  intro: N('Смотреть заставку'),
+  recap: N('Смотреть'),
+  credits: N('Смотреть титры'),
+  preview: N('Смотреть'),
 };
 
 function SkipPills({ s }: { s: Snapshot }) {
@@ -191,10 +193,10 @@ function SkipPills({ s }: { s: Snapshot }) {
   return (
     <div className="lpx-pills" key={s.skip.type}>
       <button type="button" tabIndex={-1} data-tv="pill-watch" className="lpx-pill lpx-pill--watch" onClick={(e) => { e.stopPropagation(); actions.dismissSkip(); }}>
-        {WATCH[s.skip.type] || 'Смотреть'}
+        {T(WATCH[s.skip.type] || WATCH.recap)}
       </button>
       <button type="button" tabIndex={-1} data-tv="pill-primary" className="lpx-pill lpx-pill--primary" onClick={(e) => { e.stopPropagation(); actions.skip(); }}>
-        Пропустить
+        {T('Пропустить')}
       </button>
     </div>
   );
@@ -219,7 +221,7 @@ function NextUp({ s, onHide }: { s: Snapshot; onHide(): void }) {
   return (
     <div className="lpx-pills lpx-pills--next">
       <button type="button" tabIndex={-1} data-tv="pill-watch" className="lpx-pill lpx-pill--watch" onClick={(e) => { e.stopPropagation(); if (s.skip && s.skip.type === 'credits') actions.dismissSkip(); onHide(); }}>
-        Смотреть титры
+        {T('Смотреть титры')}
       </button>
       <button
         type="button"
@@ -231,7 +233,7 @@ function NextUp({ s, onHide }: { s: Snapshot; onHide(): void }) {
       >
         <span className="lpx-pill__fill" />
         <I.NextEpisode />
-        <span>Следующая серия</span>
+        <span>{T('Следующая серия')}</span>
       </button>
     </div>
   );
@@ -267,19 +269,19 @@ function TvBar({ s, tracks, onOpen }: { s: Snapshot; tracks: boolean; onOpen(kin
       <div className="lpx-group">
         <TvBtn
           k="play"
-          label={s.paused ? 'Смотреть' : 'Пауза'}
+          label={s.paused ? T('Смотреть##плеер') : T('Пауза')}
           icon={s.paused ? <I.Play /> : <I.Pause />}
           className={playLockedOf(s) ? 'is-locked' : undefined}
           onClick={actions.playPause}
         />
-        {s.hasPlaylist && !locked && <TvBtn k="episodes" text label="Серии" icon={<I.Episodes />} onClick={() => onOpen('episodes')} />}
-        {tracks && <TvBtn k="audio" text label="Аудио и субтитры" icon={<I.AudioSubs />} onClick={() => onOpen('audio')} />}
+        {s.hasPlaylist && !locked && <TvBtn k="episodes" text label={T('Серии')} icon={<I.Episodes />} onClick={() => onOpen('episodes')} />}
+        {tracks && <TvBtn k="audio" text label={T('Аудио и субтитры')} icon={<I.AudioSubs />} onClick={() => onOpen('audio')} />}
       </div>
       <div className="lpx-group">
         {s.together && !s.remote && (
           <TvBtn
             k="together"
-            label={s.together.inRoom ? 'Смотрим вместе: ' + s.together.viewers : 'Смотреть вместе'}
+            label={s.together.inRoom ? T('Смотрим вместе: {n}', { n: s.together.viewers }) : T('Смотреть вместе')}
             className={cls('lpx-tgbtn', s.together.inRoom && 'is-on', s.together.busy && 'is-busy')}
             icon={<>
               <I.Together on={s.together.inRoom} />
@@ -288,8 +290,8 @@ function TvBar({ s, tracks, onOpen }: { s: Snapshot; tracks: boolean; onOpen(kin
             onClick={() => onOpen('together')}
           />
         )}
-        <TvBtn k="settings" label="Настройки" icon={<I.Settings />} onClick={() => onOpen('settings')} />
-        {s.canNext && !locked && <TvBtn k="next" label="Следующая серия" icon={<I.NextEpisode />} onClick={actions.next} />}
+        <TvBtn k="settings" label={T('Настройки')} icon={<I.Settings />} onClick={() => onOpen('settings')} />
+        {s.canNext && !locked && <TvBtn k="next" label={T('Следующая серия')} icon={<I.NextEpisode />} onClick={actions.next} />}
       </div>
     </div>
   );
@@ -697,7 +699,7 @@ export function App() {
   const filled = storage('player_size', 'default') === 'cover';
   const toggleFill = () => {
     actions.size(filled ? 'default' : 'cover');
-    setToast({ text: filled ? 'Кадр целиком' : 'Заполнить экран', n: Date.now() });
+    setToast({ text: filled ? T('Кадр целиком') : T('Заполнить экран'), n: Date.now() });
     wake();
   };
 
@@ -748,11 +750,11 @@ export function App() {
 
       {touch && (
         <div className="lpx-center">
-          <Btn label="Назад на 10 секунд" className={seekLock} onClick={() => { actions.seekBy(-10); wake(); }}><I.Back10 /></Btn>
-          <Btn label={s.paused ? 'Смотреть' : 'Пауза'} className={cls('lpx-btn--big', playLock)} onClick={() => { actions.playPause(); wake(); }}>
+          <Btn label={T('Назад на 10 секунд')} className={seekLock} onClick={() => { actions.seekBy(-10); wake(); }}><I.Back10 /></Btn>
+          <Btn label={s.paused ? T('Смотреть##плеер') : T('Пауза')} className={cls('lpx-btn--big', playLock)} onClick={() => { actions.playPause(); wake(); }}>
             {s.paused ? <I.Play /> : <I.Pause />}
           </Btn>
-          <Btn label="Вперёд на 10 секунд" className={seekLock} onClick={() => { actions.seekBy(10); wake(); }}><I.Forward10 /></Btn>
+          <Btn label={T('Вперёд на 10 секунд')} className={seekLock} onClick={() => { actions.seekBy(10); wake(); }}><I.Forward10 /></Btn>
         </div>
       )}
 
@@ -770,17 +772,17 @@ export function App() {
         ) : phone ? (
           <div className="lpx-bar">
             <div className="lpx-group">
-              {s.hasPlaylist && !locked && <LabelBtn label="Серии" icon={<I.Episodes />} active={sheetOpen('episodes')} onClick={() => toggle('episodes')} />}
-              {tracks && <LabelBtn label="Аудио и субтитры" long icon={<I.AudioSubs />} active={sheetOpen('audio')} onClick={() => toggle('audio')} />}
+              {s.hasPlaylist && !locked && <LabelBtn label={T('Серии')} icon={<I.Episodes />} active={sheetOpen('episodes')} onClick={() => toggle('episodes')} />}
+              {tracks && <LabelBtn label={T('Аудио и субтитры')} long icon={<I.AudioSubs />} active={sheetOpen('audio')} onClick={() => toggle('audio')} />}
             </div>
             <div className="lpx-group">
-              {!s.remote && <Btn label={filled ? 'Кадр целиком' : 'Заполнить экран'} onClick={toggleFill}><I.Fit filled={filled} /></Btn>}
+              {!s.remote && <Btn label={filled ? T('Кадр целиком') : T('Заполнить экран')} onClick={toggleFill}><I.Fit filled={filled} /></Btn>}
               {canFullscreen() && (
-                <Btn label={s.fullscreen ? 'Выйти из полноэкранного режима' : 'Во весь экран'} onClick={actions.fullscreen}>
+                <Btn label={s.fullscreen ? T('Выйти из полноэкранного режима') : T('Во весь экран')} onClick={actions.fullscreen}>
                   <I.Fullscreen exit={s.fullscreen} />
                 </Btn>
               )}
-              {s.canNext && !locked && <Btn label="Следующая серия" onClick={actions.next}><I.NextEpisode /></Btn>}
+              {s.canNext && !locked && <Btn label={T('Следующая серия')} onClick={actions.next}><I.NextEpisode /></Btn>}
             </div>
           </div>
         ) : (
@@ -788,26 +790,26 @@ export function App() {
             <div className="lpx-group">
               {!touch && (
                 <>
-                  <Btn label={s.paused ? 'Смотреть' : 'Пауза'} tip="start" className={playLock} onClick={actions.playPause}>
+                  <Btn label={s.paused ? T('Смотреть##плеер') : T('Пауза')} tip="start" className={playLock} onClick={actions.playPause}>
                     {s.paused ? <I.Play /> : <I.Pause />}
                   </Btn>
-                  <Btn label="Назад на 10 секунд" className={seekLock} onClick={() => actions.seekBy(-10)}><I.Back10 /></Btn>
-                  <Btn label="Вперёд на 10 секунд" className={seekLock} onClick={() => actions.seekBy(10)}><I.Forward10 /></Btn>
+                  <Btn label={T('Назад на 10 секунд')} className={seekLock} onClick={() => actions.seekBy(-10)}><I.Back10 /></Btn>
+                  <Btn label={T('Вперёд на 10 секунд')} className={seekLock} onClick={() => actions.seekBy(10)}><I.Forward10 /></Btn>
                   <VolumeControl volume={s.volume} muted={s.muted || level === 0} flash={volFlash} />
                 </>
               )}
-              {s.canNext && !locked && <Btn label="Следующая серия" tip={touch ? 'start' : 'mid'} onClick={actions.next}><I.NextEpisode /></Btn>}
+              {s.canNext && !locked && <Btn label={T('Следующая серия')} tip={touch ? 'start' : 'mid'} onClick={actions.next}><I.NextEpisode /></Btn>}
             </div>
             <div className="lpx-group">
-              {s.hasPlaylist && !locked && <Btn label="Серии" pop expanded={sheetOpen('episodes')} onClick={() => toggle('episodes')} className={sheetOpen('episodes') ? 'is-active' : ''}><I.Episodes /></Btn>}
+              {s.hasPlaylist && !locked && <Btn label={T('Серии')} pop expanded={sheetOpen('episodes')} onClick={() => toggle('episodes')} className={sheetOpen('episodes') ? 'is-active' : ''}><I.Episodes /></Btn>}
               {tracks && (
-                <Btn label="Аудио и субтитры" pop expanded={sheetOpen('audio')} onClick={() => toggle('audio')} className={sheetOpen('audio') ? 'is-active' : ''}><I.AudioSubs /></Btn>
+                <Btn label={T('Аудио и субтитры')} pop expanded={sheetOpen('audio')} onClick={() => toggle('audio')} className={sheetOpen('audio') ? 'is-active' : ''}><I.AudioSubs /></Btn>
               )}
-              <Btn label="Настройки" pop expanded={sheetOpen('settings')} onClick={() => toggle('settings')} className={cls('lpx-btn--gear', sheetOpen('settings') && 'is-active')}><I.Settings /></Btn>
+              <Btn label={T('Настройки')} pop expanded={sheetOpen('settings')} onClick={() => toggle('settings')} className={cls('lpx-btn--gear', sheetOpen('settings') && 'is-active')}><I.Settings /></Btn>
               <TogetherBtn s={s} active={sheetOpen('together')} onOpen={() => toggle('together')} />
               <CastBtn s={s} active={sheetOpen('cast')} onOpen={() => toggle('cast')} />
-              {s.pip && !touch && !s.remote && <Btn label="Картинка в картинке" onClick={actions.pip}><I.Pip /></Btn>}
-              <Btn label={s.fullscreen ? 'Выйти из полноэкранного режима' : 'Во весь экран'} tip="end" onClick={actions.fullscreen}>
+              {s.pip && !touch && !s.remote && <Btn label={T('Картинка в картинке')} onClick={actions.pip}><I.Pip /></Btn>}
+              <Btn label={s.fullscreen ? T('Выйти из полноэкранного режима') : T('Во весь экран')} tip="end" onClick={actions.fullscreen}>
                 <I.Fullscreen exit={s.fullscreen} />
               </Btn>
             </div>

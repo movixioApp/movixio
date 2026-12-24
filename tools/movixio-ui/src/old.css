@@ -1,0 +1,64 @@
+/* TVs whose browser has no grid (Chrome before 57: LG webOS 4.0, Samsung 2018), after tv.css. The settings' lines and
+   the search's two columns stand in the same places without it; nobody else reads this. */
+
+@supports not (display: grid) {
+  /* a param: the name and its hint in a column, the value and the chevron at the right */
+  body.mxu.mxu-tv .settings__body .settings-param {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: stretch;
+    padding-right: calc(520 * var(--u));
+  }
+
+  body.mxu.mxu-tv .settings__body .settings-param[data-type="toggle"] {
+    padding-right: calc(124 * var(--u));
+  }
+
+  body.mxu.mxu-tv .settings__body .settings-param__value {
+    position: absolute;
+    top: 50%;
+    right: calc(66 * var(--u));
+    max-width: calc(440 * var(--u));
+    transform: translateY(-50%);
+  }
+
+  body.mxu.mxu-tv .settings__body .settings-param[data-type="toggle"] .settings-param__value {
+    position: absolute;
+    right: calc(28 * var(--u));
+  }
+
+  body.mxu.mxu-tv .settings__body .settings-param[data-type="select"]::after,
+  body.mxu.mxu-tv .settings__body .settings-param[data-type="input"]::after,
+  body.mxu.mxu-tv .settings__body .settings-param[data-type="button"]::after,
+  body.mxu.mxu-tv .settings__body .settings-param[data-static]:not([data-type])::after {
+    position: absolute;
+    top: 50%;
+    right: calc(28 * var(--u));
+    margin-top: calc(-11 * var(--u));
+  }
+
+  /* search: the query, the keyboard and the last searches on the left, the sources and the rows on the right */
+  body.mxu.mxu-tv .search__body {
+    display: block;
+  }
+
+  body.mxu.mxu-tv .search__input,
+  body.mxu.mxu-tv .search__keypad,
+  body.mxu.mxu-tv .search__history {
+    float: left;
+    clear: left;
+    width: calc(820 * var(--u));
+  }
+
+  body.mxu.mxu-tv .search__sources,
+  body.mxu.mxu-tv .search__results {
+    margin-left: calc(884 * var(--u));
+  }
+
+  body.mxu.mxu-tv .search__body::after {
+    content: "";
+    display: block;
+    clear: both;
+  }
+}

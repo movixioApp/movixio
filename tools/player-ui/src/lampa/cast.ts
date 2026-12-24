@@ -10,6 +10,7 @@ import {
   actions, cardKey, describe, episodeName, notify, playingNow, posterOf, publish, remoteState, setRemote, store, type CastPhase,
 } from './bridge';
 import { installNativeCast } from './cast-native';
+import { placeText, T } from '../i18n';
 
 declare const Lampa: any;
 declare const cast: any;
@@ -180,7 +181,7 @@ async function prepare(e: Entry) {
   if (d.episode) {
     md = new m.TvShowMediaMetadata();
     md.seriesTitle = d.title;
-    md.title = d.name || episodeName(d.season, d.episode) || d.episode + ' серия';
+    md.title = d.name || episodeName(d.season, d.episode) || placeText(0, Number(d.episode) || 0);
     if (d.season) md.season = d.season;
     md.episode = d.episode;
   } else {
@@ -386,7 +387,7 @@ async function load(first: any, at: number, pl: any[], card: string, startTime: 
   } catch (e) {
     if (my !== gen) return;
     loading = false;
-    notify('Устройство не смогло открыть видео');
+    notify(T('Устройство не смогло открыть видео'));
     tick();
     return;
   }
@@ -516,7 +517,7 @@ function onStateChange() {
   const PS = chrome.cast.media.PlayerState;
   const IR = chrome.cast.media.IdleReason;
   if (rp.playerState !== PS.IDLE || !m) return;
-  if (m.idleReason === IR.ERROR) { notify('Устройство не смогло воспроизвести видео'); return; }
+  if (m.idleReason === IR.ERROR) { notify(T('Устройство не смогло воспроизвести видео')); return; }
   if (m.idleReason !== IR.FINISHED || !current) return;
   // the end of what the receiver had: the next episode, when the playlist has one
   save(current, last.duration, last.duration, true);
@@ -617,7 +618,7 @@ function onSession(e: any) {
   const st = e && e.sessionState;
   if (st === S.SESSION_STARTED || st === S.SESSION_RESUMED) onConnected();
   else if (st === S.SESSION_ENDED) onDisconnected();
-  else if (st === S.SESSION_START_FAILED) notify('Не удалось подключиться к устройству');
+  else if (st === S.SESSION_START_FAILED) notify(T('Не удалось подключиться к устройству'));
   phase();
 }
 
@@ -710,7 +711,7 @@ export function startCast() {
   if (!ctx) return;
   try {
     ctx.requestSession().then(() => { /* SESSION_STARTED does the rest */ }, (err: any) => {
-      if (err && err !== 'cancel') notify('Не удалось подключиться к устройству');
+      if (err && err !== 'cancel') notify(T('Не удалось подключиться к устройству'));
     });
   } catch (e) { /* not ready */ }
 }

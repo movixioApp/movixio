@@ -25,9 +25,18 @@
         return '{abr_base}';
     })();
 
+    // The viewer's language: tools/i18n/i18n.js, on our page before any plugin. A Lampa without it reads the Russian text.
+    function T(s, v) {
+        if (window.MxT) return window.MxT.T(s, v);
+        s = s.split('##')[0];
+        for (var k in v) s = s.split('{' + k + '}').join(v[k]);
+        return s;
+    }
+
     var LADDER = [1080, 720, 480];
-    var AUTO = '⚡ Авто';
-    var ORIG = 'Оригинал';
+    // player-ui tells our entries by these words (src/ui/quality.ts)
+    var AUTO = '⚡ ' + T('Авто');
+    var ORIG = T('Оригинал');
     var MODE_KEY = 'abr_mode';
     var WEAK_KEY = 'abr_weak_until';
     var WEAK_MS = 30 * 60 * 1000;
@@ -201,9 +210,9 @@
         } else {
             q[ORIG] = originalUrl(data);
         }
-        q[AUTO] = { url: data.abr.auto, label: 'под скорость сети' };
+        q[AUTO] = { url: data.abr.auto, label: T('под скорость сети') };
         for (var i = 0; i < LADDER.length; i++) {
-            q['⚡ ' + LADDER[i] + 'p'] = { url: abrUrl(data.abr.src, LADDER[i]), label: 'сжатие' };
+            q['⚡ ' + LADDER[i] + 'p'] = { url: abrUrl(data.abr.src, LADDER[i]), label: T('сжатие') };
         }
         data.quality = q;
         // the master is ready only after the server probed the source (a cold torrent can take a while)
@@ -319,14 +328,14 @@
             st.started = true;
             var now = Date.now();
             st.stalls = st.stalls.filter(function (t) { return now - t < 90000; });
-            if (st.stalls.length >= 2) switchToAbr('частая буферизация');
+            if (st.stalls.length >= 2) switchToAbr('stalls often');
         };
         st.onWaiting = function () {
             if (st.started && !v.seeking && !v.paused) st.waitAt = Date.now();
         };
         st.onSeeking = function () { st.waitAt = 0; };
         st.timer = setInterval(function () {
-            if (st.waitAt && !v.seeking && Date.now() - st.waitAt > 8000) switchToAbr('долгая буферизация');
+            if (st.waitAt && !v.seeking && Date.now() - st.waitAt > 8000) switchToAbr('a long stall');
         }, 1000);
         v.addEventListener('waiting', st.onWaiting);
         v.addEventListener('playing', st.onPlaying);
@@ -337,9 +346,9 @@
         var data = Lampa.Player.playdata && Lampa.Player.playdata();
         disarm();
         if (!data || !data.abr || isAbr(data.url)) return;
-        log('switch to ⚡ Авто:', reason);
+        log('switch to ⚡ auto:', reason);
         markWeak();
-        try { Lampa.Noty.show('Слабая сеть: включено адаптивное качество ⚡'); } catch (e) {}
+        try { Lampa.Noty.show(T('Слабая сеть: включено адаптивное качество ⚡')); } catch (e) {}
         // keep the "Оригинал" keys prefixed from now on (getUrlQuality must not pick them for the next episode)
         prepare(data);
         data.url = data.abr.auto;
@@ -356,7 +365,7 @@
         delete data.quality;
         data.abr_force = true;
         try { Lampa.Loading.stop(); } catch (e) {}
-        try { Lampa.Noty.show((reason ? reason + '. ' : '') + 'Включено ⚡ сжатие на сервере'); } catch (e) {}
+        try { Lampa.Noty.show((reason ? reason + '. ' : '') + T('Включено ⚡ сжатие на сервере')); } catch (e) {}
         try { Lampa.Player.close(); } catch (e) {}
         setTimeout(function () { Lampa.Player.play(data); }, 10);
         return true;
@@ -382,12 +391,12 @@
                 param: {
                     name: MODE_KEY,
                     type: 'select',
-                    values: { auto: 'Авто (слабая сеть)', always: 'Всегда', off: 'Выключено' },
+                    values: { auto: T('Авто (слабая сеть)'), always: T('Всегда'), off: T('Выключено') },
                     'default': 'auto'
                 },
                 field: {
-                    name: 'Адаптивное качество ⚡',
-                    description: 'Сервер перекодирует видео на видеокарте (1080/720/480) и подстраивает качество под скорость сети'
+                    name: T('Адаптивное качество ⚡'),
+                    description: T('Сервер перекодирует видео на видеокарте (1080/720/480) и подстраивает качество под скорость сети')
                 }
             });
         }

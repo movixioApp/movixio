@@ -58,6 +58,10 @@
 
   var Network = Lampa.Reguest;
 
+  function unknownVoice() {
+    return window.MxT ? window.MxT.T('Неизвестно') : 'Неизвестно';
+  }
+
   function component(object) {
     // ── state & UI scaffold ──
     var comp = this;
@@ -1301,8 +1305,8 @@
             choice.voice_name ||
             (filter_find.voice[0] ? filter_find.voice[0].title : false) ||
             element.voice_name ||
-            (serial ? 'Неизвестно' : element.text) ||
-            'Неизвестно';
+            (serial ? unknownVoice() : element.text) ||
+            unknownVoice();
           if (element.quality) {
             element.qualitys = element.quality;
             element.quality = Lampa.Arrays.getKeys(element.quality)[0];
@@ -1356,14 +1360,18 @@
           } else if (object.movie.release_date && fully) {
             info.push(escapeHtml(Lampa.Utils.parseTime(object.movie.release_date).full));
           }
-          if (!serial && object.movie.tagline && element.info.length < 30) info.push(escapeHtml(object.movie.tagline));
+          var tagline = !serial && element.info.length < 30 ? object.movie.tagline : '';
+          var dot = '<span class="online-prestige-split">●</span>';
           if (element.info) info.push(escapeHtml(element.info));
           if (info.length)
             element.info = info
               .map(function (i) {
                 return '<span>' + i + '</span>';
               })
-              .join('<span class="online-prestige-split">●</span>');
+              .join(dot);
+          // the last one and the first to give way: where there is little room the date and the voice stay whole
+          if (tagline)
+            element.info += '<span class="online-prestige__tagline">' + (info.length ? dot : '') + escapeHtml(tagline) + '</span>';
           var html = Lampa.Template.get('lampac_prestige_full', {
             title: escapeHtml(element.title),
             time: element.time,
@@ -2060,7 +2068,7 @@
       },
       lampac_no_watch_history: {
         ru: 'Нет истории просмотра',
-        en: 'No browsing history',
+        en: 'Not watched yet',
         uk: 'Немає історії перегляду',
         zh: '没有浏览历史'
       },
@@ -2341,6 +2349,11 @@
         '  -webkit-line-clamp: 1;',
         '  line-clamp: 1;',
         '  -webkit-box-orient: vertical;',
+        '}',
+        '.online-prestige__info > .online-prestige__tagline {', // so much that the others lose less than a pixel's part
+        '  -webkit-flex-shrink: 99999;',
+        '  -ms-flex-negative: 99999;',
+        '  flex-shrink: 99999;',
         '}',
         '.online-prestige__quality {',
         '  padding-left: 1em;',

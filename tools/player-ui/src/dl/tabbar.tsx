@@ -2,8 +2,9 @@
 // own bottom bar with other contents: the same element (Lampa's layout keeps every page above it, and beside it in
 // landscape, where it stands on the right) and the same floating panel (Lampa's glass style when that is on).
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { N, T } from '../i18n';
 import { active, overall, useDl } from './native';
 import { downloadsOnTop, openDownloads } from './page';
 import { Ring } from './ui';
@@ -31,15 +32,32 @@ const ICONS: Record<Tab, ReactNode> = {
   ),
 };
 
-const LABELS: Record<Tab, string> = { main: 'Главная', search: 'Поиск', downloads: 'Загрузки', mine: 'Моё', more: 'Ещё' };
+const LABELS: Record<Tab, string> = { main: N('Главная'), search: N('Поиск'), downloads: N('Загрузки'), mine: N('Моё'), more: N('Ещё') };
+
+function page(): any {
+  try {
+    return Lampa.Activity.active() || {};
+  } catch (e) {
+    return {};
+  }
+}
 
 function component(): string {
-  try {
-    const a = Lampa.Activity.active();
-    return (a && a.component) || '';
-  } catch (e) {
-    return '';
-  }
+  return page().component || '';
+}
+
+/** Something of Lampa's lies over the page. */
+function covered(): boolean {
+  return /\b(?:settings|search|selectbox|menu)--open\b/.test(document.body.className);
+}
+
+/** The tab of the open page pressed once more: the page goes to its top. */
+function pageTop() {
+  const list = document.querySelector('.activity--active .scroll:not(.scroll--horizontal)') as HTMLElement | null;
+  if (!list || !list.scrollTop) return;
+  if (list.scrollTop > window.innerHeight * 4) list.scrollTop = window.innerHeight * 2; // it does not run past for seconds
+  const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  list.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
 }
 
 /** The tab of a page, '' for a page of none (a film, a category: the last tab stays lit). */
@@ -62,18 +80,21 @@ function go(tab: Tab) {
   const c = component();
   try {
     if (tab === 'main') {
-      if (c === 'main') return;
+      if (c === 'main') return covered() ? undefined : pageTop();
       if (!menuItem('main')) {
         const src = Lampa.Storage.field('source');
         Lampa.Activity.push({ url: '', title: Lampa.Lang.translate('title_main'), component: 'main', source: src });
       }
     } else if (tab === 'search') {
-      Lampa.Search.open();
+      const open = document.body.classList.contains('search--open'); // a second one lay over the first, empty
+      if (open) (document.querySelector('.search .simple-keyboard-input') as HTMLElement | null)?.focus();
+      else Lampa.Search.open();
     } else if (tab === 'downloads') {
       if (!downloadsOnTop()) openDownloads();
+      else if (!covered()) pageTop();
     } else if (tab === 'mine') {
-      if (MINE.indexOf(c) >= 0) return;
-      if (!menuItem('favorite')) Lampa.Activity.push({ url: '', title: 'Избранное', component: 'bookmarks', page: 1 });
+      if (MINE.indexOf(c) >= 0) return covered() ? undefined : pageTop();
+      if (!menuItem('favorite')) Lampa.Activity.push({ url: '', title: T('Избранное'), component: 'bookmarks', page: 1 });
     } else {
       Lampa.Menu.toggle();
     }
@@ -111,22 +132,35 @@ function useUnread(): boolean {
 }
 
 function TabBar() {
-  const [tab, setTab] = useState<Tab | ''>(tabOf(component()) || 'main');
+  const [tab, light] = useState<Tab | ''>(tabOf(component()) || 'main');
+  const lit = useRef(tab);
+  const setTab = (t: Tab) => {
+    lit.current = t;
+    light(t);
+  };
   const unread = useUnread();
   useEffect(() => {
     const update = () => {
-      const c = component();
+      const a = page();
+      const c = a.component || '';
       const t = tabOf(c);
       if (t) setTab(t);
+      else if (a.activity) { // a page of no tab stays with the one it was opened from, after «Назад» as well
+        if (a.activity.mxdTab) setTab(a.activity.mxdTab);
+        else a.activity.mxdTab = lit.current;
+        const back = (window as any).MxBack; // the site's look: «Назад» leads to the search from here
+        if (back && back.searched && back.searched(a)) light('search');
+      }
       document.body.classList.toggle('mx-can-back', !!c && ROOTS.indexOf(c) < 0);
       document.body.classList.toggle('mx-page-dl', c === 'movixio_downloads'); // it has a large title of its own
     };
-    // a page opened from the menu belongs to "Ещё"; Главная and Избранное there are tabs of their own
+    // a page opened from the menu belongs to "Ещё" (or to the tab the design plugin opens it from: a chip on
+    // Главная); Главная and Избранное there are tabs of their own
     const menu = (e: any) => {
       if (!e || e.type !== 'action') return;
       if (e.action === 'main') setTab('main');
       else if (e.action === 'favorite' || e.action === 'history') setTab('mine');
-      else if (e.action) setTab('more');
+      else if (e.action) setTab(((window as any).MovixioTab as Tab) || 'more');
     };
     const activity = () => setTimeout(update, 0);
     Lampa.Listener.follow('activity', activity);
@@ -148,7 +182,7 @@ function TabBar() {
   };
 
   return (
-    <nav className="navigation-bar__body mxd-tabs" aria-label="Разделы">
+    <nav className="navigation-bar__body mxd-tabs" aria-label={T('Разделы')}>
       {(['main', 'search', 'downloads', 'mine', 'more'] as Tab[]).map((t) => (
         <button key={t} type="button" className={'mxd-tab' + (tab === t ? ' is-on' : '')} aria-current={tab === t ? 'page' : undefined}
           onClick={() => press(t)}>
@@ -156,7 +190,7 @@ function TabBar() {
             {t === 'downloads' ? <DownloadsIcon /> : ICONS[t]}
             {t === 'more' && unread && <span className="mxd-tab__dot" />}
           </span>
-          <span className="mxd-tab__label">{LABELS[t]}</span>
+          <span className="mxd-tab__label">{T(LABELS[t])}</span>
         </button>
       ))}
     </nav>
@@ -165,12 +199,14 @@ function TabBar() {
 
 /** The keyboard takes the bottom of the screen: the bar steps aside instead of riding on top of it. */
 function watchKeyboard(bar: HTMLElement) {
-  let tallest = { portrait: 0, landscape: 0 };
+  const tall: Record<number, number> = {}; // the window's height without a keyboard, by its width
   const check = () => {
-    const key = window.innerWidth > window.innerHeight ? 'landscape' : 'portrait';
+    const w = window.innerWidth;
     const h = window.innerHeight;
-    if (h > tallest[key]) tallest = { ...tallest, [key]: h };
-    const kb = h < tallest[key] * 0.75;
+    // a keyboard is there while a text field has the focus: a lower window without one is a turned or a shared screen
+    const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '');
+    if (!typing || !(tall[w] > h)) tall[w] = h;
+    const kb = h < tall[w] * 0.75;
     if (bar.classList.contains('is-hidden') !== kb) {
       bar.classList.toggle('is-hidden', kb);
       try { Lampa.Layer.update(); } catch (e) { /* older Lampa */ }

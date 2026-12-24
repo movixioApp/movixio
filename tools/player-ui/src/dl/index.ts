@@ -7,18 +7,23 @@ import { AT_HOME } from '../home';
 import { hasNative, initNative } from './native';
 import { initOnline } from './online';
 import { registerPage } from './page';
+import { askServer } from './server';
 import { initShell } from './shell';
-import { initTorrents } from './torrent';
+import { fileDownloads, initTorrents } from './torrent';
 import { startWebEngine } from './web/engine';
-import { offerInstall, pwaHead, webDownloads } from './web/pwa';
+import { appleMobile, offerInstall, pwaHead, webDownloads } from './web/pwa';
 
-function start() {
-  if ((window as any).movixio_dl) return;
-  (window as any).movixio_dl = true;
+function addCss() {
   const style = document.createElement('style');
   style.id = 'mxd-css';
   style.textContent = css;
   document.head.appendChild(style);
+}
+
+function start() {
+  if ((window as any).movixio_dl) return;
+  (window as any).movixio_dl = true;
+  addCss();
   initNative();
   registerPage();
   initOnline();
@@ -26,16 +31,24 @@ function start() {
   initShell();
 }
 
-/** A server without the download service has no /dl/ (404): no download buttons there. A page our service worker
- *  already runs, or one that cannot reach the server (an offline start), counts as having it. */
+/** A server without the download service has no /dl/ (404). A page our service worker already runs counts as having
+ *  it: its downloads are here, whatever the server says today, and an offline start must not wait for an answer. */
 async function hasService(): Promise<boolean> {
+  const asked = askServer();
   try {
     if (navigator.serviceWorker && navigator.serviceWorker.controller) return true;
-    const r = await fetch('/dl/sw.js', { method: 'HEAD', cache: 'no-store' });
-    return r.status !== 404;
-  } catch (e) {
-    return true;
-  }
+  } catch (e) { /* no workers here */ }
+  return (await asked) !== 'none';
+}
+
+/** No service, or a page that cannot keep files itself (plain http): a release's own file, saved by the browser. No
+ *  library, nothing offline inside the site. */
+function startFiles() {
+  if (!fileDownloads() || (window as any).movixio_dl) return;
+  (window as any).movixio_dl = true;
+  (window as any).MovixioFiles = true; // the site's design shows its download button by this
+  addCss();
+  initTorrents();
 }
 
 export function initDownloads() {
@@ -43,13 +56,15 @@ export function initDownloads() {
   if ((window as any).movixio_dl || !AT_HOME) return;
   pwaHead();
   if (hasNative()) {
+    void askServer();
     start();
     return;
   }
   hasService().then(async (yes) => {
-    if (!yes) return;
-    if (!webDownloads()) offerInstall();
-    else if (await startWebEngine()) start();
+    if (yes && webDownloads()) {
+      if (await startWebEngine()) start();
+    } else if (yes && appleMobile()) offerInstall();
+    else startFiles();
   }).catch((e) => {
     try { console.error('[movixio web]', e); } catch (x) { /* no console */ }
   });

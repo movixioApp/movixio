@@ -1,15 +1,19 @@
 // Downloads in the online list (Lampac's online.js): a ⬇ on every episode or film row, a "Скачать сезон" row on top,
 // and the same actions in the row's long-press menu (TV remotes). online.js tells about its rows with the
 // Lampa.Listener event 'lampac_online' ({type: 'episode', item, html} / {type: 'list'}).
+// Only where the server re-encodes (server.ts): one that cannot offers downloads from torrents alone, and here just the
+// state of what is already downloaded.
 
-import { createElement, useEffect, useState } from 'react';
+import { createElement, useEffect, useLayoutEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { placeText, T } from '../i18n';
 import { groupMeta, seasonData, type EpisodeMeta, type SeasonData } from './meta';
 import {
   active, addItems, authToken, command, getDl, hasNative, itemByKey, overall, subscribe, useDl, type DlItem, type NewItem, type Quality,
 } from './native';
 import { openDownloads, playDownloaded } from './page';
 import { ensureQuality } from './quality';
+import { canEncode, useDlMode } from './server';
 import { bindPress, Btn, IcoDownload, IcoPlay, IcoTrash, openSheet, Ring, StateIcon } from './ui';
 import { askLogin, bytes, episodesText, estimate, fromDevice, groupOf, heightOf, keyOf, noty, stateText, timelineHash, titleOf, tmdbImage, voiceName } from './util';
 
@@ -89,7 +93,7 @@ function buildItem(e: ListEvent, el: any, quality: Quality, ep?: EpisodeMeta): N
     kind: tv ? 'episode' : 'movie',
     quality,
     title: titleOf(card),
-    name: tv ? ((ep && ep.name) || el.title || 'Серия ' + episode) : undefined,
+    name: tv ? ((ep && ep.name) || el.title || T('Серия {n}', { n: episode })) : undefined,
     season,
     episode,
     voice,
@@ -156,10 +160,10 @@ async function start(e: ListEvent, rows: any[]) {
   const items = rows.map((el) => buildItem(e, el, quality, epOf(el)));
   const group = await groupMeta(card, season, sdata);
   if (!addItems(items, group)) {
-    noty('Не удалось начать загрузку');
+    noty(T('Не удалось начать загрузку'));
     return;
   }
-  noty('Загрузка началась' + (rows.length > 1 ? ': ' + episodesText(rows.length) : ''));
+  noty(rows.length > 1 ? T('Загрузка началась: {what}', { what: episodesText(rows.length) }) : T('Загрузка началась'));
 }
 
 // ------------------------------------------------------------------ actions on a download that exists
@@ -167,19 +171,19 @@ async function start(e: ListEvent, rows: any[]) {
 function itemSheet(it: DlItem, e?: ListEvent) {
   openSheet((close) => (
     createElement('div', { className: 'mxd-actions' },
-      createElement('div', { className: 'mxd-actions__title' }, it.kind === 'episode' ? (it.season + ' сезон, ' + it.episode + ' серия') : it.title),
+      createElement('div', { className: 'mxd-actions__title' }, it.kind === 'episode' ? placeText(it.season || 0, it.episode || 0) : it.title),
       createElement('div', { className: 'mxd-actions__note' }, stateText(it)),
       it.state === 'done' && createElement(Btn, { className: 'mxd-actions__btn', onPress: () => { close(); playDownloaded(it); } },
-        createElement(IcoPlay), 'Смотреть скачанное'),
+        createElement(IcoPlay), T('Смотреть скачанное')),
       active(it) && createElement(Btn, { className: 'mxd-actions__btn', onPress: () => { close(); command('pause', [it.id]); } },
-        'Приостановить'),
+        T('Приостановить')),
       (it.state === 'paused') && createElement(Btn, { className: 'mxd-actions__btn', onPress: () => { close(); command('resume', [it.id]); } },
-        createElement(IcoDownload), 'Продолжить'),
+        createElement(IcoDownload), T('Продолжить')),
       (it.state === 'error' || it.state === 'space') && createElement(Btn, { className: 'mxd-actions__btn', onPress: () => { close(); command('retry', [it.id]); } },
-        'Повторить'),
+        T('Повторить')),
       createElement(Btn, { className: 'mxd-actions__btn is-danger', onPress: () => { close(); command('delete', [it.id]); } },
-        createElement(IcoTrash), it.state === 'done' ? 'Удалить загрузку' : 'Отменить загрузку'),
-      e && createElement(Btn, { className: 'mxd-actions__btn is-quiet', onPress: () => { close(); openDownloads(); } }, 'Все загрузки'),
+        createElement(IcoTrash), it.state === 'done' ? T('Удалить загрузку') : T('Отменить загрузку')),
+      e && createElement(Btn, { className: 'mxd-actions__btn is-quiet', onPress: () => { close(); openDownloads(); } }, T('Все загрузки')),
     )
   ));
 }
@@ -187,14 +191,19 @@ function itemSheet(it: DlItem, e?: ListEvent) {
 function press(e: ListEvent, el: any) {
   const it = itemByKey(rowKey(e, el));
   if (it) itemSheet(it, e);
-  else start(e, [el]);
+  else if (canEncode()) start(e, [el]);
 }
 
 // ------------------------------------------------------------------ the row button
 
-function RowIcon({ k }: { k: string }) {
+function RowIcon({ k, row, btn }: { k: string; row: HTMLElement; btn: HTMLElement }) {
   const s = useDl();
   const it = s.items.find((x) => x.key === k);
+  const on = useDlMode() === 'encode' || !!it;
+  useLayoutEffect(() => {
+    row.classList.toggle('mxd-row', on);
+    btn.style.display = on ? '' : 'none';
+  }, [on, row, btn]);
   return createElement(StateIcon, { item: it });
 }
 
@@ -206,7 +215,7 @@ function decorateRow(e: ListEvent) {
   const btn = document.createElement('div');
   btn.className = 'mxd-rowbtn';
   btn.setAttribute('role', 'button');
-  btn.setAttribute('aria-label', 'Скачать');
+  btn.setAttribute('aria-label', T('Скачать'));
   // the row is a Lampa .selector: a click inside it would start the player, a long touch open its menu
   const stop = (ev: Event) => ev.stopPropagation();
   ['touchstart', 'touchend', 'mousedown', 'mouseup', 'pointerdown', 'pointerup'].forEach((t) => btn.addEventListener(t, stop));
@@ -215,10 +224,10 @@ function decorateRow(e: ListEvent) {
     ev.preventDefault();
     press(e, el);
   });
-  html.classList.add('mxd-row');
+  btn.style.display = 'none'; // until RowIcon knows
   html.appendChild(btn);
   const root = createRoot(btn);
-  root.render(createElement(RowIcon, { k: rowKey(e, el) }));
+  root.render(createElement(RowIcon, { k: rowKey(e, el), row: html, btn }));
   roots.add({ el: btn, root });
 }
 
@@ -239,17 +248,17 @@ function SeasonRow({ e, rows }: { e: ListEvent; rows: any[] }) {
   const working = mine.filter(active);
   const season = rows[0].season;
   const p = mine.reduce((a, x) => a + overall(x), 0) / rows.length;
-  let title = 'Скачать ' + season + ' сезон';
+  let title = T('Скачать {n} сезон', { n: season });
   let note = episodesText(rows.length) + (sec ? ' · ≈ ' + bytes(estimate(s.settings.quality || 'opt', sec, srcMax(e, rows))) : '');
   if (done.length === rows.length) {
-    title = season + ' сезон скачан';
+    title = T('{n} сезон скачан', { n: season });
     note = episodesText(rows.length) + ' · ' + bytes(done.reduce((a, x) => a + (x.size || 0), 0));
   } else if (working.length) {
-    title = 'Скачивается ' + season + ' сезон';
-    note = 'Скачано ' + done.length + ' из ' + rows.length + ' · ' + Math.round(p * 100) + '%';
+    title = T('Скачивается {n} сезон', { n: season });
+    note = T('Скачано {a} из {b}', { a: done.length, b: rows.length }) + ' · ' + Math.round(p * 100) + '%';
   } else if (done.length) {
-    title = 'Докачать ' + season + ' сезон';
-    note = 'Скачано ' + done.length + ' из ' + rows.length;
+    title = T(canEncode() ? 'Докачать {n} сезон' : 'В загрузках {n} сезон', { n: season });
+    note = T('Скачано {a} из {b}', { a: done.length, b: rows.length });
   }
   const icon = done.length === rows.length ? 'done' : working.length ? 'work' : 'idle';
   const glyph = icon === 'done'
@@ -265,21 +274,22 @@ function SeasonRow({ e, rows }: { e: ListEvent; rows: any[] }) {
 function seasonPress(e: ListEvent, rows: any[]) {
   const left = rows.filter((el) => !itemByKey(rowKey(e, el)));
   const all = rows.map((el) => itemByKey(rowKey(e, el))).filter(Boolean) as DlItem[];
-  if (left.length) {
+  if (left.length && canEncode()) {
     start(e, left);
     return;
   }
+  if (!all.length) return;
   const season = rows[0].season;
   openSheet((close) => createElement('div', { className: 'mxd-actions' },
-    createElement('div', { className: 'mxd-actions__title' }, season + ' сезон'),
-    createElement('div', { className: 'mxd-actions__note' }, episodesText(rows.length) + ' · скачано ' + all.filter((x) => x.state === 'done').length),
-    createElement(Btn, { className: 'mxd-actions__btn', onPress: () => { close(); openDownloads(groupOf(e.movie)); } }, 'Открыть в загрузках'),
+    createElement('div', { className: 'mxd-actions__title' }, placeText(season, 0)),
+    createElement('div', { className: 'mxd-actions__note' }, episodesText(rows.length) + ' · ' + T('скачано {n}', { n: all.filter((x) => x.state === 'done').length })),
+    createElement(Btn, { className: 'mxd-actions__btn', onPress: () => { close(); openDownloads(groupOf(e.movie)); } }, T('Открыть в загрузках')),
     all.some((x) => x.state === 'paused' || x.state === 'error') && createElement(Btn, {
       className: 'mxd-actions__btn',
       onPress: () => { close(); command('resume', all.filter((x) => x.state === 'paused').map((x) => x.id)); command('retry', all.filter((x) => x.state === 'error').map((x) => x.id)); },
-    }, 'Продолжить все'),
+    }, T('Продолжить все')),
     createElement(Btn, { className: 'mxd-actions__btn is-danger', onPress: () => { close(); command('delete', all.map((x) => x.id)); } },
-      createElement(IcoTrash), 'Удалить сезон ' + fromDevice()),
+      createElement(IcoTrash), T('Удалить сезон {from}', { from: fromDevice() })),
   ));
 }
 
@@ -287,7 +297,7 @@ function addSeasonRow(e: ListEvent) {
   sweep();
   if (!serial(e)) return;
   const rows = (e.items || []).filter((el) => downloadable(e, el));
-  if (rows.length < 2) return;
+  if (rows.length < 2 || !(canEncode() || rows.some((el) => itemByKey(rowKey(e, el))))) return;
   const body = e.body && (e.body[0] || e.body);
   const list = body && (body.querySelector('.scroll__body') || body);
   if (!list) return;
@@ -315,10 +325,11 @@ function contextMenu() {
       const e: ListEvent | undefined = el ? ctxOf.get(el) : undefined;
       if (!e || !hasNative()) return;
       const it = itemByKey(rowKey(e, el));
-      menu.push({ title: 'Загрузка', separator: true });
-      if (it) menu.push({ title: it.state === 'done' ? 'Скачано — действия' : 'Загрузка — действия', mx_item: true });
-      else menu.push({ title: serial(e) ? 'Скачать серию' : 'Скачать фильм', mx_one: true });
-      if (serial(e)) menu.push({ title: 'Скачать весь сезон', mx_season: true });
+      if (!it && !canEncode()) return;
+      menu.push({ title: T('Загрузка##скачивание'), separator: true });
+      if (it) menu.push({ title: it.state === 'done' ? T('Скачано — действия') : T('Загрузка — действия'), mx_item: true });
+      else menu.push({ title: serial(e) ? T('Скачать серию') : T('Скачать фильм'), mx_one: true });
+      if (serial(e) && canEncode()) menu.push({ title: T('Скачать весь сезон'), mx_season: true });
     },
     onSelect(a: any, params: any) {
       if (prev && typeof prev.onSelect === 'function') { try { prev.onSelect(a, params); } catch (x) { /* theirs */ } }

@@ -5,12 +5,14 @@
 
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
+import { T } from '../i18n';
 import { appInfo, getDl, isWebDl, localUrl, openAppMenu, overall, saveSettings, subscribe, useDl, active, type DlItem } from './native';
 import { downloadsOnTop, openDownloads } from './page';
 import { qualities } from './quality';
+import { askServer, canEncode } from './server';
 import { initTabBar } from './tabbar';
 import { IcoDownload, IcoDownloadHead, Ring } from './ui';
-import { isTv, keyOf, noty, QUALITY, voiceName } from './util';
+import { isTv, keyOf, noty, presetNote, qualityTitle, voiceName } from './util';
 import { standalone } from './web/pwa';
 
 declare const Lampa: any;
@@ -84,7 +86,7 @@ function tidyHead(head: Element, actions: Element) {
   setGlyph(actions.querySelector('.open--localaccount'), GLYPH_USER);
   if (!together && actions.querySelector('.head__action[title="WatchTogether"]')) {
     together = true;
-    mirror(GLYPH_TOGETHER, 'Смотреть вместе', '.head__action[title="WatchTogether"]');
+    mirror(GLYPH_TOGETHER, T('Смотреть вместе'), '.head__action[title="WatchTogether"]');
   }
 }
 
@@ -108,12 +110,14 @@ function phoneHead(head: Element, actions: Element) {
   cleanTitle(head);
   // the bell's unread dot is on the "Ещё" tab
   if (document.body.classList.contains('mx-tabs') && actions.querySelector('.notice--icon')) {
-    mirror(GLYPH_BELL, 'Уведомления', '.notice--icon');
+    mirror(GLYPH_BELL, T('Уведомления'), '.notice--icon');
   }
-  // Lampa shows "send to TV" only on a film or series page (an inline display)
-  if (actions.querySelector('.open--broadcast')) {
-    mirror(GLYPH_TV, 'Отправить на ТВ', '.open--broadcast', (el) => el.style.display !== 'none',
-      'Откройте фильм или сериал, чтобы отправить его на ТВ');
+  // Lampa shows "send to TV" only on a film or series page (an inline display); without its server between the devices
+  // (socket_use, off with us) no TV ever answers
+  const set = (window as any).lampa_settings;
+  if (set && set.socket_use && actions.querySelector('.open--broadcast')) {
+    mirror(GLYPH_TV, T('Отправить на ТВ'), '.open--broadcast', (el) => el.style.display !== 'none',
+      T('Откройте фильм или сериал, чтобы отправить его на ТВ'));
   }
   tidyHead(head, actions);
   try {
@@ -151,7 +155,7 @@ function addHead(desk: boolean) {
 
 function addMenu() {
   try {
-    Lampa.Menu.addButton(ICON_DOWNLOADS, 'Загрузки', () => openDownloads());
+    Lampa.Menu.addButton(ICON_DOWNLOADS, T('Загрузки'), () => openDownloads());
   } catch (e) { /* older Lampa: the header button stays */ }
 }
 
@@ -166,24 +170,27 @@ function settings(desk: boolean) {
     const s = getDl().settings;
     Lampa.Storage.set('mx_dl_quality', s.quality || 'ask', true);
     Lampa.Storage.set('mx_dl_wifi', s.wifiOnly ? 'true' : 'false', true);
-    Lampa.SettingsApi.addParam({
+    const quality = () => Lampa.SettingsApi.addParam({
       component: 'movixio',
       param: {
         name: 'mx_dl_quality', type: 'select', default: 'ask',
         values: qualities().reduce((v: Record<string, string>, q) => {
-          v[q] = QUALITY[q].title + ' (' + QUALITY[q].note + ')';
+          v[q] = qualityTitle(q) + ' (' + presetNote(q) + ')';
           return v;
-        }, { ask: 'Спрашивать' }),
+        }, { ask: T('Спрашивать') }),
       },
-      field: { name: 'Качество загрузки', description: 'Сервер готовит файл в этом качестве, приложение скачивает готовый' },
+      field: { name: T('Качество загрузки'), description: T('Сервер готовит файл в этом качестве, приложение скачивает готовый') },
       onChange: (v: string) => saveSettings({ quality: v === 'ask' ? '' : (v as any) }),
     });
+    // a server that does not re-encode has no qualities to choose from
+    if (canEncode()) quality();
+    else void askServer().then((m) => { if (m === 'encode') quality(); });
     // a page cannot tell Wi-Fi from a mobile network, and has no app menu around it
     if (!web) {
       Lampa.SettingsApi.addParam({
         component: 'movixio',
         param: { name: 'mx_dl_wifi', type: 'trigger', default: true },
-        field: { name: 'Скачивать только по Wi‑Fi', description: 'По мобильной сети загрузки ждут Wi‑Fi' },
+        field: { name: T('Скачивать только по Wi‑Fi'), description: T('По мобильной сети загрузки ждут Wi‑Fi') },
         onChange: (v: any) => saveSettings({ wifiOnly: v === true || v === 'true' }),
       });
     }
@@ -191,9 +198,10 @@ function settings(desk: boolean) {
       component: 'movixio',
       param: { name: 'mx_open_downloads', type: 'button' },
       field: {
-        name: 'Загрузки',
-        description: web ? 'Скачанные фильмы и сериалы. Загрузка идёт, пока ' + (desk ? 'вкладка открыта' : 'приложение открыто')
-          : 'Скачанные фильмы и сериалы',
+        name: T('Загрузки'),
+        description: !web ? T('Скачанные фильмы и сериалы')
+          : desk ? T('Скачанные фильмы и сериалы. Загрузка идёт, пока вкладка открыта')
+            : T('Скачанные фильмы и сериалы. Загрузка идёт, пока приложение открыто'),
       },
       onChange: () => openDownloads(),
     });
@@ -201,7 +209,10 @@ function settings(desk: boolean) {
       Lampa.SettingsApi.addParam({
         component: 'movixio',
         param: { name: 'mx_app_menu', type: 'button' },
-        field: { name: 'Меню приложения', description: 'Плеер по умолчанию, резервная копия настроек, движок браузера' + (info ? ' · версия ' + info.version : '') },
+        field: {
+          name: T('Меню приложения'),
+          description: T('Плеер по умолчанию, резервная копия настроек, движок браузера') + (info ? ' · ' + T('версия {v}', { v: info.version }) : ''),
+        },
         onChange: () => openAppMenu(),
       });
     }
@@ -281,7 +292,7 @@ function offlineStart() {
     openDownloads('', true);
     if (!told) {
       told = true;
-      noty(noNetwork() ? 'Нет подключения к интернету — открыты загрузки' : 'Сервер не отвечает — открыты загрузки');
+      noty(noNetwork() ? T('Нет подключения к интернету — открыты загрузки') : T('Сервер не отвечает — открыты загрузки'));
     }
   };
   const watch = (first: number) => [first, 1200, 3000, 6000].forEach((ms) => setTimeout(show, ms));
@@ -328,7 +339,7 @@ function useLocal(data: any, it: DlItem) {
   delete data.hls_type;
   data.movixio_local = true;
   if (it.subtitles && it.subtitles.length && !(data.subtitles && data.subtitles.length)) {
-    data.subtitles = it.subtitles.map((s) => ({ label: s.label || 'Субтитры', url: localUrl(s.url) }));
+    data.subtitles = it.subtitles.map((s) => ({ label: s.label || T('Субтитры'), url: localUrl(s.url) }));
   }
 }
 
@@ -341,7 +352,7 @@ function hookPlayer() {
       const it = localCopy(data, card);
       if (it) {
         useLocal(data, it);
-        noty('Играет скачанная копия');
+        noty(T('Играет скачанная копия'));
       }
     } catch (e) { /* never block playback */ }
     return play.apply(this, arguments as any);

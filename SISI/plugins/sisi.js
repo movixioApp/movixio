@@ -1,6 +1,14 @@
 (function() {
   'use strict';
 
+  // The viewer's language: tools/i18n/i18n.js, on our page before any plugin. A Lampa without it reads the Russian text.
+  function T(s, v) {
+    if (window.MxT) return window.MxT.T(s, v);
+    s = s.split('##')[0];
+    for (var k in v) s = s.split('{' + k + '}').join(v[k]);
+    return s;
+  }
+
   var Defined = {
     use_api: 'lampac',
     localhost: '{localhost}/sisi',
@@ -15,10 +23,22 @@
 
   Lampa.Lang.add({
     lampac_sisiname: {
+      // i18n-off: the section's name in every language Lampa speaks (without its own it would be the Russian one)
       ru: 'Клубничка',
       en: 'Strawberry',
       uk: 'Полуничка',
-      zh: '草莓'
+      be: 'Клубнічка',
+      zh: '草莓',
+      pt: 'Morango',
+      bg: 'Ягодка',
+      he: 'תות',
+      cs: 'Jahůdka',
+      ro: 'Căpșună',
+      fr: 'Fraise',
+      pl: 'Truskawka',
+      lt: 'Braškė',
+      es: 'Fresa'
+      // i18n-on
     }
   });
 
@@ -52,7 +72,7 @@
     var controller = Lampa.Controller.enabled().name;
     var content = sisiModalHtml(text, id);
     Lampa.Modal.open({
-      title: 'Доступ ограничен',
+      title: T('Доступ ограничен'),
       html: $(content),
       size: 'medium',
       onBack: function onBack() {
@@ -280,19 +300,19 @@
   function menu$2(target, card_data) {
     if (!card_data.bookmark) return;
     var cm = [{
-      title: !card_data.bookmark.uid ? 'В закладки' : 'Удалить из закладок'
+      title: !card_data.bookmark.uid ? T('В закладки') : T('Удалить из закладок')
     }];
 
     if (card_data.history_uid) {
       cm.push({
-        title: 'Удалить из истории',
+        title: T('Удалить из истории'),
         history: true
       });
     }
 
     if (card_data.related) {
       cm.push({
-        title: 'Похожие',
+        title: T('Похожие'),
         related: true
       });
     }
@@ -306,32 +326,32 @@
 
     if (Lampa.Platform.is('android') && Lampa.Storage.field('player') !== 'inner') {
       cm.push({
-        title: 'Плеер Lampa',
+        title: T('Плеер Lampa'),
         lampaplayer: true
       });
     }
 
     Lampa.Select.show({
-      title: 'Меню',
+      title: T('Меню'),
       items: cm,
       onSelect: function onSelect(m) {
         if (m.model) {
           Lampa.Activity.push({
             url: Defined.localhost.replace('/sisi', '') + '/' + card_data.model.uri,
-            title: 'Модель - ' + card_data.model.name,
+            title: T('Модель — {name}', { name: card_data.model.name }),
             component: 'sisi_view_' + Defined.use_api,
             page: 1
           });
         } else if (m.related) {
           Lampa.Activity.push({
             url: card_data.video + '&related=true',
-            title: 'Похожие - ' + card_data.title,
+            title: T('Похожие — {name}', { name: card_data.title }),
             component: 'sisi_view_' + Defined.use_api,
             page: 1
           });
         } else if (m.history) {
           Api.history(card_data, function(status) {
-            Lampa.Noty.show('Успешно');
+            Lampa.Noty.show(T('Успешно'));
           });
           Lampa.Controller.toggle('content');
         } else if (m.lampaplayer) {
@@ -339,7 +359,7 @@
           play(card_data, true);
         } else {
           Api.bookmark(card_data, !card_data.bookmark.uid, function(status) {
-            Lampa.Noty.show('Успешно');
+            Lampa.Noty.show(T('Успешно'));
           });
           Lampa.Controller.toggle('content');
         }
@@ -453,11 +473,11 @@
     menu.forEach(function (m) {
       var spl = m.title.split(':');
       m.title = spl[0].trim();
-      if (spl[1]) m.subtitle = Lampa.Utils.capitalizeFirstLetter(spl[1].trim().replace(/all/i, 'Любой'));
+      if (spl[1]) m.subtitle = Lampa.Utils.capitalizeFirstLetter(spl[1].trim().replace(/all/i, T('Любой')));
 
       if (m.submenu) {
         m.submenu.forEach(function (s) {
-          s.title = Lampa.Utils.capitalizeFirstLetter(s.title.trim().replace(/all/i, 'Любой'));
+          s.title = Lampa.Utils.capitalizeFirstLetter(s.title.trim().replace(/all/i, T('Любой')));
         });
       }
     });
@@ -494,12 +514,12 @@
 
     if (search) {
       Lampa.Arrays.insert(items, 0, {
-        title: 'Найти',
+        title: T('Найти'),
         onSelect: function onSelect() {
           $('body').addClass('ambience--enable');
           Lampa.Input.edit(
             {
-              title: 'Поиск',
+              title: T('Поиск'),
               value: '',
               free: true,
               nosave: true
@@ -512,7 +532,7 @@
                 var separator = search.playlist_url.indexOf('?') !== -1 ? '&' : '?';
                 Lampa.Activity.push({
                   url: search.playlist_url + separator + 'search=' + encodeURIComponent(value),
-                  title: 'Поиск - ' + value,
+                  title: T('Поиск — {name}', { name: value }),
                   component: 'sisi_view_' + Defined.use_api,
                   search_start: search,
                   page: 1
@@ -525,7 +545,7 @@
     }
 
     Lampa.Select.show({
-      title: 'Фильтр',
+      title: T('Фильтр'),
       items: items,
       onBack: function onBack() {
         Lampa.Controller.toggle('content');
@@ -585,7 +605,7 @@
       return recent.indexOf(a.title) - recent.indexOf(b.title);
     });
     top.forEach(function (a) {
-      a.subtitle = 'Недавние';
+      a.subtitle = T('Недавние');
     });
 
     return personal.concat(top, rest);
@@ -991,7 +1011,7 @@
             this.build(data);
 
             if (!data.results.length && object.url.indexOf('/bookmarks') !== -1) {
-              Lampa.Noty.show('Удерживайте ОК на видео для добавления в закладки.', {
+              Lampa.Noty.show(T('Удерживайте ОК на видео, чтобы добавить его в закладки'), {
                 time: 10000
               });
             }
@@ -1016,7 +1036,7 @@
   }
 
   var Search = {
-    title: 'Клубничка',
+    title: Lampa.Lang.translate('lampac_sisiname'),
     search: function search(params, oncomplite) {
       network.timeout(REQUEST_TIMEOUT);
       network.silent(
@@ -1051,7 +1071,7 @@
       var url = Lampa.Utils.addUrlComponent(params.data.url, 'search=' + encodeURIComponent(params.query));
       Lampa.Activity.push({
         url: url,
-        title: 'Поиск - ' + params.query,
+        title: T('Поиск — {name}', { name: params.query }),
         component: 'sisi_view_' + Defined.use_api,
         page: 2
       });
@@ -1149,7 +1169,7 @@
   function sisiModalHtml(text, boxMac) {
     return [
       '<div class="about">',
-      '  <div>' + (text || 'Добавьте идентификатор устройства в init.conf') + '</div>',
+      '  <div>' + (text || T('Добавьте идентификатор устройства в init.conf')) + '</div>',
       '  <div class="about__contacts">',
       '    <div>',
       '      <small>unic_id</small><br>',
@@ -1240,8 +1260,8 @@
           "default": true
         },
         field: {
-          name: 'Предпросмотр',
-          description: 'Показывать предпросмотр при наведение на карточку'
+          name: T('Предпросмотр'),
+          description: T('Показывать отрывок при наведении на карточку')
         },
         onRender: function onRender(item) {}
       });
@@ -1254,8 +1274,8 @@
           "default": true
         },
         field: {
-          name: 'История',
-          description: 'Сохранять историю просмотров'
+          name: T('История'),
+          description: T('Сохранять историю просмотров')
         },
         onRender: function onRender(item) {}
       });
@@ -1288,7 +1308,7 @@
 
             if ({push_all} && (Defined.use_api !== 'pwa' || Lampa.Platform.is('android'))) {
               items.push({
-                title: 'Все'
+                title: T('Все')
               });
             }
 
@@ -1297,7 +1317,7 @@
             });
             items = items.concat(recentFirst(data));
             Lampa.Select.show({
-              title: 'Сайты',
+              title: T('Сайты'),
               items: items,
               onSelect: function onSelect(a) {
                 if (a.playlist_url) {

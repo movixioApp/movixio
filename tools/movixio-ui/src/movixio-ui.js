@@ -7,8 +7,9 @@
  *  - a phone (mxu-phone, phone.css): the canvas's screens. The tab bar (ours, or player-ui's where it makes one);
  *    «Ещё» = Lampa's settings with the canvas's root (the profile, Lampa's other sections, the folders in groups),
  *    a folder in cards with switches, a picker as a sheet; search with «Недавние»; the card page's chips.
- * It runs on phones (an iPhone, an Android phone) and TVs; computers and tablets keep Lampa's look. A TV gets the
- * TV canvas (src/tv.css): the rail, the focused card's panel over the rows, the card page and «Продолжить» (watch.js).
+ * It runs on phones, tablets (the phone's look laid out for a large window: mxu-tablet, tablet.css), TVs and computers.
+ * A TV gets the TV canvas (src/tv.css): the rail, the focused card's panel over the rows, the card page and
+ * «Продолжить» (watch.js).
  * ES5 on purpose: old TV browsers run it too. Every step is guarded: a failure here must never stop Lampa. */
 (function () {
   'use strict';
@@ -16,20 +17,29 @@
   if (window.__movixio_ui) return;
   window.__movixio_ui = '__VERSION__';
 
-  // Phones (the owner's call, 2026-12-17: an iPhone or an Android phone), TVs (the TV concept, 2026-12-18) and
-  // computers (the TV look with the rail, made for a mouse and a keyboard: the owner's call, 2026-12-18).
-  // Tablets keep Lampa's own look: nothing below runs there, not the style, not the Топ-10 row.
+  // The viewer's language (tools/i18n/i18n.js, the first part of this file): the Russian text itself is the key.
+  var T = window.MxT.T, Tn = window.MxT.Tn, N = window.MxT.N;
+  var SEASONS = N('{n} сезон|{n} сезона|{n} сезонов');
+  var EPISODES = N('{n} серия|{n} серии|{n} серий');
+
+  // What this device is: /lampainit.js has decided before Lampa started. Without its word (an older file from the
+  // browser's cache) by the agent, and a tablet keeps Lampa's look then: Lampa would take it for a TV when it lies.
   var UA = navigator.userAgent || '';
-  var PHONE_UA = /iPhone|iPod/.test(UA) || (/Android/.test(UA) && /Mobile/.test(UA));
-  // an iPad (iPadOS asks for the desktop site: a Mac with a touch screen) or an Android tablet
-  var TABLET_UA = /iPad/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1) || (/Android/.test(UA) && !/Mobile/.test(UA));
-  var PC_UA = !PHONE_UA && !TABLET_UA;
-  if (!(isTv() || PHONE_UA || PC_UA)) {
+  var KIND = (window.MxDevice && window.MxDevice.kind) || (isTv() ? 'tv' :
+    /iPhone|iPod/.test(UA) || (/Android/.test(UA) && /Mobile/.test(UA)) ? 'phone' :
+    /iPad|Android/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1) ? 'off' : 'pc');
+  var PC_UA = KIND === 'pc';
+  // a browser without CSS variables (LG webOS 3, Samsung 2017: Chrome 38 and 47) would show half of our look: Lampa's
+  // own is whole there
+  var OLD = !(window.CSS && window.CSS.supports && window.CSS.supports('--a', '0'));
+  if (OLD || (KIND === 'off' && !isTv())) {
     window.__movixio_ui += ' off';
+    if (window.MxBoot) window.MxBoot.plain(); // the start page's cover waits for nothing here
     return;
   }
+  if (window.MxBoot) window.MxBoot.wait(); // coverOff() tells it when the first screen is drawn
 
-  var CSS = '__CSS__';
+  var STYLE = '__CSS__'; // [[whose, rules], …]: build.mjs
 
   var script = document.currentScript;
   var BASE = (function () {
@@ -41,7 +51,7 @@
 
   var DAY = 864e5;
   var HERO_SIZE = 5;
-  var TOP_TITLE = 'Топ-10 за неделю';
+  var TOP_TITLE = T('Топ-10 за неделю');
 
   var ICON = {
     play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.5-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8z"/></svg>',
@@ -63,38 +73,38 @@
   };
 
   // the sections under the header: Lampa's own menu items (their own way to the page)
-  var CATS = [['main', 'Всё'], ['movie', 'Фильмы'], ['tv', 'Сериалы'], ['cartoon', 'Мультфильмы'], ['anime', 'Аниме']];
+  var CATS = [['main', T('Всё')], ['movie', T('Фильмы')], ['tv', T('Сериалы')], ['cartoon', T('Мультфильмы')], ['anime', T('Аниме')]];
 
   var COLLECTIONS = [
-    { title: 'Всей семьёй', genre: 10751 },
-    { title: 'Фантастика', genre: 878 },
-    { title: 'Детективы', genre: 9648 },
-    { title: 'Комедии', genre: 35 }
+    { title: T('Всей семьёй'), genre: 10751 },
+    { title: T('Фантастика'), genre: 878 },
+    { title: T('Детективы'), genre: 9648 },
+    { title: T('Комедии'), genre: 35 }
   ];
 
   var GENRES = [
-    { title: 'Драмы', genre: 18 }, { title: 'Комедии', genre: 35 },
-    { title: 'Фантастика', genre: 878 }, { title: 'Триллеры', genre: 53 },
-    { title: 'Боевики', genre: 28 }, { title: 'Документальные', genre: 99 },
-    { title: 'Приключения', genre: 12 }, { title: 'Ужасы', genre: 27 }
+    { title: T('Драмы'), genre: 18 }, { title: T('Комедии'), genre: 35 },
+    { title: T('Фантастика'), genre: 878 }, { title: T('Триллеры'), genre: 53 },
+    { title: T('Боевики'), genre: 28 }, { title: T('Документальные'), genre: 99 },
+    { title: T('Приключения'), genre: 12 }, { title: T('Ужасы'), genre: 27 }
   ];
 
   // «Ещё» (a phone): Lampa's settings folders in the canvas's groups; a folder of another plugin goes to «Прочее»
   var MORE_GROUPS = [
-    ['Просмотр', ['player', 'lampac_skip', 'introskip', 'lparty', 'watchtogether', 'online', 'lampac_player_ui']],
-    ['Загрузки и память', ['movixio', 'movixio_dl', 'downloads', 'cache', 'data']],
-    ['Главная и интерфейс', ['interface', 'content_rows', 'more_interface', 'parental_control', 'sisi', 'theme']],
-    ['Источники', ['parser', 'server', 'torrserver', 'tmdb', 'cub', 'plugins', 'pirate_store', 'iptv']],
-    ['Прочее', []]
+    [T('Просмотр'), ['player', 'lampac_skip', 'introskip', 'lparty', 'watchtogether', 'online', 'lampac_player_ui']],
+    [T('Загрузки и память'), ['movixio', 'movixio_dl', 'downloads', 'cache', 'data']],
+    [T('Главная и интерфейс'), ['interface', 'content_rows', 'more_interface', 'parental_control', 'sisi', 'theme']],
+    [T('Источники'), ['parser', 'server', 'torrserver', 'tmdb', 'cub', 'plugins', 'pirate_store', 'iptv']],
+    [T('Прочее'), []]
   ];
 
   // the canvas's names for Lampa's folders; the others keep Lampa's
   var ROW_NAMES = {
-    player: 'Плеер', lampac_skip: 'Пропуск заставок и титров', introskip: 'Пропуск заставок и титров',
-    lparty: 'Смотреть вместе', watchtogether: 'Смотреть вместе', movixio: 'Загрузки', data: 'Кеш и данные',
-    interface: 'Оформление и язык', content_rows: 'Ленты на главной', parental_control: 'Родительский контроль',
-    sisi: 'Раздел для взрослых', parser: 'Поиск торрентов', server: 'Торрент-сервер', tmdb: 'Каталог фильмов',
-    plugins: 'Расширения', pirate_store: 'Магазин расширений', more: 'Дополнительно', localaccount: 'Мой профиль'
+    player: T('Плеер'), lampac_skip: T('Пропуск заставок и титров'), introskip: T('Пропуск заставок и титров'),
+    lparty: T('Смотреть вместе'), watchtogether: T('Смотреть вместе'), movixio: T('Загрузки'), data: T('Кеш и данные'),
+    interface: T('Оформление и язык'), content_rows: T('Ленты на главной'), parental_control: T('Родительский контроль'),
+    sisi: T('Раздел для взрослых'), parser: T('Поиск торрентов'), server: T('Торрент-сервер'), tmdb: T('Каталог фильмов'),
+    plugins: T('Расширения'), pirate_store: T('Магазин расширений'), more: T('Дополнительно'), localaccount: T('Мой профиль')
   };
 
   function rowSvg(inner) {
@@ -129,17 +139,18 @@
   // Lampa's menu sections that have a tab, a pill or a row of their own (the rest are «Разделы» in «Ещё»)
   var MENU_SKIP = ['main', 'movie', 'tv', 'cartoon', 'anime', 'favorite', 'settings', 'about', 'console', 'edit'];
 
-  var LANGS = { ru: 'Русский', en: 'English', uk: 'Українська', be: 'Беларуская', bg: 'Български', cs: 'Čeština', pt: 'Português', zh: '中文', he: 'עברית' };
-
   var tv = false;     // the big screen's layout (tv.css): a TV, or a computer
   var tvBox = false;  // a TV: a remote, no mouse
+  var lite = false;   // a weak TV: the light look (liteTv)
   var pc = false;     // a computer (mxu-pc, pc.css over tv.css): a mouse and a keyboard
   var desk = false;   // a computer's own look (mxu-desk, desk.css + the React bundle desk.js): a top bar, no rail
-  var phone = false; // a phone's layout (Lampa's true--mobile), not a TV: the canvas's phone screens
+  var phone = false; // a finger's layout (Lampa's true--mobile), not a TV: the canvas's phone screens
+  var tablet = false; // that layout in a large window (mxu-tablet, tablet.css); half of a tablet's screen is a phone's
 
-  /** Downloads on this device: the app's engine or player-ui's web one (it may load after this plugin). */
+  /** Downloads on this device: the app's engine, player-ui's web one (it may load after this plugin), or the browser's
+   *  own downloads (a server without the download service). */
   function canDownload() {
-    return !tvBox && !!(window.MovixioNative || window.MovixioWeb);
+    return !tvBox && !!(window.MovixioNative || window.MovixioWeb || window.MovixioFiles);
   }
 
   // ------------------------------------------------------------------ small tools
@@ -179,9 +190,15 @@
     if (document.body) document.body.classList.toggle(cls, !!on);
   }
 
+  /** Kept slides and rows have words in them: every language has its own. */
+  function keptAs(key) {
+    var lang = window.MxT.lang();
+    return 'mxu_' + key + (lang === 'ru' ? '' : '_' + lang);
+  }
+
   function store(key, max) {
     try {
-      var v = JSON.parse(localStorage.getItem('mxu_' + key) || 'null');
+      var v = JSON.parse(localStorage.getItem(keptAs(key)) || 'null');
       if (v && v.t && Date.now() - v.t < max) return v;
     } catch (e) { /* private mode, bad json */ }
     return null;
@@ -189,7 +206,7 @@
 
   function keep(key, data) {
     try {
-      localStorage.setItem('mxu_' + key, JSON.stringify({ t: Date.now(), d: data }));
+      localStorage.setItem(keptAs(key), JSON.stringify({ t: Date.now(), d: data }));
     } catch (e) { /* full */ }
   }
 
@@ -232,7 +249,102 @@
   /** Room for big pictures: Chrome tells a box's memory (a 1 GB box keeps the lighter sizes). */
   function roomy() {
     var m = navigator.deviceMemory;
-    return !m || m >= 2;
+    return !lite && (!m || m >= 2);
+  }
+
+  /** A TV with little to spare: an LG or a Samsung sold before 2023 (they keep the browser they came with: Chrome under
+   *  94, Tizen up to 6.5), a box with a gigabyte of memory, two cores or a browser from before 2020. */
+  function weakTv() {
+    var chrome = +(/Chrome\/(\d+)/.exec(UA) || [])[1] || 0;
+    var tizen = parseFloat((/Tizen[ \/](\d+(?:\.\d+)?)/i.exec(UA) || [])[1]) || 0;
+    if (/web0s|webos|netcast|tizen/i.test(UA)) return tizen ? tizen < 7 : chrome < 94;
+    var m = navigator.deviceMemory;
+    var cores = navigator.hardwareConcurrency;
+    return (!!m && m < 2) || (!!cores && cores < 3) || (!!chrome && chrome < 80);
+  }
+
+  /** The light look of a weak TV (body.mxu-lite, the end of tv.css): no wide shadows, no whole-screen fades, lighter
+   *  pictures, the hero turns by the remote only. The device decides, or the viewer in the interface's settings. */
+  function liteTv() {
+    var said = tvBox && Lampa.Storage.field('mxu_lite');
+    lite = tvBox && (said === 'on' || (said !== 'off' && weakTv()));
+    bodyClass('mxu-lite', lite);
+  }
+
+  function liteParam() {
+    var api = Lampa.SettingsApi;
+    if (!api || typeof api.addParam !== 'function') return;
+    api.addParam({
+      component: 'interface',
+      param: { name: 'mxu_lite', type: 'select', values: { auto: T('Автоматически'), on: T('Включён'), off: T('Выключен') }, 'default': 'auto' },
+      field: { name: T('Облегчённый вид'), description: T('Для телевизоров послабее: без теней и плавной смены картинок, пульт отвечает быстрее. Сам включается там, где это нужно') },
+      onRender: function (item) {
+        setTimeout(safe(function () {
+          var size = item.parent().find('[data-name="interface_size"]');
+          if (size.length) item.insertAfter(size.first());
+        }), 0);
+      },
+      onChange: safe(liteTv)
+    });
+  }
+
+  // ---- «Тип устройства»
+
+  /** What Movixio looks like is chosen by the device (/lampainit.js, before Lampa starts); here the viewer may say
+   *  otherwise: to look at another device's Movixio, or when ours was a wrong guess. The page starts anew. */
+  function deviceParam() {
+    var api = Lampa.SettingsApi;
+    var dev = window.MxDevice;
+    if (!api || typeof api.addParam !== 'function' || !dev || !dev.can || (dev.can.length === 1 && dev.can[0] === dev.auto)) return;
+    var ls = window.localStorage;
+    var was = ls.getItem('mx_device') || 'auto';
+    var names = { pc: T('Компьютер'), tv: T('Телевизор'), touch: T('Телефон или планшет'), phone: T('Телефон'), tablet: T('Планшет') };
+    var values = { auto: T('Автоматически') };
+    each(dev.can, function (k) { values[k] = names[k]; });
+    api.addParam({
+      component: 'interface',
+      param: { name: 'mx_device', type: 'select', values: values, 'default': 'auto' },
+      field: { name: T('Тип устройства'), description: T('Определилось само: {name}. Другой вид можно выбрать для проверки или если это не так', { name: names[dev.auto] }) },
+      onRender: function (item) {
+        setTimeout(safe(function () {
+          var size = item.parent().find('[data-name="interface_size"]');
+          if (size.length) item.insertBefore(size.first());
+        }), 0);
+      },
+      onChange: safe(function (value) {
+        if (value === was) return;
+        ls.setItem('mx_device_on', dev.auto);
+        // on trial (deviceTrial); what the device is by itself needs none
+        if (value === 'auto' || value === dev.auto) ls.removeItem('mx_device_try');
+        else ls.setItem('mx_device_try', was);
+        try { Lampa.Noty.show(T('Вид сменится после перезагрузки страницы')); } catch (e) { /* old Lampa */ }
+        setTimeout(function () { location.reload(); }, 900);
+      })
+    });
+  }
+
+  /** The first start in a look the viewer has just chosen: is it to stay? A remote may not move in a phone's look, a
+   *  finger in a computer's: without an answer the one before comes back (lampainit.js puts it back on the next start). */
+  function deviceTrial() {
+    var ls = window.localStorage;
+    if (!window.MxDevice || !ls.getItem('mx_device_try')) return;
+    var from = Lampa.Controller.enabled().name;
+    var back = function () { location.reload(); };
+    var timer = setTimeout(back, 20000);
+    Lampa.Select.show({
+      title: T('Оставить этот вид?'),
+      items: [
+        { title: T('Оставить'), stay: true, selected: true },
+        { title: T('Вернуть как было'), subtitle: T('Без ответа вернётся само через 20 секунд') }
+      ],
+      onSelect: safe(function (a) {
+        if (!a.stay) return back();
+        clearTimeout(timer);
+        ls.removeItem('mx_device_try');
+        Lampa.Controller.toggle(from);
+      }),
+      onBack: back
+    });
   }
 
   /** Our own pictures that did not come leave their place empty: no broken-image sign of the browser. */
@@ -249,7 +361,20 @@
     var px = screenPx() * share;
     if (px <= 800) return 'w780';
     if (px <= 1300 || !roomy()) return 'w1280';
+    // TMDB's full-HD cut: 230-460 kB; the original is a 4K picture of one or two megabytes
+    if (px <= 2100) return 'w1920_and_h1080_multi_faces';
     return 'original';
+  }
+
+  /** A tablet's wide picture fills a tall frame: its height counts, not the screen's width. The full-HD cut, never the original. */
+  function tabletSize() {
+    return roomy() ? 'w1920_and_h1080_multi_faces' : 'w1280';
+  }
+
+  /** An episode's still in its tile, a fifth of the screen: the original weighed up to two megabytes, this one 30-80 kB. */
+  function stillSize() {
+    var px = screenPx() * 0.2;
+    return px <= 320 || !roomy() ? 'w300' : px <= 520 ? 'w500' : 'w780';
   }
 
   function component() {
@@ -266,6 +391,8 @@
   }
 
   function isTv() {
+    var dev = window.MxDevice;
+    if (dev && dev.auto && dev.kind !== dev.auto) return dev.kind === 'tv'; // the viewer's own word («Тип устройства»)
     try {
       if (window.MovixioNative && typeof MovixioNative.info === 'function') {
         var info = MovixioNative.info();
@@ -348,11 +475,14 @@
       face('Unbounded', 'unbounded-cyrillic.woff2', '600 800', cyr) + face('Unbounded', 'unbounded-latin.woff2', '600 800', lat);
   }
 
+  /** A device takes its own part of the look only (a TV's slow browser tries every rule on every element it draws); a
+   *  computer all of it: Lampa may take one with a touch screen for a phone. */
   function addStyle() {
     if (document.getElementById('movixio-ui-css')) return;
     var st = document.createElement('style');
+    var need = isTv() ? { tv: 1 } : PC_UA ? { phone: 1, tv: 1, pc: 1 } : { phone: 1 };
     st.id = 'movixio-ui-css';
-    st.textContent = fontCss() + CSS;
+    st.textContent = fontCss() + STYLE.map(function (part) { return !part[0] || need[part[0]] ? part[1] : ''; }).join('');
     (document.head || document.documentElement).appendChild(st);
   }
 
@@ -403,20 +533,25 @@
     return t ? t + (/^\d{4}$/.test(y) ? ' (' + y + ')' : '') : '';
   }
 
+  /** What a page is called (Lampa's «Фильмы - TMDB» without the source). */
+  function pageName(a) {
+    if (a.component === 'favorite' && a.type === 'history') return T('История просмотров');
+    if (a.component === 'bookmarks') return T('Моё');
+    return String(a.title || '').replace(/\s+-\s+(TMDB|CUB|[A-Z]{2,6})$/, '').replace(/^\s+|\s+$/g, '');
+  }
+
   /** The tab's name: settings, search, a title, a section; the app's own on the main page. */
   function tabName() {
     var name = '';
-    if (settingsOpen()) name = 'Настройки';
-    else if (document.body.classList.contains('search--open')) name = 'Поиск';
+    if (settingsOpen()) name = T('Настройки');
+    else if (document.body.classList.contains('search--open')) name = T('Поиск');
     else {
       var a = {};
       try {
         a = Lampa.Activity.active() || {};
       } catch (e) { /* old Lampa */ }
       if (a.component === 'full') name = a.mxu_name || cardName(a.card);
-      else if (a.component === 'favorite' && a.type === 'history') name = 'История просмотров';
-      else if (a.component === 'bookmarks') name = 'Моё';
-      else if (a.component && a.component !== 'main') name = String(a.title || '').replace(/\s+-\s+(TMDB|CUB|[A-Z]{2,6})$/, '').replace(/^\s+|\s+$/g, '');
+      else if (a.component && a.component !== 'main') name = pageName(a);
     }
     var want = name ? name + ' — Movixio' : 'Movixio';
     if (document.title !== want) document.title = want;
@@ -433,6 +568,130 @@
     if (!t || t.nodeType !== 1 || !t.closest || !t.closest('.activity--active')) return;
     if (t.scrollHeight - t.clientHeight < 10 || t.scrollWidth > t.clientWidth + 10) return;
     bodyClass('mxu-scrolled', t.scrollTop > 40);
+    if (phone) placeSoon(t);
+  }
+
+  // ------------------------------------------------------------------ a tablet
+
+  var tall = {}; // by the window's width
+
+  /** How high the window is without a keyboard: that one takes a part of it while a text field has the focus. A lower
+   *  window without such a field is a turned or a shared screen. */
+  function fullHeight() {
+    var w = window.innerWidth, h = window.innerHeight, a = document.activeElement;
+    if (!(a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && tall[w] > h)) tall[w] = h;
+    return tall[w];
+  }
+
+  /** A phone's layout with room for more is a tablet's: a window more than 600px wide and high (player-ui takes the
+   *  same measure). Asked again when the window changes: a tablet's screen can be shared by two sites. */
+  function sizeLook() {
+    if (!phone) return;
+    var was = tablet;
+    tablet = Math.min(window.innerWidth, fullHeight()) > 600;
+    bodyClass('mxu-tablet', tablet);
+    if (tablet) {
+      // Lampa calls a window lower than 768px "landscape" and stands its bar on the right there: a tablet that lies is
+      // above or below that line as the browser shows its own bars. tablet.css asks for the orientation itself.
+      bodyClass('orientation--landscape', false);
+      bodyClass('orientation--portrait', true);
+    }
+    if (tablet !== was && hero && hero.items.length && document.body.contains(hero.el)) renderHero(hero, hero.items);
+  }
+
+  // ------------------------------------------------------------------ the phone is turned
+
+  /* A phone is turned to watch and turned back: the page must stay where it was. Lampa answers every change of the
+   * window's size with a jump to the row a remote would stand on, and on a phone that is always the first one. Here a
+   * page remembers what it shows first and puts it back, in both positions of the phone. */
+  var turnW = 0; // the window's width the places were taken at
+
+  /** A page of Lampa's rows or cards: no jump of its own. */
+  function noJump(object) {
+    var page = object && object.activity && object.activity.component;
+    if (page && page.scroll && page.resize && !page.__mxuStill) {
+      page.__mxuStill = true;
+      page.resize = function () { /* placeBack() */ };
+    }
+  }
+
+  /** The first block that begins in the upper part of the screen, else the one across its top edge. */
+  function placeMark(box, view) {
+    var across = null;
+    for (var i = 0; i < box.children.length; i++) {
+      var el = box.children[i];
+      var r = el.getBoundingClientRect();
+      if (!r.height || r.bottom <= view.top + 1) continue;
+      if (r.top < view.top - 8) {
+        across = across || el;
+        continue;
+      }
+      if (across && r.top > view.top + view.height * 0.6) break;
+      return el;
+    }
+    // a wall of cards is one tall block: the card in it
+    if (across && across.children.length > 1 && across.offsetHeight > view.height * 1.2 &&
+      !/items-line|full-start|mxu-hero/.test(across.className)) return placeMark(across, view) || across;
+    return across;
+  }
+
+  function placeTake(list) {
+    if (list.__place && Math.abs(list.scrollTop - list.__place.at) < 3) return; // put back by us, not moved since
+    var view = list.getBoundingClientRect();
+    if (!view.height) return;
+    var el = list.scrollTop < 4 ? null : placeMark(list.querySelector('.scroll__body') || list, view);
+    var r = el && el.getBoundingClientRect();
+    list.__place = { el: el, top: r ? r.top - view.top : 0, h: r ? r.height : 0, at: list.scrollTop, w: turnW };
+  }
+
+  function placeSoon(list) {
+    if (list.__placeT || window.innerWidth !== turnW) return; // being turned: the browser's own scroll
+    list.__placeT = setTimeout(safe(function () {
+      list.__placeT = 0;
+      if (window.innerWidth === turnW) placeTake(list);
+    }), 150);
+  }
+
+  function placeBack(list) {
+    var place = list.__place;
+    var view = list.getBoundingClientRect();
+    if (!place || !view.height) return; // not on screen: when it is shown again
+    if (place.el && !list.contains(place.el)) {
+      list.__place = null;
+      return;
+    }
+    if (!place.el) list.scrollTop = 0;
+    else {
+      var r = place.el.getBoundingClientRect();
+      var top = place.top;
+      if (turnW !== place.w) top = top < 0 ? top * r.height / place.h : Math.min(top, view.height * 0.4);
+      list.scrollTop += r.top - view.top - top;
+    }
+    place.at = list.scrollTop;
+  }
+
+  /** The pages under the open one move as well (the browser keeps a block of its own choice in place there). */
+  function placesBack(pages, turned) {
+    each(qa(pages + ' .scroll'), function (list) {
+      if (list.__place && (turned || Math.abs(list.scrollTop - list.__place.at) < 3)) placeBack(list);
+    });
+  }
+
+  function placeKeeper() {
+    turnW = window.innerWidth;
+    try { noJump(Lampa.Activity.active()); } catch (e) { /* no page yet */ }
+    Lampa.Listener.follow('activity', safe(function (e) {
+      if (!e || !e.object) return;
+      noJump(e.object);
+      if (e.type !== 'start') return;
+      pageClasses(component()); // they move the page's first line
+      placesBack('.activity--active', true);
+    }));
+    Lampa.Listener.follow('resize_end', safe(function () {
+      var turned = window.innerWidth !== turnW;
+      turnW = window.innerWidth;
+      placesBack('.activity', turned);
+    }));
   }
 
   // ------------------------------------------------------------------ the hero
@@ -475,24 +734,36 @@
     if (type === 'tv') {
       var le = d.last_episode_to_air;
       var ne = d.next_episode_to_air;
-      if (ago(d.first_air_date) <= 45 && ago(d.first_air_date) >= 0) return { text: 'Премьера', year: d.first_air_date };
+      if (ago(d.first_air_date) <= 45 && ago(d.first_air_date) >= 0) return { text: T('Премьера'), year: d.first_air_date };
       if (le && le.season_number > 1) {
         var season = null;
         each(d.seasons || [], function (s) { if (s.season_number === le.season_number) season = s; });
-        if (season && ago(season.air_date) <= 45 && ago(season.air_date) >= 0) return { text: 'Новый сезон', year: season.air_date };
+        if (season && ago(season.air_date) <= 45 && ago(season.air_date) >= 0) return { text: T('Новый сезон'), year: season.air_date };
       }
-      if ((le && ago(le.air_date) <= 10) || (ne && ago(ne.air_date) >= -7)) return { text: 'Новые серии', year: d.first_air_date };
-      return { text: 'В тренде', year: d.first_air_date };
+      if ((le && ago(le.air_date) <= 10) || (ne && ago(ne.air_date) >= -7)) return { text: T('Новые серии'), year: d.first_air_date };
+      return { text: T('В тренде'), year: d.first_air_date };
     }
-    if (ago(d.release_date) <= 60 && ago(d.release_date) >= 0) return { text: 'Новинка', year: d.release_date };
-    return { text: 'В тренде', year: d.release_date };
+    if (ago(d.release_date) <= 60 && ago(d.release_date) >= 0) return { text: T('Новинка'), year: d.release_date };
+    return { text: T('В тренде'), year: d.release_date };
+  }
+
+  /** A genre inside a line: «Боевик и Приключения» → «боевик и приключения», «НФ и Фэнтези» stays. */
+  function lowGenre(name) {
+    name = String(name);
+    return /[А-ЯЁІЇЄҐЎA-Z]{2}/.test(name) ? name : name.toLowerCase();
+  }
+
+  /** The catalogue has no Belarusian genres (its texts come in Russian there): our own word. */
+  function genreName(g) {
+    return (window.MxT.lang() === 'be' && GENRE[g.id]) || g.name || '';
   }
 
   function genresText(d) {
     var names = [];
-    each(d.genres || [], function (g) { if (names.length < 2 && g.name) names.push(g.name); });
+    each(d.genres || [], function (g) { if (names.length < 2 && g.name) names.push(genreName(g)); });
     if (names[0]) names[0] = names[0].charAt(0).toUpperCase() + names[0].slice(1);
-    if (names[1] && !/[А-ЯЁA-Z]{2}/.test(names[1])) names[1] = names[1].charAt(0).toLowerCase() + names[1].slice(1);
+    if (names[0]) names[0] = capital(lowGenre(names[0]));
+    if (names[1]) names[1] = lowGenre(names[1]);
     return names.join(', ');
   }
 
@@ -500,7 +771,7 @@
   function slideOf(item, d) {
     var type = item.media_type === 'tv' || (!item.media_type && item.name) ? 'tv' : 'movie';
     var badge = badgeOf(type, d);
-    var meta = [type === 'tv' ? 'Сериал' : 'Фильм'];
+    var meta = [type === 'tv' ? T('Сериал') : T('Фильм')];
     var year = String(badge.year || '').slice(0, 4);
     if (year) meta.push(year);
     var g = genresText(d);
@@ -528,7 +799,7 @@
   /** The TV hero's lines (the canvas's «Главная»): «Сериал · 2026 · Драма, триллер · Норвегия», the chips under it
    *  (★ rating, age, seasons) and the text. */
   function tvFacts(type, item, d, year) {
-    var meta = [type === 'tv' ? 'Сериал' : 'Фильм'];
+    var meta = [type === 'tv' ? T('Сериал') : T('Фильм')];
     if (year) meta.push(year);
     var g = genresText(d);
     if (g) meta.push(g);
@@ -538,11 +809,11 @@
     if (country) meta.push(country);
     var chips = [];
     var vote = parseFloat(item.vote_average);
-    if (vote > 0) chips.push('★' + vote.toFixed(1).replace('.', ','));
+    if (vote > 0) chips.push('★' + vote.toFixed(1));
     var age = ageOf(type, d);
     if (age) chips.push(age);
     var seasons = +d.number_of_seasons || 0;
-    if (seasons) chips.push(seasons + ' ' + plural(seasons, 'сезон', 'сезона', 'сезонов'));
+    if (seasons) chips.push(Tn(seasons, SEASONS));
     return { meta: meta.join(' · '), chips: chips, descr: item.overview || d.overview || '' };
   }
 
@@ -592,13 +863,42 @@
     });
   }
 
-  function titleClass(t) {
+  var TITLE_STEPS = ['', ' is-long', ' is-longer'];
+  var pen = null;
+
+  /** How wide the longest word of a big title is in letters of 1 px. */
+  function wordWidth(t) {
+    pen = pen || make('canvas').getContext('2d');
+    // the first of the fonts alone: asked about all of them, a browser waits for those nobody uses here
+    var face = '800 100px ' + (window.getComputedStyle(document.body).getPropertyValue('--mxu-display').split(',')[0] || 'sans-serif');
+    var exact = !!pen && !!document.fonts && !!document.fonts.check && document.fonts.check(face, String.fromCharCode(0x416));
+    var w = 0;
+    if (exact) pen.font = face;
+    each(String(t || '').toUpperCase().split(/\s+/), function (x) {
+      var wide = x.match(/[ЖМШЩЮФMW]/g);
+      w = Math.max(w, exact ? pen.measureText(x).width / 100 - x.length * 0.02 : x.length * 0.98 + (wide ? wide.length * 0.4 : 0));
+    });
+    return w;
+  }
+
+  /** The size of a big title: by its length, and on a phone, whose line is as long as its screen, the first one at which
+   *  its longest word is whole. px: that word needs letters smaller than all of them. page: the title's own page. */
+  function titleFit(t, page) {
     var n = (t || '').length;
     var longest = 0;
     each((t || '').split(/\s+/), function (w) { longest = Math.max(longest, w.length); });
-    if (n > 34 || longest > 13) return ' is-longer';
-    if (n > 18 || longest > 10) return ' is-long';
-    return '';
+    var step = n > 34 || longest > 13 ? 2 : n > 18 || longest > 10 ? 1 : 0;
+    if (!phone || tablet) return { cls: TITLE_STEPS[step], px: 0 };
+    var side = window.innerWidth > window.innerHeight;
+    var sizes = side ? [34, 28, 23] : page ? [40, 30, 23] : [44, 34, 27];
+    var room = side ? Math.min(430, window.innerWidth * 0.62) : window.innerWidth - 40;
+    var w = wordWidth(t);
+    while (step < 2 && w * sizes[step] > room) step++;
+    return { cls: TITLE_STEPS[step], px: w * sizes[step] > room ? Math.max(16, Math.floor(room / w)) : 0 };
+  }
+
+  function titleClass(t) {
+    return titleFit(t).cls;
   }
 
   function isBooked(card) {
@@ -612,36 +912,38 @@
 
   function slideHtml(s, i) {
     var booked = isBooked(s.card);
-    var poster = phone && s.poster;
+    var poster = phone && !tablet && s.poster; // a tablet's banner is wide, whichever way it is held
+    var fit = titleFit(s.title);
     return '<div class="mxu-slide' + (poster ? ' is-poster' : '') + '" data-i="' + i + '">' +
-      '<img class="mxu-slide__img" alt="" decoding="async" data-src="' + esc(poster ? image(s.poster, 'w780') : image(s.backdrop, 'w1280')) + '">' +
+      '<img class="mxu-slide__img" alt="" decoding="async" data-src="' + esc(poster ? image(s.poster, 'w780') : image(s.backdrop, tablet ? tabletSize() : 'w1280')) + '">' +
       '<div class="mxu-slide__shade"></div>' +
       '<div class="mxu-slide__body">' +
       '<span class="mxu-badge">' + esc(s.badge) + '</span>' +
-      '<h2 class="mxu-slide__title' + titleClass(s.title) + '">' + esc(s.title) + '</h2>' +
+      '<h2 class="mxu-slide__title' + fit.cls + '"' + (fit.px ? ' style="font-size:' + fit.px + 'px"' : '') + '>' + esc(s.title) + '</h2>' +
       '<p class="mxu-slide__meta">' + esc(s.meta) + '</p>' +
+      (tablet && s.tv && s.tv.descr ? '<p class="mxu-slide__descr">' + esc(s.tv.descr) + '</p>' : '') +
       '<div class="mxu-slide__actions">' +
-      '<button type="button" class="mxu-btn mxu-btn--play" data-act="open">' + ICON.play + '<span>Смотреть</span></button>' +
-      (canDownload() ? '<button type="button" class="mxu-btn mxu-btn--icon" data-act="download" aria-label="Скачать">' + ICON.download + '</button>' : '') +
+      '<button type="button" class="mxu-btn mxu-btn--play" data-act="open">' + ICON.play + '<span>' + T('Смотреть') + '</span></button>' +
+      (canDownload() ? '<button type="button" class="mxu-btn mxu-btn--icon" data-act="download" aria-label="' + T('Скачать') + '">' + ICON.download + '</button>' : '') +
       '<button type="button" class="mxu-btn mxu-btn--icon' + (booked ? ' is-on' : '') + '" data-act="book" aria-label="' +
-      (booked ? 'Убрать из избранного' : 'В избранное') + '" aria-pressed="' + booked + '">' + (booked ? ICON.check : ICON.plus) + '</button>' +
+      (booked ? T('Убрать из избранного') : T('В избранное')) + '" aria-pressed="' + booked + '">' + (booked ? ICON.check : ICON.plus) + '</button>' +
       '</div></div></div>';
   }
 
   function heroShell() {
     var el = make('div', 'mxu-hero is-empty');
     el.setAttribute('aria-roledescription', 'carousel');
-    el.setAttribute('aria-label', 'Новое и популярное');
+    el.setAttribute('aria-label', T('Новое и популярное'));
     var cats = '';
     each(CATS, function (c, i) {
       cats += '<button type="button" class="mxu-btn mxu-cat' + (i === 0 ? ' is-on' : '') + '" data-cat="' + c[0] + '"' +
         (i === 0 ? ' aria-current="page"' : '') + '>' + c[1] + '</button>';
     });
-    el.innerHTML = '<nav class="mxu-cats" aria-label="Разделы">' + cats + '</nav>' +
+    el.innerHTML = '<nav class="mxu-cats" aria-label="' + T('Разделы') + '">' + cats + '</nav>' +
       '<div class="mxu-hero__track"><div class="mxu-slide"><div class="mxu-skel"></div></div></div>' +
       '<div class="mxu-dots" aria-hidden="true"></div>' +
-      '<button type="button" class="mxu-hero__nav mxu-hero__nav--prev" data-act="prev" aria-label="Назад">' + ICON.prev + '</button>' +
-      '<button type="button" class="mxu-hero__nav mxu-hero__nav--next" data-act="next" aria-label="Дальше">' + ICON.next + '</button>';
+      '<button type="button" class="mxu-hero__nav mxu-hero__nav--prev" data-act="prev" aria-label="' + T('Назад') + '">' + ICON.prev + '</button>' +
+      '<button type="button" class="mxu-hero__nav mxu-hero__nav--next" data-act="next" aria-label="' + T('Дальше') + '">' + ICON.next + '</button>';
     return el;
   }
 
@@ -659,6 +961,7 @@
     each(qa('.mxu-dots span', h.el), function (d, k) { d.classList.toggle('is-on', k === i); });
     loadSlideImage(h, i);
     loadSlideImage(h, i + 1);
+    if (window.MxAhead && h.items[i]) window.MxAhead.resting(h.items[i].card);
   }
 
   function goSlide(h, i, smooth) {
@@ -706,12 +1009,26 @@
       if (on) Lampa.Favorite.remove('book', card);
       else Lampa.Favorite.add('book', card);
       on = isBooked(card);
-      btn.classList.toggle('is-on', on);
-      btn.setAttribute('aria-pressed', String(on));
-      btn.setAttribute('aria-label', on ? 'Убрать из избранного' : 'В избранное');
-      btn.innerHTML = on ? ICON.check : ICON.plus;
-      try { Lampa.Noty.show(on ? 'Добавлено в «Моё»' : 'Убрано из «Моё»'); } catch (e) { /* old Lampa */ }
+      bookMark(btn, on);
+      try { Lampa.Noty.show(on ? T('Добавлено в «Моё»') : T('Убрано из «Моё»')); } catch (e) { /* old Lampa */ }
     } catch (e) { /* favourites off */ }
+  }
+
+  function bookMark(btn, on) {
+    btn.classList.toggle('is-on', on);
+    btn.setAttribute('aria-pressed', String(on));
+    btn.setAttribute('aria-label', on ? T('Убрать из избранного') : T('В избранное'));
+    btn.innerHTML = on ? ICON.check : ICON.plus;
+  }
+
+  /** The banner's marks as the bookmarks are now: a title is added and taken out on its own page as well. */
+  function heroBooks() {
+    if (!hero || !hero.items.length || !document.body.contains(hero.el)) return;
+    each(qa('.mxu-slide [data-act="book"]', hero.el), function (b) {
+      var s = hero.items[+b.closest('.mxu-slide').getAttribute('data-i')];
+      var on = !!s && isBooked(s.card);
+      if (b.classList.contains('is-on') !== on) bookMark(b, on);
+    });
   }
 
   function downloadCard(card) {
@@ -735,15 +1052,27 @@
     }, 150);
   }
 
+  /** A section of the pills: Lampa's own menu item, or the section's page where the menu of this language has no
+   *  such item («Аниме»). */
+  function catOpen(cat) {
+    var item = document.querySelector('.menu .menu__item[data-action="' + cat + '"]');
+    if (item) return sectionFor('main', item);
+    var name = '';
+    each(CATS, function (c) { if (c[0] === cat) name = c[1]; });
+    lastTab = 'main';
+    Lampa.Activity.push({ url: cat, title: name, component: 'category', source: 'cub', page: 1 });
+    syncTabs();
+  }
+
   function heroClick(h, e) {
-    var t = e.target.closest ? e.target.closest('[data-act],[data-cat]') : null;
+    var t = e.target.closest ? e.target.closest('[data-act],[data-cat]' + (phone ? ',.mxu-slide' : '')) : null;
     if (!t || !h.el.contains(t)) return;
     var cat = t.getAttribute('data-cat');
     if (cat) {
-      if (cat !== 'main') menu(cat);
+      if (cat !== 'main') catOpen(cat);
       return;
     }
-    var act = t.getAttribute('data-act');
+    var act = t.getAttribute('data-act') || 'open'; // the picture itself, as every other poster
     if (act === 'prev' || act === 'next') {
       h.touched = true;
       goSlide(h, h.index + (act === 'next' ? 1 : -1), true);
@@ -779,10 +1108,14 @@
     var act = activeBody();
     if (!act || tv) return;
     var body = act.querySelector('.scroll__body');
-    if (!body || body.querySelector('.mxu-hero')) return;
+    var key = phone ? 'hero_phone' : 'hero'; // a phone's slides carry the posters
+    var old = body && body.querySelector('.mxu-hero');
+    if (old && old.__mxuHero && old.__mxuHero.due) heroAsk(old.__mxuHero, key);
+    if (!body || old) return;
     if (!body.querySelector('.items-line')) return; // wait for the first row: the hero comes with the page
 
-    var h = { el: heroShell(), items: [], index: 0, timer: 0, touched: false };
+    var h = { el: heroShell(), items: [], index: 0, timer: 0, touched: false, tries: 0, due: false };
+    h.el.__mxuHero = h;
     hero = h;
     body.insertBefore(h.el, body.firstChild);
 
@@ -801,23 +1134,35 @@
 
     keepHeroInView(body, h);
 
-    var key = phone ? 'hero_phone' : 'hero'; // a phone's slides carry the posters
     var cached = store(key, 30 * DAY);
     if (cached && cached.d && cached.d.length) {
       renderHero(h, cached.d);
       autoplay(h);
     }
-    if (!cached || Date.now() - cached.t > 3600e3) {
-      loadHero(safe(function (slides) {
-        if (!slides) return;
-        keep(key, slides);
-        if (!document.body.contains(h.el)) return;
-        if (!h.items.length || (!h.touched && h.index === 0)) {
-          renderHero(h, slides);
-          autoplay(h);
-        }
-      }));
-    }
+    if (!cached || Date.now() - cached.t > 3600e3) heroAsk(h, key);
+  }
+
+  /** The banner's films from the network. When they do not come and none are kept from before, the banner is its sections
+   *  only (a tall empty block stood there), and they are asked for again: later, and when the page is opened anew. */
+  function heroAsk(h, key) {
+    h.due = false;
+    loadHero(safe(function (slides) {
+      if (slides) keep(key, slides);
+      var there = document.body.contains(h.el);
+      if (!slides) {
+        if (!h.items.length) h.el.classList.add('is-none');
+        h.due = true;
+        if (++h.tries < 12) setTimeout(safe(function () { if (h.due && document.body.contains(h.el)) heroAsk(h, key); }), Math.min(60, 4 << h.tries) * 1000);
+        return;
+      }
+      if (h.items.length && (h.touched || h.index || !there)) return;
+      var list = h.el.closest('.scroll');
+      var was = h.el.offsetHeight;
+      h.el.classList.remove('is-none');
+      renderHero(h, slides);
+      autoplay(h);
+      if (there && list && list.scrollTop > 40) list.scrollTop += h.el.offsetHeight - was; // what is being read stays there
+    }));
   }
 
   // ------------------------------------------------------------------ «Топ-10 за неделю»: a row of Lampa's own
@@ -928,8 +1273,8 @@
       after = lines[1];
     }
     var box = make('section', 'mxu-section mxu-collections');
-    box.setAttribute('aria-label', 'Подборки');
-    box.innerHTML = '<div class="mxu-section__head"><h2 class="mxu-section__title">Подборки</h2></div>' +
+    box.setAttribute('aria-label', T('Подборки'));
+    box.innerHTML = '<div class="mxu-section__head"><h2 class="mxu-section__title">' + T('Подборки') + '</h2></div>' +
       '<div class="mxu-collections__grid">' + tilesHtml(COLLECTIONS) + '</div>';
     after.parentNode.insertBefore(box, after.nextSibling);
     box.addEventListener('click', safe(function (e) {
@@ -941,21 +1286,58 @@
 
   // ------------------------------------------------------------------ the rows of the open page
 
+  function markLine(line) {
+    line.classList.add('mxu-seen');
+    var t = line.querySelector('.items-line__title');
+    var text = t ? (t.textContent || '').replace(/\s+/g, ' ').trim() : '';
+    if (text === TOP_TITLE) line.classList.add('mxu-line--top');
+    if (tv && text && continueTitles().indexOf(text) >= 0) line.classList.add('mxu-line--continue');
+  }
+
   function markLines() {
-    var cont = tv ? continueTitles() : [];
-    each(qa('.activity--active .items-line:not(.mxu-seen)'), function (line) {
-      line.classList.add('mxu-seen');
-      var t = line.querySelector('.items-line__title');
-      var text = t ? (t.textContent || '').replace(/\s+/g, ' ').trim() : '';
-      if (text === TOP_TITLE) line.classList.add('mxu-line--top');
-      if (text && cont.indexOf(text) >= 0) line.classList.add('mxu-line--continue');
-    });
+    each(qa('.activity--active .items-line:not(.mxu-seen)'), markLine);
     if (tv) wideCards();
+  }
+
+  /** Lampa makes a row or a card of it: it gets its look before it is on the page. A row that Sync adds to an open
+   *  page (the first title ever watched) must not change its height after that: the page would jump. */
+  function onLine(e) {
+    if (!e || (e.type !== 'create' && e.type !== 'append') || !e.line || !e.line.render) return;
+    var line = e.line.render(true);
+    if (!line || !line.classList) return;
+    if (!line.classList.contains('mxu-seen')) markLine(line);
+    if (tv && line.classList.contains('mxu-line--continue')) {
+      each(e.items || [], function (it) {
+        var card = it && it.render ? it.render(true) : null;
+        if (card && card.card_data && !card.classList.contains('mxu-wide')) wideCard(card);
+      });
+    }
   }
 
   // ------------------------------------------------------------------ the card page
 
+  /** What the catalogue has not filled in. An empty record: the pictures of the card it was opened by (the page took over
+   *  from its first screen with none). A season nobody has translated is «Season 7» on a Russian page. */
+  function fillGaps(e) {
+    var movie = (e.data && e.data.movie) || {};
+    var card = e.object && e.object.activity && e.object.activity.__mxuCard;
+    if (card && !movie.backdrop_path && !movie.poster_path) {
+      movie.backdrop_path = card.backdrop_path;
+      movie.poster_path = card.poster_path;
+    }
+    var season = e.data && e.data.episodes;
+    var n = season && /^Season (\d+)$/.exec(season.name || '');
+    if (n) season.name = Lampa.Lang.translate('torrent_serial_season') + ' ' + n[1];
+  }
+
   function fullPage(e) {
+    if (e && e.type === 'start') {
+      // the row of people says what TMDB calls the job («Director»); Lampa puts the character's name first
+      each((e.data && e.data.persons && e.data.persons.crew) || [], function (p) {
+        if (p && p.job === 'Director' && !p.character) p.character = T('Режиссёр');
+      });
+      safe(fillGaps)(e);
+    }
     if (!e || e.type !== 'complite') return;
     var render = e.object && e.object.activity && e.object.activity.render ? e.object.activity.render() : null;
     var root = render && render[0] ? render[0] : activeBody();
@@ -968,9 +1350,10 @@
     }
     var title = start.querySelector('.full-start-new__title');
     if (title) {
-      var cls = titleClass(title.textContent);
-      title.classList.toggle('mxu-long', cls === ' is-long');
-      title.classList.toggle('mxu-longer', cls === ' is-longer');
+      var fit = titleFit(title.textContent, true);
+      title.classList.toggle('mxu-long', fit.cls === ' is-long');
+      title.classList.toggle('mxu-longer', fit.cls === ' is-longer');
+      if (fit.px) title.style.fontSize = fit.px + 'px';
     }
     if (tv) safe(tvTitle)(e, start, movie);
     if (phone) {
@@ -978,19 +1361,183 @@
       fullTrailer(start, root);
       setTimeout(safe(function () { fullTrailer(start, root); }), 1500);
     }
-    if (!document.body.classList.contains('true--mobile')) return;
+    if (!phone) return;
+    // The frame has its size from the start (phone.css) and stays empty until our picture is there: then the picture
+    // fades in where it is. Lampa's own one (a square with a small poster that slides up) is never shown.
     var img = start.querySelector('.full-start-new__img');
-    if (!img) return;
-    // a title without a wide picture gets its poster in the same frame
-    var url = movie.backdrop_path ? image(movie.backdrop_path, 'w1280') : image(movie.poster_path, 'w780');
-    if (!url) return;
+    var url = titlePicture(movie);
+    if (!img || !url) return;
+    start.classList.toggle('mxu-by-poster', !movie.backdrop_path);
+    var show = function () { start.classList.add('mxu-has-backdrop'); };
+    // the same picture in its smallest size comes first (some 10 kB), the sharp one fades in over it
+    var light = make('img', 'mxu-ft-light');
+    light.alt = '';
+    light.onload = function () { light.classList.add('is-loaded'); };
+    light.src = movie.backdrop_path ? image(movie.backdrop_path, 'w300') : image(movie.poster_path, 'w342');
+    // the first screen drawn from the card (ghostTitle) has shown it already: it is there at once, no second fade
+    if (light.complete && light.naturalWidth) light.classList.add('is-loaded', 'mxu-now');
+    img.parentNode.insertBefore(light, img);
     var pre = new Image();
-    pre.onload = function () {
-      start.classList.toggle('mxu-by-poster', !movie.backdrop_path);
-      start.classList.add('mxu-has-backdrop');
-      keepPicture(img, url);
-    };
     pre.src = url;
+    if (pre.complete && pre.naturalWidth) {
+      img.classList.add('mxu-now');
+      keepPicture(img, url);
+      return show();
+    }
+    pre.onload = safe(function () {
+      keepPicture(img, url);
+      if (img.decode) img.decode().then(show, show);
+      else show();
+    });
+  }
+
+  /** The picture of a phone's title page: a title without a wide one gets its poster in the same frame. */
+  function titlePicture(movie) {
+    return movie.backdrop_path ? image(movie.backdrop_path, tablet ? tabletSize() : 'w1280') : image(movie.poster_path, 'w780');
+  }
+
+  /** The header's name of a page: «Фильмы - CUB» is «Фильмы» (the source is no business of the viewer's), and
+   *  the page under the tab «Моё» is called so. */
+  function plainTitle(e) {
+    var o = e && e.type === 'init' && e.object;
+    if (!o || !o.title) return;
+    if (o.component === 'bookmarks') o.title = T('Моё');
+    else o.title = String(o.title).replace(/\s+-\s+(TMDB|CUB)$/, '');
+  }
+
+  /** The title an element of a page stands for (ahead.js: its data are asked for before it is opened). */
+  function cardOf(el) {
+    if (el.card_data) return el.card_data;
+    var i = +el.getAttribute('data-i');
+    if (el.classList.contains('mxu-slide')) return hero && hero.items[i] ? hero.items[i].card : null;
+    var ft = activeFt();
+    var card = null;
+    each((ft && ft.rows) || [], function (row) {
+      if (row.key !== 'crew' && row.key !== 'cast' && row.track && row.track.contains(el)) card = (row.list && row.list[i]) || null;
+    });
+    return card;
+  }
+
+  /** The picture its page opens with. */
+  function pagePicture(card) {
+    if (phone) return titlePicture(card);
+    return card.backdrop_path ? image(card.backdrop_path, 'w1280') : '';
+  }
+
+  /** A card was pressed: its picture is on the way while Lampa asks for the title's data. */
+  function titleAhead(e) {
+    var card = e && e.type === 'init' && e.component === 'full' && e.object && (e.object.card || e.object.movie);
+    if (card && e.object.activity) e.object.activity.__mxuCard = card; // (Lampa puts the answer in its place)
+    if (card && card.backdrop_path) new Image().src = titlePicture(card);
+  }
+
+  /** A title's first screen from what its card knows already (the picture, the name, the year, the rating, the text), in
+   *  the page's own classes: it stands where the page will be. What the card does not know are plates (skeleton.js). The
+   *  page then comes in over it and nothing moves. */
+  function ghostTitle(object, box) {
+    var m = object.card || object.movie;
+    var name = m && (m.title || m.name);
+    if (!name || !m.id) return false;
+    var serial = object.method === 'tv' || !!(m.name || m.first_air_date);
+    var year = String(m.release_date || m.first_air_date || '').slice(0, 4);
+    var vote = parseFloat(m.vote_average) || 0;
+    var text = String(m.overview || '').trim();
+    var fit = titleFit(name, true);
+    var cls = fit.cls;
+    var bone = function (words, extra) { return '<span class="mxb-i"' + (extra || '') + '>' + words + '</span>'; };
+    var button = function (kind, words) {
+      return '<div class="full-start__button ' + kind + (tv ? ' mxb-i' : '') + '"><svg' + (tv ? '' : ' class="mxb-i"') + '></svg>' +
+        (words ? '<span' + (tv ? '' : ' class="mxb-i"') + '>' + words + '</span>' : '') + '</div>';
+    };
+    var html = '<div class="full-start-new"><div class="full-start-new__body">';
+    if (!tv) {
+      html += '<div class="full-start-new__left"><div class="full-start-new__poster loaded"><img class="mxu-ft-light" alt="">' +
+        '<img class="full-start-new__img" alt=""></div></div>';
+    }
+    html += '<div class="full-start-new__right">' +
+      (tv ? '<div class="full-start-new__head">' + (/^\d{4}$/.test(year) ? year + ' · ' : '') + bone('Great Britain') + '</div>' : '') +
+      '<div class="full-start-new__title' + (cls ? ' mxu-' + cls.slice(4) : '') + '"' + (fit.px ? ' style="font-size:' + fit.px + 'px"' : '') + '>' + esc(name) + '</div>' +
+      '<div class="full-start-new__rate-line">' +
+        (vote >= 0.1 ? '<div class="full-start__rate rate--tmdb"><div>' + vote.toFixed(1) + '</div><div class="source--name">TMDB</div></div>' : '') +
+        (!tv && /^\d{4}$/.test(year) ? '<div class="mxu-chip">' + year + '</div>' : '') +
+        '<div class="full-start__pg mxb-i">16+</div></div>';
+    if (tv) {
+      html += '<div class="full-start-new__details">' + bone('2 h 10 min · Drama · Thriller') + '</div>' +
+        '<p class="mxu-ft__descr">' + (text ? esc(text) : bone(new Array(28).join('words '))) + '</p>';
+    } else html += '<div class="mxu-fsub">' + bone('Drama · Thriller · USA · 2 h 10 min') + '</div>';
+    html += '<div class="full-start-new__buttons">';
+    if (tv) {
+      html += button('button--play', T('Смотреть')) + (pc && canDownload() ? button('button--mx-dl') : '') + button('mxu-ft-trailer', T('Трейлер')) +
+        button('button--book', T('В Моё')) + (pc ? button('mxu-ft-rate mxu-ft-rate--like') + button('mxu-ft-rate mxu-ft-rate--dislike') : '') +
+        (wtButton() ? button('mxu-ft-wt') : '') + (pc ? button('mxu-ft-share') : '') + button('button--options');
+    } else {
+      // not .button--book and .button--options: their words are drawn by the stylesheet
+      html += '<div class="full-start__button button--play mxb-i"><span>' + T('Смотреть') + '</span></div>' +
+        button('mxu-ghost-1', T('Моё')) + (canDownload() ? button('button--mx-dl', T('Скачать')) : '') + button('mxu-trailer', T('Трейлер')) +
+        button('mxu-ghost-4', T('Ещё'));
+    }
+    html += '</div>';
+    if (tv) html += '<p class="mxu-ft__hint">' + (serial ? bone('The next episode is soon') : esc(ftHint(m, false) || ' ')) + '</p>';
+    html += '</div></div></div>';
+    if (tv) html += ghostRows(serial);
+    else {
+      html += '<div class="items-line mxu-seen"><div class="items-line__head"><div class="items-line__title">' + T('Подробно') + '</div></div>' +
+        '<div class="items-line__body"><div class="full-descr"><div class="full-descr__left"><div class="full-descr__text">' +
+        (text ? esc(text) : bone(new Array(40).join('words '))) + '</div></div></div></div></div>';
+    }
+    var page = make('div', 'mxu-ghost' + (tv ? ' mxu-ft-page' : ''), '<div class="scroll scroll--mask scroll--over">' +
+      '<div class="scroll__content"><div class="scroll__body">' + html + '</div></div></div>');
+    page.setAttribute('aria-hidden', 'true');
+    var start = page.querySelector('.full-start-new');
+    var show = function (img, url, cls) {
+      img.onload = function () { img.classList.add(cls); };
+      img.src = url;
+      if (img.complete && img.naturalWidth) img.classList.add(cls);
+    };
+    if (tv) {
+      if (m.backdrop_path) {
+        var back = make('img', 'full-start__background');
+        back.alt = '';
+        page.insertBefore(back, page.firstChild);
+        show(back, image(m.backdrop_path, 'w1280'), 'loaded');
+      }
+      page.appendChild(make('div', 'mxu-ft-shade'));
+      if (pc) {
+        var away = make('div', 'mxu-ft-back', ICON.back + '<span>' + T('Назад') + '</span>');
+        away.addEventListener('click', safe(function (e) {
+          pcStop(e);
+          Lampa.Activity.backward();
+        }));
+        page.appendChild(away);
+      }
+    } else if (titlePicture(m)) {
+      start.classList.toggle('mxu-by-poster', !m.backdrop_path);
+      show(start.querySelector('.mxu-ft-light'), m.backdrop_path ? image(m.backdrop_path, 'w300') : image(m.poster_path, 'w342'), 'is-loaded');
+      show(start.querySelector('.full-start-new__img'), titlePicture(m), 'is-loaded');
+    }
+    box.appendChild(page);
+    setTimeout(safe(function () { // the page's class is on the body by then
+      if (!page.isConnected) return;
+      if (tv) ftFit({ start: start, page: page });
+      window.MxBones.cover(box);
+    }), 0);
+    return true;
+  }
+
+  /** The tabs and the first row under a TV's or a computer's title, as plates. */
+  function ghostRows(serial) {
+    var html = '<div class="mxu-ft-low' + (serial ? ' is-episodes' : '') + '"><div class="mxu-ft-tabs"><div class="mxu-ft-tabs__clip"><div class="mxu-ft-tabs__track">';
+    each((serial ? [T('Серии')] : []).concat([T('Похожие'), T('Актёры и создатели'), T('Подробно')]), function (t) {
+      html += '<div class="mxu-ft-tab"><span class="mxb-i">' + t + '</span></div>';
+    });
+    html += '</div></div></div><div class="mxu-ft-pane"><div class="mxu-ft-prow">' +
+      (serial ? '' : '<div class="mxu-ft-prow__head"><b><span class="mxb-i">' + T('Рекомендации') + '</span></b></div>') +
+      '<div class="mxu-ft-rowbox"><div class="mxu-ft-track is-in">';
+    for (var i = 0; i < 10; i++) {
+      html += serial ? '<div class="mxu-fep"><div class="mxu-fep__img mxb-i" data-a="5"></div><div class="mxu-fep__title"><span class="mxb-i">' + (i + 1) + '. An episode\'s name</span></div></div>' :
+        '<div class="mxu-fcard"><div class="mxu-fcard__img mxb-i" data-a="5"></div></div>';
+    }
+    return html + '</div></div></div></div></div>';
   }
 
   /** Lampa sets its own smaller picture when that one has loaded, often after ours: ours goes back at once. */
@@ -1005,21 +1552,13 @@
     watch.observe(img, { attributes: true, attributeFilter: ['src'] });
   }
 
-  function plural(n, one, few, many) {
-    var a = n % 10;
-    var b = n % 100;
-    if (a === 1 && b !== 11) return one;
-    if (a >= 2 && a <= 4 && (b < 12 || b > 14)) return few;
-    return many;
-  }
-
   // the short names people say (the full ones are long for the line)
-  var COUNTRY = { US: 'США', KR: 'Южная Корея', KP: 'КНДР', AE: 'ОАЭ', GB: 'Великобритания' };
+  var COUNTRY = { US: T('США'), KR: T('Южная Корея'), KP: T('КНДР'), AE: T('ОАЭ'), GB: T('Великобритания') };
 
   function countryName(code) {
     if (COUNTRY[code]) return COUNTRY[code];
     try {
-      if (window.Intl && Intl.DisplayNames) return new Intl.DisplayNames(['ru'], { type: 'region' }).of(code) || '';
+      if (window.Intl && Intl.DisplayNames) return new Intl.DisplayNames(window.MxT.intl(), { type: 'region' }).of(code) || '';
     } catch (e) { /* an old browser */ }
     return '';
   }
@@ -1034,21 +1573,52 @@
       line.insertBefore(y, line.querySelector('.full-start__pg') || null);
     }
     var seasons = +movie.number_of_seasons || 0;
-    if (seasons) line.appendChild(make('div', 'mxu-chip', seasons + ' ' + plural(seasons, 'сезон', 'сезона', 'сезонов')));
+    if (seasons) line.appendChild(make('div', 'mxu-chip', Tn(seasons, SEASONS)));
 
     var parts = [];
     each(movie.genres || [], function (g) {
-      if (parts.length < 2 && g && g.name) parts.push(g.name.charAt(0).toUpperCase() + g.name.slice(1));
+      if (parts.length < 2 && g && g.name) parts.push(capital(genreName(g)));
     });
     var code = (movie.production_countries && movie.production_countries[0] && movie.production_countries[0].iso_3166_1) ||
       (movie.origin_country && movie.origin_country[0]) || '';
     var country = code ? countryName(code) : '';
     if (country) parts.push(country);
     var mins = +movie.runtime || 0;
-    if (mins && !seasons) parts.push(mins >= 60 ? Math.floor(mins / 60) + ' ч ' + (mins % 60 ? (mins % 60) + ' мин' : '') : mins + ' мин');
+    if (mins && !seasons) parts.push(runtimeText(mins));
     if (parts.length && !start.querySelector('.mxu-fsub')) {
-      line.parentNode.insertBefore(make('div', 'mxu-fsub', esc(parts.join(' · ').replace(/\s+$/, ''))), line.nextSibling);
+      line.parentNode.insertBefore(make('div', 'mxu-fsub', '<span class="mxu-fact">' + parts.map(esc).join('</span> <span class="mxu-fact">') + '</span>'), line.nextSibling);
     }
+  }
+
+  /** «Ещё» of a title page. Lampa fills that menu with its assistant and its friends, both off here: it opened empty.
+   *  It is the place for what the page has no button for: the sources by hand (the plugins' buttons, which Lampa keeps
+   *  behind «Смотреть»), «вместе» and the link. */
+  var OPTION_NAMES = { 'view--torrent': T('Раздачи (торренты)'), 'lampac--button': T('Онлайн-источники') };
+
+  function fullOptions(e) {
+    if (!e || e.type !== 'options' || !Array.isArray(e.options)) return;
+    var html = e.link && e.link.html;
+    var root = html && html[0] ? html[0] : html;
+    if (!root || !root.querySelector) return;
+    var page = root.closest('.activity') || root;
+    function add(title, fn) {
+      e.options.push({ title: title, onSelect: function () {
+        // Lampa's own items do it themselves: without it the closed list took the next «Назад»
+        try { Lampa.Controller.toggle('content'); } catch (x) { /* old Lampa */ }
+        setTimeout(safe(fn), 0);
+      } });
+    }
+    each(qa('.buttons--container > .full-start__button', page), function (b) {
+      if (b.classList.contains('hide') || b.classList.contains('view--trailer')) return;
+      var name = (b.textContent || '').trim();
+      each(Object.keys(OPTION_NAMES), function (c) { if (b.classList.contains(c)) name = OPTION_NAMES[c]; });
+      if (name) add(name, function () { press(b); });
+    });
+    if (!phone) return; // a TV and a computer have their own buttons for the rest
+    var m = e.link.card;
+    var play = page.querySelector('.button--play');
+    if (wtButton() && play) add(T('Смотреть вместе'), function () { wtTitle(m, function () { press(play); }); });
+    if (m && m.id) add(T('Поделиться'), function () { shareTitle(m, !!(m.name || m.original_name || m.number_of_seasons)); });
   }
 
   /** «Трейлер» among the round buttons: Lampa's own trailer button, which this layout hides. */
@@ -1056,7 +1626,7 @@
     var row = start.querySelector('.full-start-new__buttons');
     var lampa = root && root.querySelector('.view--trailer');
     if (!row || !lampa || lampa.classList.contains('hide') || row.querySelector('.mxu-trailer')) return;
-    var btn = make('div', 'full-start__button mxu-trailer', ICON.trailer + '<span>Трейлер</span>');
+    var btn = make('div', 'full-start__button mxu-trailer', ICON.trailer + '<span>' + T('Трейлер') + '</span>');
     btn.setAttribute('role', 'button');
     btn.addEventListener('click', safe(function () { press(lampa); }));
     row.insertBefore(btn, row.querySelector('.button--options'));
@@ -1071,7 +1641,7 @@
   // actors) each a row of its own. Lampa's own blocks under the buttons (↓ went through them one by one, the page
   // jumped by whole blocks) stay off screen. The page slides only as far as the row in focus needs; past the tabs
   // they stay at the top (with the title over them) and the rows go on under them.
-  var FT_TABS = { episodes: 'Серии', similar: 'Похожие', people: 'Актёры и создатели', about: 'Подробно' };
+  var FT_TABS = { episodes: T('Серии'), similar: T('Похожие'), people: T('Актёры и создатели'), about: T('Подробно') };
   var FT_STICK = 96;  // where the tabs stay once the page has slid past them (canvas px from the top)
 
   /** tv.css's --u in px: one pixel of the 1920×1080 canvas, the smaller side deciding (a computer: pc.css's). */
@@ -1099,24 +1669,25 @@
     return s.charAt(0).toUpperCase() + s.slice(1);
   }
 
+  /** «1 ч 42 мин», never broken between two lines. */
   function runtimeText(mins) {
-    if (mins < 60) return mins + ' мин';
-    return Math.floor(mins / 60) + ' ч' + (mins % 60 ? ' ' + (mins % 60) + ' мин' : '');
+    var h = Math.floor(mins / 60);
+    var m = mins % 60;
+    return T(!h ? '{m} мин' : m ? '{h} ч {m} мин' : '{h} ч', { h: h, m: m }).replace(/ /g, '\u00a0');
   }
 
-  /** «25 декабря» (with the year when it is not this one). */
-  function dayText(date) {
+  /** «25 декабря», with the year when it is not this one; { year: 1 }: always with it. */
+  function dayText(date, how) {
     var p = /^(\d{4})-(\d{2})-(\d{2})/.exec(date || '');
     if (!p) return '';
-    var s = (+p[3]) + ' ' + MONTHS[+p[2] - 1];
-    return +p[1] === new Date().getFullYear() ? s : s + ' ' + p[1];
+    return window.MxT.day(new Date(+p[1], p[2] - 1, +p[3]), { year: !!(how && how.year) || +p[1] !== new Date().getFullYear() });
   }
 
   function agoText(date) {
     var days = Math.floor(ago(date));
-    if (days <= 0) return 'сегодня';
-    if (days === 1) return 'вчера';
-    return days + ' ' + plural(days, 'день', 'дня', 'дней') + ' назад';
+    if (days <= 0) return T('сегодня');
+    if (days === 1) return T('вчера');
+    return Tn(days, '{n} день назад|{n} дня назад|{n} дней назад');
   }
 
   function tvTitle(e, start, movie) {
@@ -1132,6 +1703,12 @@
     };
     page.__mxuFt = ft;
     page.classList.add('mxu-ft-page');
+    // Lampa keeps the place only of the buttons it made itself: back from «Трейлер» or «Смотреть вместе» the remote stood
+    // on another one
+    start.addEventListener('hover:focus', safe(function (e) {
+      var lampa = ft.link && ft.link.items && ft.link.items[0];
+      if (lampa && e.target && e.target.classList && e.target.classList.contains('full-start__button')) lampa.last = e.target;
+    }), true);
     // the canvas's two gradients over the backdrop: an element of its own (it was the page's ::after, moved by a CSS
     // variable set on the page — inherited by all of the page's elements, so every step restyled all of them)
     ft.shade = make('div', 'mxu-ft-shade');
@@ -1148,9 +1725,9 @@
    *  while the page slides, the title of the tabs that stay at the top right of it. */
   function ftBackButton(ft) {
     if (ft.backEl) return;
-    var b = make('div', 'mxu-ft-back', ICON.back + '<span>Назад</span>');
+    var b = make('div', 'mxu-ft-back', ICON.back + '<span>' + T('Назад') + '</span>');
     b.setAttribute('role', 'button');
-    b.setAttribute('title', 'Назад (Esc)');
+    b.setAttribute('title', T('Назад (Esc)'));
     b.addEventListener('mousedown', function (e) { e.preventDefault(); });
     b.addEventListener('click', safe(function (e) {
       pcStop(e);
@@ -1204,13 +1781,13 @@
     var icon = play && play.querySelector('svg');
     if (icon) icon.outerHTML = ICON.play;
     var book = row.querySelector('.button--book span');
-    if (book) book.textContent = 'В Моё';
+    if (book) book.textContent = T('В Моё');
     ftTrailer(ft);
     setTimeout(safe(function () { ftTrailer(ft); }), 1500);
     if (wtButton() && !row.querySelector('.mxu-ft-wt')) {
       var wt = make('div', 'full-start__button selector mxu-ft-wt', RAIL_ICON.mxu_wt);
-      wt.setAttribute('aria-label', 'Смотреть вместе');
-      if (pc) wt.setAttribute('title', 'Смотреть вместе: начать и позвать друзей');
+      wt.setAttribute('aria-label', T('Смотреть вместе'));
+      if (pc) wt.setAttribute('title', T('Смотреть вместе: начать и позвать друзей'));
       onEnter(wt, safe(function () { wtTitle(m, function () { deskPlay(m); }); }));
       row.insertBefore(wt, row.querySelector('.button--options'));
       ftLearn(wt);
@@ -1218,8 +1795,8 @@
     // a computer: the title's address to the clipboard (a TV has no one to paste it to)
     if (pc && !row.querySelector('.mxu-ft-share')) {
       var share = make('div', 'full-start__button selector mxu-ft-share', ICON.share);
-      share.setAttribute('aria-label', 'Поделиться');
-      share.setAttribute('title', 'Поделиться: скопировать ссылку');
+      share.setAttribute('aria-label', T('Поделиться'));
+      share.setAttribute('title', T('Поделиться: скопировать ссылку'));
       onEnter(share, safe(function () { shareTitle(m, ft.serial); }));
       row.insertBefore(share, row.querySelector('.button--options'));
       ftLearn(share);
@@ -1247,7 +1824,7 @@
   // ---- a title's mark: «Нравится» (Lampa's list «Нравится»), «Не моё» (its «Брошено»: lampainit's recommendations
   // count both, Sync carries them to the other devices, «Продолжить просмотр» drops a «Брошено»)
 
-  var RATE_WORD = { like: 'Нравится', dislike: 'Не моё' };
+  var RATE_WORD = { like: T('Нравится'), dislike: T('Не моё') };
   var RATE_LIST = { like: 'like', dislike: 'thrown' };
 
   function rateOf(card) {
@@ -1268,7 +1845,7 @@
     if (was) Lampa.Favorite.remove(RATE_LIST[was], card);
     if (k) Lampa.Favorite.add(RATE_LIST[k], card);
     try {
-      Lampa.Noty.show(k === 'like' ? 'Отмечено: нравится' : k === 'dislike' ? 'Не моё: похожее будем советовать реже' : 'Оценка снята');
+      Lampa.Noty.show(k === 'like' ? T('Отмечено: нравится') : k === 'dislike' ? T('Не моё: похожее будем советовать реже') : T('Оценка снята'));
     } catch (e) { /* old Lampa */ }
   }
 
@@ -1290,7 +1867,7 @@
       press(wtButton());
       return;
     }
-    try { Lampa.Noty.show('Запускаем: комнату для друзей предложим в плеере'); } catch (e) { /* old Lampa */ }
+    try { Lampa.Noty.show(T('Запускаем: комнату для друзей предложим в плеере')); } catch (e) { /* old Lampa */ }
     play();
   }
 
@@ -1304,8 +1881,12 @@
     var src = a.source || m.source || 'tmdb';
     var path = location.pathname.replace(/[^\/]*$/, '') || '/';
     var link = location.protocol + '//' + location.host + path + '?card=' + encodeURIComponent(m.id) + '&media=' + (serial ? 'tv' : 'movie') + '&source=' + encodeURIComponent(src);
+    if (phone && navigator.share) {
+      navigator.share({ title: m.title || m.name || '', url: link }).catch(function () { /* closed */ });
+      return;
+    }
     copyText(link, function (ok) {
-      try { Lampa.Noty.show(ok ? 'Ссылка скопирована' : 'Ссылка: ' + link); } catch (e) { /* old Lampa */ }
+      try { Lampa.Noty.show(ok ? T('Ссылка скопирована') : T('Ссылка: {link}', { link: link })); } catch (e) { /* old Lampa */ }
     });
   }
 
@@ -1341,14 +1922,14 @@
     if (serial) {
       var ne = m.next_episode_to_air;
       var le = m.last_episode_to_air;
-      if (ne && ne.air_date) out.push('Следующая серия — ' + dayText(ne.air_date));
-      else if (le && le.air_date && ago(le.air_date) <= 14 && ago(le.air_date) >= 0) out.push('Новая серия вышла ' + agoText(le.air_date));
-      else if (/ended|canceled/i.test(m.status || '')) out.push('Сериал завершён');
+      if (ne && ne.air_date) out.push(T('Следующая серия — {day}', { day: dayText(ne.air_date) }));
+      else if (le && le.air_date && ago(le.air_date) <= 14 && ago(le.air_date) >= 0) out.push(T('Новая серия вышла {when}', { when: agoText(le.air_date) }));
+      else if (/ended|canceled/i.test(m.status || '')) out.push(T('Сериал завершён'));
     } else if (m.release_date && ago(m.release_date) <= 120) {
-      out.push((ago(m.release_date) < 0 ? 'Выходит ' : 'Премьера — ') + dayText(m.release_date));
+      out.push(T(ago(m.release_date) < 0 ? 'Выходит {day}' : 'Премьера — {day}', { day: dayText(m.release_date) }));
     }
     var orig = m.original_title || m.original_name || '';
-    if (orig && orig !== (m.title || m.name)) out.push('Оригинал: ' + orig);
+    if (orig && orig !== (m.title || m.name)) out.push(T('Оригинал: {name}', { name: orig }));
     return out.join(' · ');
   }
 
@@ -1367,6 +1948,21 @@
     var details = start.querySelector('.full-start-new__details');
     if (details && !details.__mxu) {
       details.__mxu = true;
+      // Lampa's «Следующая: 27 Декабря / Осталось дней: 3»: the line under the buttons says it (ftHint)
+      var next = Lampa.Lang.translate('full_next_episode') + ':';
+      each(Array.prototype.slice.call(details.children), function (el) {
+        if (el.textContent.replace(/^\s+/, '').indexOf(next) !== 0) return;
+        var dot = el.previousElementSibling || el.nextElementSibling;
+        if (dot && dot.classList.contains('full-start-new__split')) details.removeChild(dot);
+        details.removeChild(el);
+      });
+      // a title without genres has an empty part there: nothing between two dots
+      each(Array.prototype.slice.call(details.children), function (el) {
+        if (el.classList.contains('full-start-new__split') || el.textContent.trim()) return;
+        var dot = el.previousElementSibling || el.nextElementSibling;
+        if (dot && dot.classList.contains('full-start-new__split')) details.removeChild(dot);
+        details.removeChild(el);
+      });
       each(details.children, function (el) {
         if (el.classList.contains('full-start-new__split')) {
           el.textContent = '·';
@@ -1374,16 +1970,16 @@
         }
         var t = el.textContent.replace(/\s+/g, ' ').trim();
         var hm = /^(\d+):(\d\d)$/.exec(t);
-        var n = /^(Сезоны|Серии):\s*(\d+)$/.exec(t);
+        var n = /^(.+?)\s*:\s*(\d+)$/.exec(t);
         if (hm) t = runtimeText(+hm[1] * 60 + +hm[2]);
-        else if (n && n[1] === 'Сезоны') t = n[2] + ' ' + plural(+n[2], 'сезон', 'сезона', 'сезонов');
-        else if (n) t = n[2] + ' ' + plural(+n[2], 'серия', 'серии', 'серий');
+        else if (n && n[1] === Lampa.Lang.translate('title_seasons')) t = Tn(+n[2], SEASONS);
+        else if (n && n[1] === Lampa.Lang.translate('title_episodes')) t = Tn(+n[2], EPISODES);
         el.textContent = t.replace(/\s*\|\s*/g, ' · ');
       });
       var mins = ft.serial ? +((m.episode_run_time && m.episode_run_time[0]) || (m.last_episode_to_air && m.last_episode_to_air.runtime) || 0) : 0;
       if (mins && details.children.length) {
         details.appendChild(make('span', 'full-start-new__split', '·'));
-        details.appendChild(make('span', '', 'серии по ' + mins + ' мин'));
+        details.appendChild(make('span', '', T('серии по {n} мин', { n: mins }).replace(/ /g, '\u00a0')));
       }
     }
     if (desk) safe(ftLinks)(ft, head, details);
@@ -1438,7 +2034,7 @@
     var a = make('span', 'mxu-ft-link', '');
     a.textContent = text;
     a.setAttribute('role', 'link');
-    a.setAttribute('title', 'Открыть в каталоге');
+    a.setAttribute('title', T('Открыть в каталоге'));
     a.addEventListener('mousedown', function (e) { e.preventDefault(); });
     a.addEventListener('click', safe(function (e) {
       pcStop(e);
@@ -1478,7 +2074,7 @@
     var row = ft.start.querySelector('.full-start-new__buttons');
     var lampa = ft.page.querySelector('.view--trailer');
     if (!row || !lampa || lampa.classList.contains('hide') || row.querySelector('.mxu-ft-trailer')) return;
-    var btn = make('div', 'full-start__button selector mxu-ft-trailer', ICON.trailer + '<span>Трейлер</span>');
+    var btn = make('div', 'full-start__button selector mxu-ft-trailer', ICON.trailer + '<span>' + T('Трейлер') + '</span>');
     onEnter(btn, safe(function () { press(lampa); }));
     row.insertBefore(btn, row.querySelector('.button--book') || row.querySelector('.button--options'));
     ftLearn(btn);
@@ -1520,19 +2116,19 @@
       });
       if (parts.length > 1) {
         var name = String((d.collection && d.collection.name) || (m.belongs_to_collection && m.belongs_to_collection.name) || '')
-          .replace(/\s*[(\[]?\s*коллекция\s*[)\]]?\s*/i, ' ').trim();
+          .replace(/\s*[(\[]?\s*(?:коллекция|колекція|калекцыя|collection|kolekcja|kolekce|colección|coleção)\s*[)\]]?\s*/i, ' ').trim();
         each(parts, function (c) { seen[c.id] = true; });
-        similar.push({ key: 'collection', title: 'Коллекция', sub: (name ? name + ' · ' : '') + parts.length + ' ' + plural(parts.length, 'фильм', 'фильма', 'фильмов'), list: parts });
+        similar.push({ key: 'collection', title: T('Коллекция'), sub: (name ? name + ' · ' : '') + Tn(parts.length, '{n} фильм|{n} фильма|{n} фильмов'), list: parts });
       }
       var rec = ftCards((d.recomend && d.recomend.results) || [], seen, 30);
       each(rec, function (c) { seen[c.id] = true; });
-      if (rec.length) similar.push({ key: 'recomend', title: 'Рекомендации', list: rec });
+      if (rec.length) similar.push({ key: 'recomend', title: T('Рекомендации'), list: rec });
       var sim = ftCards((d.simular && d.simular.results) || [], seen, 30);
-      if (sim.length) similar.push({ key: 'simular', title: 'Похожие', list: sim });
+      if (sim.length) similar.push({ key: 'simular', title: T('Похожие'), list: sim });
       var crew = ftCrew(ft);
-      if (crew.length) people.push({ key: 'crew', title: 'Создатели', list: crew });
+      if (crew.length) people.push({ key: 'crew', title: T('Создатели'), list: crew });
       var cast = ftCast(ft);
-      if (cast.length) people.push({ key: 'cast', title: 'Актёры', list: cast });
+      if (cast.length) people.push({ key: 'cast', title: T('Актёры'), list: cast });
     }
     if (!adult && ft.serial && ft.seasons.length) {
       ft.tabs.push('episodes');
@@ -1555,13 +2151,13 @@
       html += '<div class="mxu-ft-tab selector" data-tab="' + t + '"><span>' + FT_TABS[t] + '</span></div>';
     });
     if (ft.tabs[0] === 'episodes') {
-      html += '<i class="mxu-ft-tabs__split"></i>';
-      // a computer: the seasons in a strip of their own that pages under the pointer, the tabs staying where they are
-      if (pc) html += '<div class="mxu-ft-seasons"><div class="mxu-ft-seasons__clip"><div class="mxu-ft-seasons__track">';
+      // the seasons in a strip of their own: the tabs stay where they are, the season on the screen is in sight (a
+      // long series opens on its last one)
+      html += '<i class="mxu-ft-tabs__split"></i><div class="mxu-ft-seasons"><div class="mxu-ft-seasons__clip"><div class="mxu-ft-seasons__track">';
       each(ft.seasons, function (n) {
-        html += '<div class="mxu-ft-season selector" data-season="' + n + '">' + n + ' сезон</div>';
+        html += '<div class="mxu-ft-season selector" data-season="' + n + '">' + T('{n} сезон', { n: n }) + '</div>';
       });
-      if (pc) html += '</div></div></div>';
+      html += '</div></div></div>';
     }
     html += '</div></div></div><div class="mxu-ft-pane"></div>';
     low.innerHTML = html;
@@ -1579,6 +2175,9 @@
     ft.pane = low.querySelector('.mxu-ft-pane');
     each(qa('.mxu-ft-tab', low), function (t) {
       t.addEventListener('hover:focus', safe(function () {
+        clearTimeout(ft.timer); // a season it only passed
+        ft.wait = 0;
+        ft.down = false;
         ftGlide(ft.tabsBar, t);
         ftTab(ft, t.getAttribute('data-tab'));
       }));
@@ -1591,13 +2190,15 @@
         // the seasons stand after the tabs (the canvas): reaching one means «Серии», of that season
         ftTab(ft, 'episodes');
         clearTimeout(ft.timer);
+        ft.down = false;
+        ft.wait = +s.getAttribute('data-season');
         // a sweep along the seasons loads only the one the remote stops on
-        ft.timer = setTimeout(safe(function () { ftSeason(ft, +s.getAttribute('data-season')); }), 250);
+        ft.timer = setTimeout(safe(function () { ftSeasonNow(ft); }), 250);
       }));
       onEnter(s, safe(function () {
         ftTab(ft, 'episodes');
-        clearTimeout(ft.timer);
-        ftSeason(ft, +s.getAttribute('data-season'));
+        ft.wait = +s.getAttribute('data-season');
+        ftSeasonNow(ft);
       }));
       s.addEventListener('hover:long', safe(function () { ftSeasonMenu(ft, s); }));
     });
@@ -1621,8 +2222,8 @@
   // who made it, in this order: a series' creators, the director(s) (of a series: who directed the most episodes),
   // the writers, the author of the book, the composer, the cinematographer, the producers
   var FT_CREW = [
-    ['Director', 'Режиссёр', 3], ['Screenplay', 'Сценарий', 3], ['Writer', 'Сценарий', 3], ['Novel', 'Автор книги', 2], ['Book', 'Автор книги', 2],
-    ['Original Music Composer', 'Композитор', 2], ['Music', 'Композитор', 1], ['Director of Photography', 'Оператор', 2], ['Producer', 'Продюсер', 2]
+    ['Director', T('Режиссёр'), 3], ['Screenplay', T('Сценарий'), 3], ['Writer', T('Сценарий'), 3], ['Novel', T('Автор книги'), 2], ['Book', T('Автор книги'), 2],
+    ['Original Music Composer', T('Композитор'), 2], ['Music', T('Композитор'), 1], ['Director of Photography', T('Оператор'), 2], ['Producer', T('Продюсер'), 2]
   ];
 
   function ftCrew(ft) {
@@ -1641,7 +2242,7 @@
       it = by[p.id] = { id: p.id, name: p.name, photo: p.profile_path, roles: [role] };
       out.push(it);
     };
-    each(ft.movie.created_by || [], function (p) { add(p, 'Создатель', 4); });
+    each(ft.movie.created_by || [], function (p) { add(p, T('Создатель'), 4); });
     var crew = ((ft.data.persons && ft.data.persons.crew) || []).filter(function (p) { return !!p; });
     var jobs = function (p) {
       return p.jobs && p.jobs.length ? p.jobs.map(function (j) { return j.job; }) : [p.job];
@@ -1715,12 +2316,40 @@
     });
   }
 
-  /** A computer's strip of seasons shows the chosen one (a long series opens on its last season, past the edge). */
+  /** The strip of seasons shows the chosen one (a long series opens on its last season, past the edge). */
   function ftSeasonOn(ft) {
     var sb = ft.seasonsBar;
-    var on = sb && sb.track.querySelector('.mxu-ft-season.is-on');
+    if (!sb) return;
+    clearTimeout(sb.wait);
+    if (!sb.box.clientWidth) { // the page is not shown yet: there is nothing to measure
+      if (document.body.contains(sb.box)) sb.wait = setTimeout(safe(function () { ftSeasonOn(ft); }), 100);
+      return;
+    }
+    var on = sb.track.querySelector('.mxu-ft-season.is-on');
     if (on) ftGlide(sb, on);
-    else if (sb) sb.edge();
+    else sb.edge();
+  }
+
+  /** The season the remote stands on, at once. */
+  function ftSeasonNow(ft) {
+    var n = ft.wait;
+    clearTimeout(ft.timer);
+    ft.wait = 0;
+    if (n) ftSeason(ft, n, ft.lost === n); // one that did not come is asked for again
+  }
+
+  /** The row under the remote has got other cards, or ↓ was pressed while they were on their way: it goes to them. */
+  function ftLand(ft) {
+    var C = Lampa.Controller;
+    var name = (C.enabled() || {}).name;
+    var cards = ft.rows[0] && ft.rows[0].track.querySelector('.selector');
+    var down = ft.down;
+    ft.down = false;
+    if (activeFt() !== ft || !ft.rows[0]) return;
+    if (down && cards && name === 'mxu_ftabs') return C.toggle('mxu_frow');
+    if (name !== 'mxu_frow' || ft.rows[ft.prow] !== ft.rows[0] || (pc && !pcKbd())) return;
+    ft.last.tabs = ft.low.querySelector('.mxu-ft-season.is-on');
+    C.toggle(cards ? 'mxu_frow' : 'mxu_ftabs');
   }
 
   function ftSeason(ft, n, force) {
@@ -1729,22 +2358,42 @@
     each(qa('.mxu-ft-season', ft.low), function (s) { s.classList.toggle('is-on', +s.getAttribute('data-season') === n); });
     ftSeasonOn(ft);
     if (ft.tab !== 'episodes' || !ft.rows[0]) return;
+    var here = function () { return ft.tab === 'episodes' && ft.season === n && !!ft.rows[0]; };
     var put = function () {
-      if (ft.tab !== 'episodes' || ft.season !== n || !ft.rows[0]) return;
+      if (!here()) return;
       var list = ft.eps[n] || [];
       var html = '';
       each(list, function (ep, i) { html += ftEpisodeHtml(ep, i); });
-      ftFill(ft, ft.rows[0], html || '<p class="mxu-ft-empty">Серий этого сезона пока нет</p>', list.slice());
+      if (!html) html = '<p class="mxu-ft-empty">' + (ft.eps[n] ? T('Серий этого сезона пока нет') : T('Не удалось загрузить серии')) + '</p>';
+      if (!ft.eps[n]) html = '<div class="mxu-ft-lost">' + html + '<div class="mxu-ft-again selector">' + T('Повторить') + '</div></div>';
+      ftFill(ft, ft.rows[0], html, list.slice());
       ftEpisodes(ft, ft.rows[0]);
+      var again = ft.rows[0].track.querySelector('.mxu-ft-again');
+      if (again) {
+        onEnter(again, safe(function () {
+          ftSeason(ft, n, true); // (the remote goes to the season's button: ftLand)
+          ft.down = true;
+        }));
+      }
+      ftLand(ft);
     };
+    ft.lost = 0;
     if (ft.eps[n]) return put();
     var ghost = '';
     for (var i = 0; i < 5; i++) ghost += '<div class="mxu-fep is-ghost"><div class="mxu-fep__img"></div><div class="mxu-fep__title">&nbsp;</div></div>';
     ftFill(ft, ft.rows[0], ghost, []);
-    tmdb('tv/' + ft.movie.id + '/season/' + n, function (json) {
-      ft.eps[n] = (json && json.episodes) || [];
-      put();
-    }, put);
+    ftLand(ft);
+    var ask = function (last) {
+      tmdb('tv/' + ft.movie.id + '/season/' + n, function (json) {
+        ft.eps[n] = (json && json.episodes) || [];
+        put();
+      }, function () {
+        if (!last) return setTimeout(safe(function () { if (here()) ask(true); }), 1500); // once more by itself
+        if (here()) ft.lost = n;
+        put();
+      });
+    };
+    ask(false);
   }
 
   /** A row's cards: posters (the TMDB rating on them), people (their role) or «Подробно». */
@@ -1764,11 +2413,11 @@
       var year = String(c.release_date || c.first_air_date || '').slice(0, 4);
       var vote = parseFloat(c.vote_average);
       var series = c.media_type === 'tv' || (c.name && !c.title);
-      var kind = series && !ft.serial ? 'Сериал' : !series && ft.serial ? 'Фильм' : '';
+      var kind = series && !ft.serial ? T('Сериал') : !series && ft.serial ? T('Фильм') : '';
       html += '<div class="mxu-fcard selector' + (c.id === here ? ' is-here' : '') + '" data-i="' + i + '"><div class="mxu-fcard__img"><img alt="" loading="lazy" src="' +
         esc(image(c.poster_path, roomy() ? 'w500' : 'w342')) + '">' +
         (vote > 0 ? '<span class="mxu-fcard__vote' + (vote >= 7 ? ' is-good' : vote < 5 ? ' is-low' : '') + '">' + vote.toFixed(1) + '</span>' : '') +
-        (c.id === here ? '<span class="mxu-fcard__here">Этот фильм</span>' : '') +
+        (c.id === here ? '<span class="mxu-fcard__here">' + T('Этот фильм') + '</span>' : '') +
         '</div><div class="mxu-fcard__title">' + esc(c.title || c.name || '') + '</div><div class="mxu-fcard__sub">' +
         esc([year, kind].filter(Boolean).join(' · ')) + '</div></div>';
     });
@@ -1784,6 +2433,8 @@
     track.style.transform = '';
     track.innerHTML = html;
     ftLogos(track);
+    if (row.key === 'about') ftAboutCut(track);
+    if (window.MxBones) window.MxBones.soft(track);
     each(qa('.selector', track), function (el) {
       el.addEventListener('hover:focus', safe(function () {
         row.last = el;
@@ -1799,23 +2450,23 @@
     var n = ep.episode_number;
     var soon = ep.air_date && ago(ep.air_date) < 0;
     var fresh = !soon && ep.air_date && ago(ep.air_date) <= 7;
-    var pic = ep.still_path ? '<img alt="" loading="lazy" src="' + esc(image(ep.still_path, roomy() ? 'original' : 'w300')) + '">' : '<b>' + n + '</b>';
-    var len = soon ? dayText(ep.air_date) : ep.runtime ? ep.runtime + ' мин' : '';
+    var pic = ep.still_path ? '<img alt="" loading="lazy" src="' + esc(image(ep.still_path, stillSize())) + '">' : '<b>' + n + '</b>';
+    var len = soon ? dayText(ep.air_date) : ep.runtime ? T('{m} мин', { m: ep.runtime }) : '';
     return '<div class="mxu-fep selector' + (soon ? ' is-soon' : '') + '" data-i="' + i + '"' + (fresh ? ' data-fresh="1"' : '') + '><div class="mxu-fep__img">' + pic +
       '<span class="mxu-fep__new"></span>' + (len ? '<span class="mxu-fep__len">' + esc(len) + '</span>' : '') +
-      '<i class="mxu-fep__bar"><b></b></i><span class="mxu-fep__seen" title="Просмотрено">' + ICON.check + '</span>' +
+      '<i class="mxu-fep__bar"><b></b></i><span class="mxu-fep__seen" title="' + T('Просмотрено') + '">' + ICON.check + '</span>' +
       // a computer's mouse: the episode's actions (a right click does the same)
-      (pc && !soon ? '<span class="mxu-fep__more" role="button" title="Действия с серией" aria-label="Действия с серией">' + ICON.more + '</span>' : '') +
-      '</div><div class="mxu-fep__title">' + n + '. ' + esc(ep.name || 'Серия ' + n) + '</div>' +
+      (pc && !soon ? '<span class="mxu-fep__more" role="button" title="' + T('Действия с серией') + '" aria-label="' + T('Действия с серией') + '">' + ICON.more + '</span>' : '') +
+      '</div><div class="mxu-fep__title">' + n + '. ' + esc(ep.name || T('Серия {n}', { n: n })) + '</div>' +
       (desk && ep.overview ? '<div class="mxu-fep__desc">' + esc(ep.overview) + '</div>' : '') + '</div>';
   }
 
   /** Lampa's position of an episode (its own episode list reads the same: by the title's original name). */
   function epView(m, s, e) {
     try {
-      var T = Lampa.Timeline;
-      if (T.watchedEpisode) return T.watchedEpisode(m, s, e, true);
-      return T.view(Lampa.Utils.hash([s, s > 10 ? ':' : '', e, m.original_name || m.original_title || ''].join('')));
+      var line = Lampa.Timeline;
+      if (line.watchedEpisode) return line.watchedEpisode(m, s, e, true);
+      return line.view(Lampa.Utils.hash([s, s > 10 ? ':' : '', e, m.original_name || m.original_title || ''].join('')));
     } catch (er) {
       return null;
     }
@@ -1907,7 +2558,7 @@
       }
       var tag = el.querySelector('.mxu-fep__new');
       if (tag) {
-        tag.textContent = next === 'continue' ? 'Продолжить' : next ? 'Следующая' : el.getAttribute('data-fresh') ? 'Новая' : '';
+        tag.textContent = next === 'continue' ? T('Продолжить') : next ? T('Следующая') : el.getAttribute('data-fresh') ? T('Новая') : '';
         tag.classList.toggle('is-next', !!next);
       }
     });
@@ -1955,13 +2606,13 @@
     var seen = percent >= epDone();
     var items = [];
     if (!soon) {
-      items.push({ title: percent > 0 && !seen ? 'Продолжить' : 'Смотреть', act: 'play' });
-      if (percent > 0) items.push({ title: 'Смотреть с начала', act: 'start' });
-      items.push({ title: seen ? 'Снять отметку «Просмотрено»' : 'Отметить просмотренной', act: seen ? 'unmark' : 'mark' });
-      if (e > 1) items.push({ title: 'Отметить все серии до этой', act: 'before' });
-    } else items.push({ title: 'Серия выйдет ' + dayText(ep.air_date), act: '' });
+      items.push({ title: percent > 0 && !seen ? T('Продолжить') : T('Смотреть'), act: 'play' });
+      if (percent > 0) items.push({ title: T('Смотреть с начала'), act: 'start' });
+      items.push({ title: seen ? T('Снять отметку «Просмотрено»') : T('Отметить просмотренной'), act: seen ? 'unmark' : 'mark' });
+      if (e > 1) items.push({ title: T('Отметить все серии до этой'), act: 'before' });
+    } else items.push({ title: T('Серия выйдет {day}', { day: dayText(ep.air_date) }), act: '' });
     row.last = el;
-    ftMenu(s + ' сезон, ' + e + ' серия', items, function (a) {
+    ftMenu(T('{s} сезон, {e} серия', { s: s, e: e }), items, function (a) {
       if (a.act === 'play') return ftEpisode(ft, ep);
       if (a.act === 'start') {
         epMark(m, s, e, 0);
@@ -1985,8 +2636,9 @@
     var n = +chip.getAttribute('data-season');
     if (!n || Date.now() - (ft.menuAt || 0) < 250) return;
     ft.menuAt = Date.now();
+    ft.last.tabs = chip; // the remote comes back to it
     var m = ft.movie;
-    ftMenu(n + ' сезон', [{ title: 'Отметить сезон просмотренным', act: 'mark' }, { title: 'Снять отметки сезона', act: 'unmark' }], function (a) {
+    ftMenu(T('{n} сезон', { n: n }), [{ title: T('Отметить сезон просмотренным'), act: 'mark' }, { title: T('Снять отметки сезона'), act: 'unmark' }], function (a) {
       var go = function () {
         each(ft.eps[n] || [], function (x) {
           if (x.air_date && ago(x.air_date) < 0) return;
@@ -2009,30 +2661,29 @@
 
   /** «15 декабря 2026». */
   function fullDayText(date) {
-    var p = /^(\d{4})-(\d{2})-(\d{2})/.exec(date || '');
-    return p ? (+p[3]) + ' ' + MONTHS[+p[2] - 1] + ' ' + p[1] : '';
+    return dayText(date, { year: 1 });
   }
 
   function moneyText(n) {
     if (!(n > 0)) return '';
-    if (n >= 1e9) return '$' + String(Math.round(n / 1e8) / 10).replace('.', ',') + ' млрд';
-    return '$' + Math.max(1, Math.round(n / 1e6)) + ' млн';
+    if (n >= 1e9) return T('${n} млрд', { n: window.MxT.num(Math.round(n / 1e8) / 10) });
+    return T('${n} млн', { n: Math.max(1, Math.round(n / 1e6)) });
   }
 
   function languageName(code) {
     try {
-      if (code && window.Intl && Intl.DisplayNames) return capital(new Intl.DisplayNames(['ru'], { type: 'language' }).of(code) || '');
+      if (code && window.Intl && Intl.DisplayNames) return capital(new Intl.DisplayNames(window.MxT.intl(), { type: 'language' }).of(code) || '');
     } catch (e) { /* an old browser */ }
     return '';
   }
 
-  /** «12 345». */
+  /** «12 345», in English «12,345». */
   function groupDigits(n) {
-    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, /^(en|zh|he)$/.test(window.MxT.lang()) ? ',' : '\u00a0');
   }
 
-  /** A studio's logo with its own background (not a cut-out) turns into a white box under the white filter: its
-   *  name instead (the pictures come from the site's own image proxy, so their corners can be read). */
+  /** A studio's logo with its own background (not a cut-out) turns into a white box or disc under the white filter: its
+   *  name instead (the pictures come from the site's own image proxy, so they can be read). */
   function ftLogos(root) {
     each(qa('.mxu-fabout__logo', root), function (img) {
       var name = function () {
@@ -2040,13 +2691,15 @@
       };
       var test = safe(function () {
         try {
+          var n = 24;
           var c = document.createElement('canvas');
-          c.width = 8;
-          c.height = 8;
+          c.width = c.height = n;
           var x = c.getContext('2d');
-          x.drawImage(img, 0, 0, 8, 8);
-          var d = x.getImageData(0, 0, 8, 8).data;
-          if (d[3] > 230 && d[7 * 4 + 3] > 230 && d[56 * 4 + 3] > 230 && d[63 * 4 + 3] > 230) name();
+          x.drawImage(img, 0, 0, n, n);
+          var d = x.getImageData(0, 0, n, n).data;
+          var solid = 0;
+          for (var i = 3; i < d.length; i += 4) if (d[i] > 200) solid++;
+          if (solid > n * n * 0.77) name(); // letters fill half of their place, a disc 0.78 of it
         } catch (e) { /* another origin: left as it is */ }
       });
       if (img.complete && img.naturalWidth) test();
@@ -2067,26 +2720,26 @@
     var facts = [];
     var fact = function (k, v) { if (v && facts.length < 6) facts.push('<div class="mxu-fabout__fact"><span>' + k + '</span><b>' + esc(v) + '</b></div>'); };
     if (serial) {
-      fact('Первая серия', fullDayText(m.first_air_date));
+      fact(T('Первая серия'), fullDayText(m.first_air_date));
       var ne = m.next_episode_to_air;
-      if (ne && ne.air_date) fact('Следующая серия', fullDayText(ne.air_date));
-      else fact('Последняя серия', fullDayText(m.last_air_date));
+      if (ne && ne.air_date) fact(T('Следующая серия'), fullDayText(ne.air_date));
+      else fact(T('Последняя серия'), fullDayText(m.last_air_date));
       var sn = +m.number_of_seasons || 0;
       var en = +m.number_of_episodes || 0;
-      if (sn) fact('Сезоны и серии', sn + ' ' + plural(sn, 'сезон', 'сезона', 'сезонов') + (en ? ' · ' + en + ' ' + plural(en, 'серия', 'серии', 'серий') : ''));
+      if (sn) fact(T('Сезоны и серии'), Tn(sn, SEASONS) + (en ? ' · ' + Tn(en, EPISODES) : ''));
       var mins = +((m.episode_run_time && m.episode_run_time[0]) || (m.last_episode_to_air && m.last_episode_to_air.runtime) || 0);
-      if (mins) fact('Серия идёт', runtimeText(mins));
+      if (mins) fact(T('Серия идёт'), runtimeText(mins));
     } else {
-      fact('Премьера', fullDayText(m.release_date));
-      if (+m.runtime) fact('Длительность', runtimeText(+m.runtime));
-      fact('Бюджет', moneyText(m.budget));
-      fact('Сборы в мире', moneyText(m.revenue));
+      fact(T('Премьера'), fullDayText(m.release_date));
+      if (+m.runtime) fact(T('Длительность'), runtimeText(+m.runtime));
+      fact(T('Бюджет'), moneyText(m.budget));
+      fact(T('Сборы в мире'), moneyText(m.revenue));
     }
-    fact('Язык оригинала', languageName(m.original_language));
+    fact(T('Язык оригинала'), languageName(m.original_language));
     var countries = [];
     each(m.production_countries || [], function (c) { var n = c && c.iso_3166_1 ? countryName(c.iso_3166_1) : ''; if (n && countries.length < 3) countries.push(n); });
     if (!countries.length) each(m.origin_country || [], function (c) { var n = countryName(c); if (n && countries.length < 3) countries.push(n); });
-    fact(countries.length > 1 ? 'Страны' : 'Страна', countries.join(', '));
+    fact(countries.length > 1 ? T('Страны') : T('Страна'), countries.join(', '));
 
     // who made it: Lampa's credits (a series' aggregate credits keep the job in «jobs»)
     var job = function (names, max) {
@@ -2102,18 +2755,18 @@
     if (serial) {
       var made = [];
       each(m.created_by || [], function (p) { if (p && p.name && made.length < 2) made.push(p.name); });
-      people('Создатели', made);
+      people(T('Создатели'), made);
     } else {
-      people('Режиссёр', job(['Director'], 2));
+      people(T('Режиссёр'), job(['Director'], 2));
     }
-    people('Сценарий', job(['Screenplay', 'Writer', 'Novel'], 2));
-    people('Композитор', job(['Original Music Composer', 'Music'], 1));
-    people('Оператор', job(['Director of Photography'], 1));
+    people(T('Сценарий'), job(['Screenplay', 'Writer', 'Novel'], 2));
+    people(T('Композитор'), job(['Original Music Composer', 'Music'], 1));
+    people(T('Оператор'), job(['Director of Photography'], 1));
 
     var vote = parseFloat(m.vote_average) || 0;
     var count = +m.vote_count || 0;
-    var rate = vote > 0 ? '<div class="mxu-fabout__rate"><b>' + vote.toFixed(1) + '</b><div><span>Рейтинг TMDB</span><i>' +
-      (count ? groupDigits(count) + ' ' + plural(count, 'оценка', 'оценки', 'оценок') : '') + '</i></div></div>' +
+    var rate = vote > 0 ? '<div class="mxu-fabout__rate"><b>' + vote.toFixed(1) + '</b><div><span>' + T('Рейтинг TMDB') + '</span><i>' +
+      (count ? Tn(count, '{k} оценка|{k} оценки|{k} оценок', { k: groupDigits(count) }) : '') + '</i></div></div>' +
       '<div class="mxu-fabout__bar"><i style="width:' + Math.min(100, Math.round(vote * 10)) + '%"></i></div>' : '';
     // the ratings Lampa filled in on its line (IMDb, КП)
     var more = [];
@@ -2121,11 +2774,11 @@
       if (r.classList.contains('hide') || r.classList.contains('rate--tmdb')) return;
       var v = ((r.children[0] && r.children[0].textContent) || '').trim();
       var n = ((r.children[1] && r.children[1].textContent) || '').trim();
-      if (parseFloat(v) > 0) more.push('<span class="mxu-fabout__chip">' + esc(n === 'KP' ? 'КП' : n === 'IMDB' ? 'IMDb' : n) + '<b>' + esc(v) + '</b></span>');
+      if (parseFloat(v) > 0) more.push('<span class="mxu-fabout__chip">' + esc(n === 'KP' ? T('КП') : n === 'IMDB' ? 'IMDb' : n) + '<b>' + esc(v) + '</b></span>');
     });
 
     var tag = String(m.tagline || '').trim();
-    if (tag && !/^[«"]/.test(tag)) tag = '«' + tag + '»';
+    if (tag && !/^[«"“]/.test(tag)) tag = T('«{text}»', { text: tag });
     var poster = m.poster_path ? image(m.poster_path, 'w500') : '';
 
     var logos = [];
@@ -2137,15 +2790,44 @@
     });
     var foot = logos.join('') + (names.length ? '<span class="mxu-fabout__names">' + esc(names.join(' · ')) + '</span>' : '');
 
-    // a «selector»: ↓ goes into it and the page lifts it whole into view (nothing to press there)
+    // a «selector»: ↓ goes into it and the page lifts it whole into view; a text that is cut opens whole (ftWhole)
     return '<div class="mxu-fabout selector' + (tag ? ' has-tag' : '') + '"><div class="mxu-fabout__main">' +
       (poster ? '<img class="mxu-fabout__poster" src="' + esc(poster) + '" alt="">' : '') +
       '<div class="mxu-fabout__body">' + (tag ? '<p class="mxu-fabout__tag">' + esc(tag) + '</p>' : '') +
-      (m.overview ? '<p class="mxu-fabout__text">' + esc(m.overview) + '</p>' : '') +
+      (m.overview ? '<p class="mxu-fabout__text">' + esc(m.overview) + '</p><p class="mxu-fabout__all">' +
+        (pc ? T('Читать полностью') : '<b class="mxu-info__key">OK</b>' + T('читать полностью')) + '</p>' : '') +
       (crew.length ? '<div class="mxu-fabout__crew">' + crew.join('') + '</div>' : '') + '</div>' +
       '<div class="mxu-fabout__side">' + rate + (more.length ? '<div class="mxu-fabout__chips">' + more.join('') + '</div>' : '') +
       (facts.length ? '<div class="mxu-fabout__facts">' + facts.join('') + '</div>' : '') + '</div></div>' +
       (foot ? '<div class="mxu-fabout__foot">' + foot + '</div>' : '') + '</div>';
+  }
+
+  /** The plate shows the beginning of a long text: does this one go on? */
+  function ftAboutCut(track) {
+    var plate = track.querySelector('.mxu-fabout');
+    var text = plate && plate.querySelector('.mxu-fabout__text');
+    if (!text) return;
+    var look = safe(function () { plate.classList.toggle('is-cut', text.scrollHeight > text.clientHeight + 4); });
+    look();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(look);
+  }
+
+  /** The whole text in a window of its own (the remote scrolls it); closed, the keys are on the plate again and the page
+   *  stays where it was (pressed with the mouse, the keys were still up on the buttons). */
+  function ftWhole(ft, row) {
+    if (!row.track.querySelector('.mxu-fabout.is-cut') || !Lampa.Modal || !window.$) return;
+    var html = make('div', 'mxu-whole');
+    html.textContent = ft.movie.overview;
+    Lampa.Modal.open({
+      title: ft.movie.title || ft.movie.name || '',
+      html: window.$(html),
+      size: 'medium',
+      mask: true,
+      onBack: function () {
+        Lampa.Modal.close();
+        Lampa.Controller.toggle('mxu_frow');
+      }
+    });
   }
 
   /** A row (or the tabs, or a computer's seasons) glides so the one in focus stays on screen (clear of the edges'
@@ -2158,13 +2840,15 @@
     var off = row.off;
     if (left - off < lead) off = left - lead;
     else if (left + el.offsetWidth - off > view) off = left + el.offsetWidth - view;
+    var end = row.track.lastElementChild; // no empty place after the last one while others are past the left edge
+    if (end) off = Math.min(off, end.offsetLeft + end.offsetWidth - view);
     off = Math.max(0, off);
     row.off = off;
     row.track.style.transform = off ? 'translate3d(' + (-off) + 'px,0,0)' : '';
     if (row.edge) row.edge();
   }
 
-  /** A computer's seasons: the edge with more seasons past it fades out. */
+  /** The seasons' strip: the edge with more seasons past it fades out. */
   function ftSeasonsEdge(sb) {
     var s = pcSpan({ box: sb.box, ft: sb });
     sb.box.classList.toggle('is-more-l', s.at > 2);
@@ -2197,18 +2881,25 @@
       // the row whole: its bottom over the bottom edge, its top under the tabs once they stay at the top (before
       // that the tabs are on screen above it); a row taller than the room shows its top
       var lo = y + row.el.offsetHeight - (window.innerHeight - 40 * u);
-      var hi = Math.max(stick, y - (FT_STICK + 64 + 32) * u);
+      var hi = Math.max(stick, y - ftStickTop() - (64 + 32) * u);
       if (shift < lo) shift = lo;
       if (shift > hi) shift = hi;
-      // no page half slid away: a row that needs more than a little goes up with the tabs to the top
-      if (shift > 80 * u && shift < stick) shift = stick;
+      // no page half slid away: a row that needs more than a little goes up with the tabs to the top (on a computer
+      // not past the page's end: what is under a short tab would be empty)
+      if (shift > 80 * u && shift < stick) shift = pc ? Math.min(stick, Math.max(shift, ftMaxLift(ft))) : stick;
     }
     ftLift(ft, shift);
   }
 
+  /** Where the tabs stay at the top, px: under the computer's top bar, else the canvas's line. */
+  function ftStickTop() {
+    var bar = desk && document.querySelector('.mvx-top');
+    return bar ? bar.offsetHeight + 6 : FT_STICK * tvUnit();
+  }
+
   /** The slide at which the tabs' line reaches its place at the top. */
   function ftStick(ft) {
-    return Math.max(0, ft.page.getBoundingClientRect().top + ftNatTop(ft, ft.tabsBar.track) - FT_STICK * tvUnit());
+    return Math.max(0, ft.page.getBoundingClientRect().top + ftNatTop(ft, ft.tabsBar.track) - ftStickTop());
   }
 
   /** The page slid up by shift px; past the tabs they stay at the top (the title over them), the rows go on under them. */
@@ -2231,6 +2922,8 @@
     ft.tabsEl.style.transform = stuck ? 'translate3d(0,' + stuck + 'px,0)' : '';
     ft.page.classList.toggle('mxu-ft-lifted', shift > 0);
     ft.page.classList.toggle('mxu-ft-stuck', ft.docked);
+    // the computer's top bar turns to glass over the words that pass under it, as on every other page
+    if (desk && activeFt() === ft) deskScrolled(shift);
   }
 
   /** How far the page can slide: the chosen tab's last row whole over the bottom edge. */
@@ -2265,9 +2958,22 @@
     var ft = activeFt();
     if (!ft) return;
     ftBackFit(ft);
+    ftWithin(ft.tabsBar);
+    ftWithin(ft.seasonsBar);
+    each(ft.rows, ftWithin);
     if (ft.seasonsBar) ftSeasonOn(ft);
     if (!ft.lift) return;
     ftLift(ft, ft.docked ? ftStick(ft) : Math.min(ft.lift, ftMaxLift(ft)));
+  }
+
+  /** A wider window: a row (the tabs, the seasons) slid aside goes back as far as there is room for it now. */
+  function ftWithin(row) {
+    if (!row || !row.off || !row.box || !row.track) return;
+    var max = pcSpan({ box: row.box, ft: row }).max;
+    if (row.off <= max) return;
+    row.off = max;
+    row.track.style.transform = max ? 'translate3d(' + (-max) + 'px,0,0)' : '';
+    if (row.edge) row.edge();
   }
 
   function ftOpen(ft, row, i) {
@@ -2278,7 +2984,8 @@
     if (k >= 0) ft.prow = k;
     row.last = row.track.querySelector('.selector[data-i="' + i + '"]') || row.last;
     if (row.key === 'episodes') return ftEpisode(ft, it);
-    if (row.key === 'about' || it.id === ft.movie.id) return;
+    if (row.key === 'about') return ftWhole(ft, row);
+    if (it.id === ft.movie.id) return;
     ft.back = true;
     if (row.key === 'crew' || row.key === 'cast') {
       return Lampa.Activity.push({ url: '', title: it.name || '', component: 'actor', id: it.id, source: 'tmdb' });
@@ -2290,7 +2997,7 @@
   /** An episode: the remembered release plays it at once; otherwise Lampa's sources, for its season. */
   function ftEpisode(ft, ep) {
     if (ep.air_date && ago(ep.air_date) < 0) {
-      try { Lampa.Noty.show('Серия выйдет ' + dayText(ep.air_date)); } catch (e) { /* old Lampa */ }
+      try { Lampa.Noty.show(T('Серия выйдет {day}', { day: dayText(ep.air_date) })); } catch (e) { /* old Lampa */ }
       return;
     }
     ft.back = true;
@@ -2318,6 +3025,12 @@
     var nextRow = function (ft, k, step) {
       for (var j = k + step; j >= 0 && j < ft.rows.length; j += step) if (cardsOf(ft.rows[j]).length) return j;
       return -1;
+    };
+    // the cards under the remote have changed (a season was pressed with the mouse): a key only brings the focus back
+    var lost = function (list, name) {
+      if (at(list) >= 0) return false;
+      C.toggle(name);
+      return true;
     };
     var intoRow = function (ft, k) {
       var row = ft.rows[k];
@@ -2347,6 +3060,7 @@
         var ft = activeFt();
         if (!ft) return;
         var list = tabsOf(ft);
+        if (lost(list, 'mxu_ftabs')) return;
         var i = at(list);
         if (i > 0) C.collectionFocus(list[i - 1], ft.tabsBar.box);
         else C.toggle('menu');
@@ -2355,12 +3069,18 @@
         var ft = activeFt();
         if (!ft) return;
         var list = tabsOf(ft);
+        if (lost(list, 'mxu_ftabs')) return;
         var i = at(list);
-        if (i >= 0 && i < list.length - 1) C.collectionFocus(list[i + 1], ft.tabsBar.box);
+        if (i >= list.length - 1) return;
+        var next = list[i + 1];
+        // from the tabs into the seasons: to the one that is on the screen, not to the first of them
+        if (next.classList.contains('mxu-ft-season') && !list[i].classList.contains('mxu-ft-season')) next = ft.low.querySelector('.mxu-ft-season.is-on') || next;
+        C.collectionFocus(next, ft.tabsBar.box);
       },
       up: function () {
         var ft = activeFt();
         if (ft) {
+          ft.down = false;
           ft.last.tabs = ft.tabsBar.box.querySelector('.focus');
           ftScroll(ft, null);
         }
@@ -2368,13 +3088,14 @@
       },
       down: function () {
         var ft = activeFt();
-        if (!ft) return;
+        if (!ft || lost(tabsOf(ft), 'mxu_ftabs')) return;
         ft.last.tabs = ft.tabsBar.box.querySelector('.focus');
+        ftSeasonNow(ft); // its episodes, not those of the season before it
         var k = firstRow(ft);
         if (k >= 0) {
           ft.prow = k;
           C.toggle('mxu_frow');
-        }
+        } else ft.down = true; // they are on their way: it goes down as they come (ftLand)
       },
       back: function () {
         Lampa.Activity.backward();
@@ -2392,6 +3113,7 @@
         var ft = activeFt();
         var row = ft && ft.rows[ft.prow];
         var list = cardsOf(row);
+        if (lost(list, 'mxu_frow')) return;
         var i = at(list);
         if (i > 0) C.collectionFocus(list[i - 1], row.box);
         else C.toggle('menu');
@@ -2400,19 +3122,20 @@
         var ft = activeFt();
         var row = ft && ft.rows[ft.prow];
         var list = cardsOf(row);
+        if (lost(list, 'mxu_frow')) return;
         var i = at(list);
-        if (i >= 0 && i < list.length - 1) C.collectionFocus(list[i + 1], row.box);
+        if (i < list.length - 1) C.collectionFocus(list[i + 1], row.box);
       },
       up: function () {
         var ft = activeFt();
-        if (!ft) return;
+        if (!ft || lost(cardsOf(ft.rows[ft.prow]), 'mxu_frow')) return;
         var k = nextRow(ft, ft.prow, -1);
         if (k >= 0) intoRow(ft, k);
         else C.toggle('mxu_ftabs');
       },
       down: function () {
         var ft = activeFt();
-        if (!ft) return;
+        if (!ft || lost(cardsOf(ft.rows[ft.prow]), 'mxu_frow')) return;
         var k = nextRow(ft, ft.prow, 1);
         if (k >= 0) intoRow(ft, k);
       },
@@ -2446,11 +3169,12 @@
     var empty = phone || pc || !!results.querySelector('.search-looking, .search-history-empty') || !results.textContent.trim();
     if (!box) {
       box = make('div', 'mxu-genres');
-      box.innerHTML = '<h3 class="mxu-genres__title">Жанры</h3><div class="mxu-genres__grid">' + tilesHtml(GENRES) + '</div>';
+      box.innerHTML = '<h3 class="mxu-genres__title">' + T('Жанры') + '</h3><div class="mxu-genres__grid">' + tilesHtml(GENRES) + '</div>';
       box.addEventListener('click', safe(function (e) {
         var t = e.target.closest ? e.target.closest('.mxu-tile') : null;
         if (!t) return;
         var g = GENRES[+t.getAttribute('data-i')];
+        if (window.MxBack) window.MxBack.leave();
         try { Lampa.Search.close(); } catch (x) { /* closed */ }
         setTimeout(function () { openGenre(g); }, 50);
       }));
@@ -2462,11 +3186,19 @@
 
   // ------------------------------------------------------------------ search: a query typed on the wrong layout
 
+  // i18n-off: letters on the keys, not words
   var LAYOUT_LAT = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
   var LAYOUT_CYR = 'йцукенгшщзхъфывапролджэячсмитьбюё';
 
+  // the keys where a Ukrainian and a Belarusian layout differ from the Russian one
+  var LAYOUT_OWN = { uk: { 'ы': 'і', 'э': 'є', 'ъ': 'ї', 'ё': '\'' }, be: { 'и': 'і', 'щ': 'ў', 'ъ': '\'' } };
+  // i18n-on
+
   /** «ghbdtn» → «привет» (Latin letters only, a word or more of Cyrillic comes out), else ''. */
   function layoutFix(q) {
+    var lang = window.MxT.lang();
+    var own = LAYOUT_OWN[lang] || {};
+    if (!/^(ru|uk|be)$/.test(lang)) return '';
     if (!/[a-z]/i.test(q) || /[а-яё]/i.test(q)) return '';
     var out = '';
     for (var i = 0; i < q.length; i++) {
@@ -2478,9 +3210,10 @@
         continue;
       }
       var c = LAYOUT_CYR.charAt(k);
+      c = own[c] || c;
       out += ch !== low ? c.toUpperCase() : c;
     }
-    return /[а-яё]{3,}/i.test(out) ? out : '';
+    return /[а-яёіїєў]{3,}/i.test(out) ? out : '';
   }
 
   /** Nothing found for a Latin query that reads as Russian on the other layout: one press searches that. */
@@ -2495,7 +3228,7 @@
       old = null;
     }
     if (!fix || old) return;
-    var b = make('div', 'mxu-sfix', '<span>Может быть, <b></b>?</span>');
+    var b = make('div', 'mxu-sfix', '<span>' + T('Может быть, {word}?', { word: '<b></b>' }) + '</span>');
     b.querySelector('b').textContent = fix;
     b.setAttribute('data-q', fix);
     b.setAttribute('role', 'button');
@@ -2562,12 +3295,12 @@
   // «Известен по» first (the most voted of what came out), a row has only what came out and has a poster, what is
   // to come goes to «Скоро», the person as themself (talk shows, news, award nights) to «Шоу и интервью».
   var personData = {};
-  var PERSON_SELF = /^(self|himself|herself|themselves|сам|сама|сами|себя)\b/i;
+  var PERSON_SELF = /^(?:self|himself|herself|themselves|сам|сама|сами|самі|себя|себе|сябе)(?![a-zа-яёіїєў])/i;
   var PERSON_SHOW_GENRES = [10763, 10764, 10767]; // news, reality, talk
   var PERSON_ROLE = {
-    Acting: ['Актёр', 'Актриса'], Directing: ['Режиссёр', 'Режиссёр'], Writing: ['Сценарист', 'Сценаристка'],
-    Production: ['Продюсер', 'Продюсер'], Sound: ['Композитор', 'Композитор'], Camera: ['Оператор', 'Оператор'],
-    Editing: ['Монтажёр', 'Монтажёр'], Creator: ['Автор', 'Автор'], Art: ['Художник', 'Художница']
+    Acting: [T('Актёр'), T('Актриса')], Directing: [T('Режиссёр'), T('Режиссёр##женщина')], Writing: [T('Сценарист'), T('Сценаристка')],
+    Production: [T('Продюсер'), T('Продюсер##женщина')], Sound: [T('Композитор'), T('Композитор##женщина')], Camera: [T('Оператор'), T('Оператор##женщина')],
+    Editing: [T('Монтажёр'), T('Монтажёр##женщина')], Creator: [T('Автор'), T('Автор##женщина')], Art: [T('Художник'), T('Художница')]
   };
   // a credit in the person's main department (TMDB's «known_for_department»); crew credits keep TMDB's English «job»
   var PERSON_MAIN = {
@@ -2577,7 +3310,6 @@
     Production: function (a) { return /producer/i.test(a.job || ''); },
     Sound: function (a) { return /music|composer/i.test(a.job || ''); }
   };
-  var MONTHS_OF = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 
   function personApi() {
     var api = Lampa.Api;
@@ -2662,24 +3394,19 @@
     // a short first row that has them all already (a director's 19 films) says it without a row of its own
     var first = deps[0] ? deps[0].credits.map(keyOf) : [];
     var told = first.length <= 24 && best.every(function (a) { return first.indexOf(keyOf(a)) >= 0; });
-    if (best.length >= 6 && !told) out.push({ name: p.gender === 1 ? 'Известна по' : 'Известен по', credits: best, vote_count: 0 });
+    if (best.length >= 6 && !told) out.push({ name: p.gender === 1 ? T('Известна по') : T('Известен по'), credits: best, vote_count: 0 });
     each(deps, function (d, i) {
       out.push(d);
-      if (i === 1 && later.length) out.push({ name: 'Скоро', credits: later, vote_count: 0 });
+      if (i === 1 && later.length) out.push({ name: T('Скоро'), credits: later, vote_count: 0 });
     });
-    if (deps.length < 2 && later.length) out.push({ name: 'Скоро', credits: later, vote_count: 0 });
-    if (shows.length) out.push({ name: 'Шоу и интервью', credits: shows, vote_count: 0 });
+    if (deps.length < 2 && later.length) out.push({ name: T('Скоро'), credits: later, vote_count: 0 });
+    if (shows.length) out.push({ name: T('Шоу и интервью'), credits: shows, vote_count: 0 });
     if (out.length) c.knownFor = out;
   }
 
   function personRole(p) {
     var r = PERSON_ROLE[p.known_for_department];
     return r ? r[p.gender === 1 ? 1 : 0] : '';
-  }
-
-  function dayOf(s) {
-    var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(s || '');
-    return m ? +m[3] + ' ' + MONTHS_OF[+m[2] - 1] + ' ' + m[1] : '';
   }
 
   function yearsOld(from, to) {
@@ -2694,18 +3421,20 @@
   /** «62 года · родился 2 сентября 1964 · Beirut, Lebanon»; «2 сентября 1934 — 1 мая 2020 (85 лет)». */
   function personFacts(p) {
     var out = [];
-    var born = dayOf(p.birthday);
-    var died = dayOf(p.deathday);
+    var born = fullDayText(p.birthday);
+    var died = fullDayText(p.deathday);
     var age = yearsOld(p.birthday, p.deathday);
-    var years = age >= 0 ? age + ' ' + plural(age, 'год', 'года', 'лет') : '';
+    var years = age >= 0 ? Tn(age, '{n} год|{n} года|{n} лет') : '';
     if (born && died) out.push(born + ' — ' + died + (years ? ' (' + years + ')' : ''));
     else if (born) {
       if (years) out.push(years);
-      out.push((p.gender === 1 ? 'родилась ' : p.gender === 2 ? 'родился ' : 'дата рождения: ') + born);
+      out.push(T(p.gender === 1 ? 'родилась {day}' : p.gender === 2 ? 'родился {day}' : 'дата рождения: {day}', { day: born }));
     }
     if (p.place_of_birth) out.push(String(p.place_of_birth).trim());
     return out.join(' · ');
   }
+
+  var FILMS_ICON = '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M8 4.5v15M16 4.5v15M3.5 9.5H8M3.5 14.5H8M16 9.5h4.5M16 14.5h4.5"/>';
 
   /** The page in the app's look (a TV, a computer): what the person does, the facts in words, a few lines of the
    *  biography, «Биография» for all of it (Lampa's window); «Известен по» without Lampa's count. */
@@ -2713,8 +3442,8 @@
     var body = activeBody();
     if (!body) return;
     each(qa('.items-line__title', body), function (t) {
-      var m = /^(Извест(?:ен|на) по) \(\d+\)$/.exec(t.textContent.trim());
-      if (m) t.textContent = m[1];
+      var m = /^(.+) \(\d+\)$/.exec(t.textContent.trim());
+      if (m && (m[1] === T('Известен по') || m[1] === T('Известна по'))) t.textContent = m[1];
     });
     if (!tv) return;
     var head = body.querySelector('.person-start');
@@ -2738,16 +3467,30 @@
     var bottom = head.querySelector('.person-start__bottom');
     if (bio) left.insertBefore(make('div', 'mxu-person__bio', esc(bio)), bottom);
     var info = head.querySelector('.button--info');
-    if (info) {
-      info.classList.add('mxu-pbtn');
-      if (!bio) info.classList.add('hide');
-      else if (!info.querySelector('span')) info.appendChild(make('span', '', 'Биография'));
+    if (!info) return;
+    info.classList.add('mxu-pbtn');
+    if (bio) {
+      if (!info.querySelector('span')) info.appendChild(make('span', '', T('Биография')));
+      return;
     }
+    // nobody has written it, and Lampa's page has no other button there: the remote had no place at the top of the page
+    var films = make('div', 'full-start__button selector mxu-pbtn', rowSvg(FILMS_ICON) + '<span>' + T('Фильмография') + '</span>');
+    info.classList.add('hide');
+    info.classList.remove('focus');
+    info.parentNode.insertBefore(films, info);
+    onEnter(films, safe(function () { Lampa.Controller.move('down'); }));
+    var line = (Lampa.Controller.enabled() || {}).controller;
+    if (tvBox && line && line.link && line.link.render && line.link.render(true).contains(films)) Lampa.Controller.toggle('items_line');
   }
 
   // ------------------------------------------------------------------ search on a phone: «Недавние», the query
 
-  var SEARCH_HINT = 'Фильмы, сериалы, актёры';
+  var SEARCH_HINT = T('Фильмы, сериалы, актёры');
+
+  /** Something to look for (ahead.js asks from two letters on): with one letter the genres stay. */
+  function isQuery(text) {
+    return String(text || '').replace(/\s/g, '').length > 1;
+  }
 
   function searchPage() {
     var s = document.querySelector('.search');
@@ -2758,18 +3501,18 @@
       if (!inp.__mxu) {
         inp.__mxu = true;
         inp.setAttribute('enterkeyhint', 'search');
-        inp.addEventListener('input', safe(function () { bodyClass('mxu-sq', !!inp.value.trim()); }));
+        inp.addEventListener('input', safe(function () { bodyClass('mxu-sq', isQuery(inp.value)); }));
       }
     }
-    bodyClass('mxu-sq', !!(inp && inp.value.trim()));
+    bodyClass('mxu-sq', !!inp && isQuery(inp.value));
     var hist = s.querySelector('.search__history');
     if (!hist) return;
     var keys = hist.querySelectorAll('.search-history-key').length;
     hist.classList.toggle('mxu-empty', !keys);
     var head = s.querySelector('.mxu-sechead');
     if (!head) {
-      head = make('div', 'mxu-sechead', '<h3 class="mxu-sechead__title">Недавние</h3>' +
-        '<button type="button" class="mxu-sechead__btn">Очистить</button>');
+      head = make('div', 'mxu-sechead', '<h3 class="mxu-sechead__title">' + T('Недавние') + '</h3>' +
+        '<button type="button" class="mxu-sechead__btn">' + T('Очистить') + '</button>');
       head.querySelector('button').addEventListener('click', safe(function () {
         try { Lampa.Storage.set('search_history', []); } catch (e) { /* storage */ }
         each(qa('.search .search-history-key'), function (k) { k.parentNode.removeChild(k); });
@@ -2805,16 +3548,21 @@
   /** The value a root row shows: only what is known for sure without opening the folder. */
   function rowValue(c) {
     try {
-      if (c === 'interface') return LANGS[Lampa.Storage.get('language', 'ru')] || '';
+      if (c === 'interface') return (Lampa.Lang.codes && Lampa.Lang.codes()[window.MxT.lang()]) || '';
       if (c === 'plugins') {
         var list = Lampa.Storage.get('plugins', '[]');
         return list && list.length ? String(list.length) : '';
       }
-      if (c === 'parser') return Lampa.Storage.field('parser_use') ? '' : 'Выкл.';
+      if (c === 'parser') return Lampa.Storage.field('parser_use') ? '' : T('Выкл.');
       // player-ui's «Интерфейс плеера» (new where it is untouched; a TV keeps Lampa's until tried)
-      if (c === 'player' && window.lampac_player_ui) return Lampa.Storage.get('lampac_player_ui', 'new') === 'classic' ? 'Классический' : 'Новый';
+      if (c === 'player' && window.lampac_player_ui) return Lampa.Storage.get('lampac_player_ui', 'new') === 'classic' ? T('Классический') : T('Новый');
     } catch (e) { /* storage */ }
     return '';
+  }
+
+  /** The sign-in and the app's install have places of their own, not among the sections. */
+  function ownPlace(item, text) {
+    return item.hasAttribute('data-mxd-install') || text === Lampa.Lang.translate('la_menu') || /^Вход$|^Скачивание на /.test(text);
   }
 
   function rowHtml(key, ico, name, val) {
@@ -2856,14 +3604,14 @@
       byKey[c] = f;
     });
 
-    var html = '<h1 class="mxu-more__title">Настройки</h1>' +
+    var html = '<h1 class="mxu-more__title">' + T('Настройки') + '</h1>' +
       '<label class="mxu-field">' + ICON.search +
-      '<input type="search" placeholder="Поиск по настройкам" aria-label="Поиск по настройкам" autocomplete="off" enterkeyhint="search"></label>';
+      '<input type="search" placeholder="' + T('Поиск по настройкам') + '" aria-label="' + T('Поиск по настройкам') + '" autocomplete="off" enterkeyhint="search"></label>';
     if (byKey.localaccount) {
       html += '<button type="button" class="mxu-profile" data-key="localaccount">' +
         '<span class="mxu-profile__ava">' + ICON.user + '</span>' +
         '<span class="mxu-profile__text"><span class="mxu-profile__name">' + esc(ROW_NAMES.localaccount) + '</span>' +
-        '<span class="mxu-profile__sub">' + (loggedIn() ? 'Telegram · синхронизация' : 'Войти через Telegram') + '</span></span>' +
+        '<span class="mxu-profile__sub">' + (loggedIn() ? T('Telegram · синхронизация') : T('Войти через Telegram')) + '</span></span>' +
         '<span class="mxu-row__chev" aria-hidden="true"></span></button>';
     }
 
@@ -2874,13 +3622,13 @@
       var a = m.getAttribute('data-action') || '';
       var t = m.querySelector('.menu__text');
       var text = (t || m).textContent.trim();
-      if (!text || MENU_SKIP.indexOf(a) >= 0 || /^Вход$|^Скачивание на /.test(text)) return;
+      if (!text || MENU_SKIP.indexOf(a) >= 0 || ownPlace(m, text)) return;
       var ico = m.querySelector('.menu__ico');
       rows += rowHtml('menu:' + sections.length, ico ? ico.innerHTML : '', text, '');
       sections.push(m);
     });
     // after the canvas's groups, before «Прочее»: the first screen stays the canvas's settings
-    var sectionsHtml = groupHtml('Разделы', rows);
+    var sectionsHtml = groupHtml(T('Разделы'), rows);
 
     var used = { localaccount: true };
     each(MORE_GROUPS, function (g, gi) {
@@ -2905,13 +3653,13 @@
         rows += rowHtml(c, ico, ROW_NAMES[c] || folderNames[c], rowValue(c));
       });
       if (last && document.querySelector('.menu .menu__item[data-action="about"]')) {
-        rows += rowHtml('about', ROW_ICON.about, 'О приложении', appVersion());
+        rows += rowHtml('about', ROW_ICON.about, T('О приложении'), appVersion());
       }
       if (last) html += sectionsHtml;
       html += groupHtml(g[0], rows);
     });
-    if (/^https?:$/.test(location.protocol)) html += '<p class="mxu-more__foot">Сервер: ' + esc(location.host) + '</p>';
-    html += '<p class="mxu-more__none" hidden>Ничего не нашлось</p>';
+    if (/^https?:$/.test(location.protocol)) html += '<p class="mxu-more__foot">' + T('Сервер:') + ' ' + esc(location.host) + '</p>';
+    html += '<p class="mxu-more__none" hidden>' + T('Ничего не нашлось') + '</p>';
 
     var more = make('div', 'mxu-more', html);
     holder.insertBefore(more, holder.firstChild);
@@ -2923,9 +3671,8 @@
       var key = t.getAttribute('data-key');
       if (key.indexOf('menu:') === 0) {
         var m = sections[+key.slice(5)];
-        lastTab = 'more';
         closeLayers();
-        setTimeout(safe(function () { press(m); syncTabs(); }), 0);
+        setTimeout(safe(function () { sectionFor('more', m); }), 0);
       } else if (key === 'about') {
         closeLayers();
         setTimeout(safe(function () { menu('about'); }), 0);
@@ -2945,7 +3692,7 @@
       navigator.storage.estimate().then(safe(function (est) {
         var mb = Math.round((est && est.usage ? est.usage : 0) / 1048576);
         var val = more.querySelector('.mxu-row[data-key="data"] .mxu-row__val');
-        if (val && mb > 0) val.textContent = mb + ' МБ';
+        if (val && mb > 0) val.textContent = T('{n} МБ', { n: mb });
       }), function () { /* no estimate */ });
     }
   }
@@ -2987,7 +3734,7 @@
     if (head) {
       each(qa('.mxu-sethead__back, .mxu-sethead__title', head), function (x) { x.parentNode.removeChild(x); });
       var prev = folderStack.length > 1 ? folderTitle(folderStack[folderStack.length - 2]) : '';
-      var back = make('button', 'mxu-sethead__back', ICON.back + '<span>' + esc(prev || 'Настройки') + '</span>');
+      var back = make('button', 'mxu-sethead__back', ICON.back + '<span>' + esc(prev || T('Настройки')) + '</span>');
       back.type = 'button';
       back.addEventListener('click', safe(function () { Lampa.Controller.back(); }));
       head.insertBefore(back, head.firstChild);
@@ -3022,9 +3769,13 @@
         return;
       }
       run.push(el);
+      // a field of a plugin nobody filled in yet
+      var val = el.querySelector('.settings-param__value');
+      if (val && val.textContent.trim() === 'undefined') val.textContent = T('Не указано');
       if (el.getAttribute('data-type') === 'toggle') {
         var v = el.querySelector('.settings-param__value');
-        var on = v && /^(да|вкл|yes|on|true)/i.test((v.textContent || '').trim()) ? '1' : '0';
+        var said = v ? (v.textContent || '').trim() : '';
+        var on = said && (said === Lampa.Lang.translate('settings_param_yes') || /^(да|вкл|yes|on|true)/i.test(said)) ? '1' : '0';
         if (el.getAttribute('data-mxu-on') !== on) el.setAttribute('data-mxu-on', on);
         el.classList.toggle('mxu-one', !el.querySelector('.settings-param__descr'));
       }
@@ -3048,11 +3799,32 @@
     paramsObserver.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
   }
 
+  var moreAt = 0; // where the root of «Ещё» stood when one of its folders was opened
+
+  /** Lampa's settings are a sheet that a quick swipe down closes. Ours fill the screen: the swipe is a way to the top. */
+  function settingsStill(box, list) {
+    if (box && !box.__mxuStill) {
+      box.__mxuStill = true;
+      box.addEventListener('touchmove', function (e) { e.stopPropagation(); }, { capture: true, passive: true });
+    }
+    if (list && !list.__mxuAt) {
+      list.__mxuAt = true;
+      list.addEventListener('scroll', function () {
+        if (settingsAt === 'main' && list.isConnected) moreAt = list.scrollTop;
+      }, { passive: true });
+    }
+  }
+
   function onSettings(e) {
     if (!phone || !e) return;
     var box = settingsBox();
+    var from = settingsAt;
     settingsAt = e.name || '';
     if (settingsAt === 'main') {
+      var root = e.body && e.body[0] ? e.body[0] : e.body;
+      var at = from && from !== 'main' ? moreAt : 0;
+      settingsStill(box, root);
+      if (at) setTimeout(function () { root.scrollTop = at; }, 0);
       folderStack = [];
       if (paramsObserver) paramsObserver.disconnect();
       if (box) {
@@ -3064,6 +3836,10 @@
       if (box) {
         box.classList.add('mxu-folder');
         box.classList.remove('mxu-root');
+      }
+      if (settingsAt === 'interface') {
+        var page = e.body && e.body[0] ? e.body[0] : e.body;
+        safe(lampaLook)(page.querySelector('.scroll__body > div') || page, tablet ? PHONE_LAMPA_LOOK : PHONE_LAMPA_LOOK.concat([SIZE_ROW]));
       }
       decorateFolder(settingsAt, e.body);
     }
@@ -3090,10 +3866,11 @@
       if (tv && document.body.classList.contains('settings--open')) safe(rememberParam)({ target: document.querySelector('.settings .settings-param.focus') });
       var fresh = picked.name && Date.now() - picked.at < 2500;
       try {
-        if ((phone || tv) && fresh && params && (!params.title || params.title === 'Выбрать' || params.title === Lampa.Lang.translate('title_choice'))) {
+        if ((phone || tv) && fresh && params && (!params.title || params.title === Lampa.Lang.translate('title_choice'))) {
           params.title = picked.name;
         }
       } catch (e) { /* a picker of its own */ }
+      if (safe(leaving)(params)) return;
       safe(addStatuses)(params);
       var out = show.apply(this, arguments);
       if (phone || tv) safe(sheetHead)(fresh ? picked.descr : '');
@@ -3137,7 +3914,7 @@
     var now = Lampa.Favorite.check(card) || {};
     var from = '';
     try { from = Lampa.Controller.enabled().name; } catch (e) { /* old Lampa */ }
-    var add = [{ title: 'Статус', separator: true }];
+    var add = [{ title: T('Статус'), separator: true }];
     each(STATUSES, function (m) {
       add.push({
         title: Lampa.Lang.translate('title_' + m),
@@ -3145,7 +3922,7 @@
         mxu_status: m,
         onSelect: safe(function (a) {
           Lampa.Favorite.toggle(m, card);
-          Lampa.Noty.show(now[m] ? 'Статус убран' : 'Статус: ' + a.title);
+          Lampa.Noty.show(now[m] ? T('Статус убран') : T('Статус: {name}', { name: a.title }));
           if (from) Lampa.Controller.toggle(from);
         })
       });
@@ -3153,7 +3930,7 @@
     // the online plugin tells its own name in a card's menu; here it is what it does
     each(items, function (it) {
       if (it && it.title === 'Lampac' && it.onSelect) {
-        it.title = 'Смотреть онлайн';
+        it.title = T('Смотреть онлайн');
         it.subtitle = '';
       }
     });
@@ -3232,18 +4009,63 @@
     api.addParam({
       component: 'interface',
       param: { name: 'mxu_hide_watched', type: 'trigger', 'default': false },
-      field: { name: 'Скрывать просмотренное', description: 'На главной и в разделах не показывать то, что вы уже посмотрели. В «Моём» и в поиске всё остаётся' },
-      // Lampa puts added settings last: this one belongs with the look of the pages, right after their size
+      field: { name: T('Скрывать просмотренное'), description: T('На главной и в разделах не показывать то, что вы уже посмотрели. В «Моём» и в поиске всё остаётся') },
+      // Lampa puts added settings last: this one belongs with the look of the pages, right after their size (a phone
+      // has no size: after the language)
       onRender: function (item) {
         setTimeout(safe(function () {
           var size = item.parent().find('[data-name="interface_size"]');
-          if (size.length) item.insertAfter(size.first());
+          if (!size.length) size = item.parent().find('.settings-param').first();
+          if (size.length && size[0] !== item[0]) item.insertAfter(size.first());
         }), 0);
       },
       onChange: function () {
         try { Lampa.Activity.refresh(true); } catch (e) { /* old Lampa: with the next page */ }
       }
     });
+  }
+
+  /** The sheet follows the finger that pulls it by its head, as the grip there promises: let go low enough, or with a
+   *  flick, it closes; else it goes back up. */
+  function sheetPull(head, box) {
+    var from = null;
+    var y = 0;
+    var move = function (to, ms) {
+      box.style.setProperty('transition', ms ? 'transform ' + ms + 'ms cubic-bezier(0.23, 1, 0.32, 1)' : 'none', 'important');
+      box.style.setProperty('transform', 'translate3d(0, ' + to + ', 0)', 'important');
+    };
+    var done = function () {
+      box.style.removeProperty('transition');
+      box.style.removeProperty('transform');
+    };
+    head.addEventListener('touchstart', function (e) {
+      from = e.touches.length === 1 ? { y: e.touches[0].clientY, t: Date.now() } : null;
+      y = 0;
+    }, { passive: true });
+    head.addEventListener('touchmove', function (e) {
+      if (!from) return;
+      y = Math.max(0, e.touches[0].clientY - from.y);
+      if (e.cancelable) e.preventDefault();
+      move(y + 'px', 0);
+    }, { passive: false });
+    var end = safe(function () {
+      if (!from) return;
+      var quick = y > 24 && y / Math.max(1, Date.now() - from.t) > 0.5;
+      from = null;
+      if (!y) return;
+      if (y < 90 && !quick) {
+        move('0', 200);
+        setTimeout(done, 210);
+        return;
+      }
+      move('100%', 200);
+      setTimeout(safe(function () {
+        Lampa.Controller.back();
+        done();
+      }), 200);
+    });
+    head.addEventListener('touchend', end);
+    head.addEventListener('touchcancel', end);
   }
 
   function sheetHead(descr) {
@@ -3253,12 +4075,13 @@
     if (phone && !head.querySelector('.mxu-sheet-x')) {
       var x = make('button', 'mxu-sheet-x', ICON.close);
       x.type = 'button';
-      x.setAttribute('aria-label', 'Закрыть');
+      x.setAttribute('aria-label', T('Закрыть'));
       x.addEventListener('click', safe(function (e) {
         e.stopPropagation();
         Lampa.Select.close();
       }));
       head.appendChild(x);
+      safe(sheetPull)(head, sb.querySelector('.selectbox__content'));
     }
     var old = sb.querySelector('.mxu-sheet-descr');
     if (old) old.parentNode.removeChild(old);
@@ -3275,11 +4098,11 @@
   // ------------------------------------------------------------------ the phone's tab bar
 
   var TABS = [
-    ['main', 'Главная', '<path d="M4 10.4 12 4l8 6.4V19a1.5 1.5 0 0 1-1.5 1.5H15v-5.5H9v5.5H5.5A1.5 1.5 0 0 1 4 19z"/>'],
-    ['search', 'Поиск', '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>'],
-    ['downloads', 'Загрузки', '<path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/>'],
-    ['mine', 'Моё', '<path d="M7 3.5h10a1 1 0 0 1 1 1v16l-6-3.8-6 3.8v-16a1 1 0 0 1 1-1z"/>'],
-    ['more', 'Ещё', '<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/>' +
+    ['main', T('Главная'), '<path d="M4 10.4 12 4l8 6.4V19a1.5 1.5 0 0 1-1.5 1.5H15v-5.5H9v5.5H5.5A1.5 1.5 0 0 1 4 19z"/>'],
+    ['search', T('Поиск'), '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>'],
+    ['downloads', T('Загрузки'), '<path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/>'],
+    ['mine', T('Моё'), '<path d="M7 3.5h10a1 1 0 0 1 1 1v16l-6-3.8-6 3.8v-16a1 1 0 0 1 1-1z"/>'],
+    ['more', T('Ещё'), '<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/>' +
       '<rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>']
   ];
   var MINE = ['bookmarks', 'favorite', 'watch_history'];
@@ -3294,11 +4117,26 @@
   function tabNow() {
     if (layerOpen('settings--open')) return 'more';
     if (layerOpen('search--open')) return 'search';
+    var act = Lampa.Activity.active();
     var c = component();
     if (c === 'main') lastTab = 'main';
     else if (c === 'movixio_downloads') lastTab = 'downloads';
     else if (MINE.indexOf(c) >= 0) lastTab = 'mine';
+    else if (act && act.activity) { // a page of no tab stays with the one it was opened from, after «Назад» as well
+      if (act.activity.__mxuTab) lastTab = act.activity.__mxuTab;
+      else act.activity.__mxuTab = lastTab;
+      if (window.MxBack && window.MxBack.searched(act)) return 'search'; // «Назад» goes there
+    }
     return lastTab;
+  }
+
+  /** The tab of the open page pressed once more: the page goes to its top. */
+  function pageTop() {
+    var list = activeBody() && activeBody().querySelector('.scroll:not(.scroll--horizontal)');
+    if (!list || !list.scrollTop) return;
+    if (list.scrollTop > window.innerHeight * 4) list.scrollTop = window.innerHeight * 2; // it does not run past for seconds
+    if (list.scrollTo && !reducedMotion()) list.scrollTo({ top: 0, behavior: 'smooth' });
+    else list.scrollTop = 0;
   }
 
   function syncTabs() {
@@ -3312,9 +4150,19 @@
     });
   }
 
+  /** Opens one of Lampa's sections from a tab's page: that tab stays lit, in player-ui's bar as well (it asks
+   *  window.MovixioTab while the section opens). */
+  function sectionFor(tab, item) {
+    lastTab = tab;
+    window.MovixioTab = tab;
+    press(item);
+    window.MovixioTab = '';
+    syncTabs();
+  }
+
   /** What lies over the page (a picker, the settings, the search) closes before a tab opens its page. */
   function closeLayers() {
-    for (var i = 0; i < 6 && (layerOpen('selectbox--open') || layerOpen('settings--open')); i++) {
+    for (var i = 0; i < 8 && (layerOpen('selectbox--open') || layerOpen('settings--open') || document.querySelector(PC_WINDOWS)); i++) {
       try { Lampa.Controller.back(); } catch (e) { break; }
     }
     if (layerOpen('search--open')) {
@@ -3347,7 +4195,7 @@
     if (old) old.parentNode.removeChild(old);
     var el = make('div', 'mxu-sheet', '<div class="mxu-sheet__box" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' +
       '<div class="mxu-sheet__handle"></div><div class="mxu-sheet__head"><h2 class="mxu-sheet__title">' + esc(title) + '</h2>' +
-      '<button type="button" class="mxu-sheet-x" aria-label="Закрыть">' + ICON.close + '</button></div>' +
+      '<button type="button" class="mxu-sheet-x" aria-label="' + T('Закрыть') + '">' + ICON.close + '</button></div>' +
       '<p class="mxu-sheet__text">' + esc(text) + '</p></div>');
     el.addEventListener('click', function (e) {
       if (e.target === el || (e.target.closest && e.target.closest('.mxu-sheet-x'))) el.parentNode.removeChild(el);
@@ -3364,15 +4212,20 @@
     }
     var install = null;
     each(qa('.menu .menu__item'), function (m) {
-      if (/^Скачивание на /.test((m.textContent || '').trim())) install = m;
+      if (m.hasAttribute('data-mxd-install') || /^Скачивание на /.test((m.textContent || '').trim())) install = m;
     });
     if (install) press(install);
-    else sheet('Загрузки', 'Скачивание фильмов и серий работает в приложении Movixio и в браузере телефона.');
+    else sheet(T('Загрузки'), tablet ? T('Скачивание фильмов и серий работает в приложении Movixio и в браузере планшета.') : T('Скачивание фильмов и серий работает в приложении Movixio и в браузере телефона.'));
   }
 
   function tabPress(tab) {
     if (tab === 'more') return openMore();
-    if (tab === 'search' && layerOpen('search--open')) return;
+    if (tab === 'search' && layerOpen('search--open')) {
+      var field = document.querySelector('.search .simple-keyboard-input');
+      if (field) field.focus();
+      return;
+    }
+    var under = layerOpen('selectbox--open') || layerOpen('settings--open') || layerOpen('search--open');
     closeLayers();
     if (tab === 'search') {
       try { Lampa.Search.open(); } catch (e) { /* older Lampa */ }
@@ -3380,13 +4233,17 @@
       openDownloads();
     } else if (tab === 'main') {
       lastTab = 'main';
-      if (component() !== 'main' && !menu('main')) {
-        Lampa.Activity.push({ url: '', title: 'Главная', component: 'main', source: Lampa.Storage.field('source'), page: 1 });
+      if (component() === 'main') {
+        if (!under) pageTop();
+      } else if (!menu('main')) {
+        Lampa.Activity.push({ url: '', title: T('Главная'), component: 'main', source: Lampa.Storage.field('source'), page: 1 });
       }
     } else if (tab === 'mine') {
       lastTab = 'mine';
-      if (MINE.indexOf(component()) < 0 && !menu('favorite')) {
-        Lampa.Activity.push({ url: '', title: 'Избранное', component: 'bookmarks', page: 1 });
+      if (MINE.indexOf(component()) >= 0) {
+        if (!under) pageTop();
+      } else if (!menu('favorite')) {
+        Lampa.Activity.push({ url: '', title: T('Избранное'), component: 'bookmarks', page: 1 });
       }
     }
     syncTabs();
@@ -3410,7 +4267,7 @@
     });
     bar.innerHTML = '';
     tabsBox = make('nav', 'navigation-bar__body mxu-tabs', html);
-    tabsBox.setAttribute('aria-label', 'Разделы');
+    tabsBox.setAttribute('aria-label', T('Разделы'));
     tabsBox.addEventListener('click', safe(function (e) {
       var b = e.target.closest ? e.target.closest('.mxu-tab') : null;
       if (b) tabPress(b.getAttribute('data-tab'));
@@ -3426,12 +4283,8 @@
   function watchKeyboard(bar) {
     if (bar.__mxuKb) return;
     bar.__mxuKb = true;
-    var tallest = {};
     function check() {
-      var key = window.innerWidth > window.innerHeight ? 'l' : 'p';
-      var h = window.innerHeight;
-      if (!tallest[key] || h > tallest[key]) tallest[key] = h;
-      bar.classList.toggle('mxu-kb', h < tallest[key] * 0.75);
+      bar.classList.toggle('mxu-kb', window.innerHeight < fullHeight() * 0.75);
     }
     window.addEventListener('resize', safe(check));
     check();
@@ -3453,11 +4306,16 @@
 
   // ------------------------------------------------------------------ the page changed
 
-  function updatePage() {
-    var c = component();
+  function pageClasses(c) {
     bodyClass('mxu-main', c === 'main');
     bodyClass('mxu-full', c === 'full');
     bodyClass('mxu-rows', rowsPage());
+  }
+
+  function updatePage() {
+    var c = component();
+    pageClasses(c);
+    if (c === 'main' && !tv) heroBooks();
     if (activeBody()) activeBody().classList.toggle('mxu-marks-page', c === 'bookmarks');
     if (rowsPage()) {
       infoPanel();
@@ -3484,6 +4342,8 @@
   function scan() {
     scanQueued = false;
     markLines();
+    rowsNone();
+    listHead();
     if (component() === 'main') {
       ensureHero();
       ensureCollections();
@@ -3530,11 +4390,11 @@
   // what the remote does) over that title's backdrop. Lampa's own pages with rows: the main page and a section's.
   var TV_ROWS = ['main', 'category'];
   var GENRE = {
-    28: 'боевик', 12: 'приключения', 16: 'мультфильм', 35: 'комедия', 80: 'криминал', 99: 'документальный',
-    18: 'драма', 10751: 'семейный', 14: 'фэнтези', 36: 'история', 27: 'ужасы', 10402: 'музыка', 9648: 'детектив',
-    10749: 'мелодрама', 878: 'фантастика', 10770: 'телефильм', 53: 'триллер', 10752: 'военный', 37: 'вестерн',
-    10759: 'боевик и приключения', 10762: 'детский', 10763: 'новости', 10764: 'реалити-шоу', 10765: 'НФ и фэнтези',
-    10766: 'мыльная опера', 10767: 'ток-шоу', 10768: 'война и политика'
+    28: T('боевик'), 12: T('приключения'), 16: T('мультфильм'), 35: T('комедия'), 80: T('криминал'), 99: T('документальный'),
+    18: T('драма'), 10751: T('семейный'), 14: T('фэнтези'), 36: T('история'), 27: T('ужасы'), 10402: T('музыка'), 9648: T('детектив'),
+    10749: T('мелодрама'), 878: T('фантастика'), 10770: T('телефильм'), 53: T('триллер'), 10752: T('военный'), 37: T('вестерн'),
+    10759: T('боевик и приключения'), 10762: T('детский'), 10763: T('новости'), 10764: T('реалити-шоу'), 10765: T('НФ и фэнтези'),
+    10766: T('мыльная опера'), 10767: T('ток-шоу'), 10768: T('война и политика')
   };
   var INFO_TEXT_MS = 90; // a held arrow key: the text follows without redrawing every card it passes
   var INFO_BG_MS = 280; // the backdrop is fetched for the card the focus stays on
@@ -3542,6 +4402,41 @@
   function rowsPage() {
     // a computer's own look has no panel over its rows: a hero on the main page, a preview on hover (desk.js)
     return tv && !desk && TV_ROWS.indexOf(component()) >= 0;
+  }
+
+  /** Nothing has come: Lampa's words and «Обновить» have the page to themselves (they stood below the screen, under
+   *  the room of a panel that had nothing to tell about). */
+  function rowsNone() {
+    var act = activeBody();
+    if (!act || !rowsPage()) return false;
+    var none = !!act.querySelector('.empty') && !act.querySelector('.items-line');
+    act.classList.toggle('mxu-rows-none', none);
+    return none;
+  }
+
+  /** A TV: a page that is one list of cards (a row's «Ещё», a genre, a list of «Моё») says over them what it is. The name
+   *  goes up with the first line of the list: Lampa lifts the card in focus to the top, and with a card of that line it is
+   *  the name that is there. */
+  function listHead() {
+    if (!tv || desk) return;
+    var a = Lampa.Activity.active() || {};
+    var c = a.activity && a.activity.component;
+    var act = activeBody();
+    var grid = act && act.querySelector('.scroll__body > .mapping--grid');
+    if (!grid || !c || !c.items || !c.scroll || c.__mxuHead) return;
+    var name = pageName(a);
+    if (!name) return;
+    var head = c.__mxuHead = make('div', 'mxu-list-head');
+    head.textContent = name;
+    grid.parentNode.insertBefore(head, grid);
+    act.classList.add('mxu-list-page');
+    var update = c.scroll.update;
+    c.scroll.update = function (el, center) {
+      var node = el && el.jquery ? el[0] : el;
+      var top = c.items[0] && c.items[0].render(true);
+      if (top && node && node.parentNode === grid && top.parentNode === grid && node.offsetTop <= top.offsetTop + 4) return update.call(this, head, false);
+      return update.call(this, el, center);
+    };
   }
 
   /** The panel of the active rows page (it lives in the page, so Lampa's back keeps it with the page). */
@@ -3559,8 +4454,8 @@
       el.innerHTML = '<div class="mxu-info__bg"><i></i><i></i></div>' +
         '<div class="mxu-info__text"><div class="mxu-info__kicker"></div><div class="mxu-info__title"></div>' +
         '<div class="mxu-info__meta"></div><div class="mxu-info__descr"></div>' +
-        '<div class="mxu-info__hints"><span><b class="mxu-info__key">' + ok + '</b>открыть</span>' +
-        '<span><b class="mxu-info__key">' + ok + '</b>удерживайте — меню</span></div></div>';
+        '<div class="mxu-info__hints"><span><b class="mxu-info__key">' + ok + '</b>' + T('открыть') + '</span>' +
+        '<span><b class="mxu-info__key">' + ok + '</b>' + T('удерживайте — меню') + '</span></div></div>';
       body.insertBefore(el, body.firstChild);
       act.classList.add('mxu-rows-page');
     }
@@ -3569,17 +4464,17 @@
 
   function infoMeta(d) {
     var serial = !!(d.name || d.first_air_date || d.number_of_seasons);
-    var parts = [serial ? 'Сериал' : 'Фильм'];
+    var parts = [serial ? T('Сериал') : T('Фильм')];
     var year = String(d.release_date || d.first_air_date || '').slice(0, 4);
     if (/^\d{4}$/.test(year)) parts.push(year);
     var g = [];
     each(d.genre_ids || [], function (id) { if (g.length < 2 && GENRE[id]) g.push(GENRE[id]); });
-    if (!g.length) each(d.genres || [], function (x) { if (g.length < 2 && x && x.name) g.push(String(x.name).toLowerCase()); });
+    if (!g.length) each(d.genres || [], function (x) { if (g.length < 2 && x && x.name) g.push(lowGenre(x.name)); });
     if (g.length) parts.push(g.join(', ').replace(/^./, function (c) { return c.toUpperCase(); }));
     var age = d.PG || d.age;
     if (age !== undefined && age !== null && age !== '' && /^\d{1,2}\+?$/.test(String(age))) parts.push(String(age).replace(/\+?$/, '+'));
     var vote = parseFloat(d.vote_average);
-    if (vote > 0) parts.push('★ ' + vote.toFixed(1));
+    if (vote > 0) parts.push('★\u00a0' + vote.toFixed(1));
     return parts.join(' · ');
   }
 
@@ -3587,7 +4482,7 @@
     if (line.classList.contains('mxu-line--top')) {
       var cards = qa('.card', line);
       var n = cards.indexOf ? cards.indexOf(card) : Array.prototype.indexOf.call(cards, card);
-      if (n >= 0 && n < 10) return 'Топ-10 · № ' + (n + 1) + ' за неделю';
+      if (n >= 0 && n < 10) return T('Топ-10 · № {n} за неделю', { n: n + 1 });
     }
     var t = line.querySelector('.items-line__title');
     return t ? (t.textContent || '').replace(/\s+/g, ' ').trim() : '';
@@ -3596,15 +4491,16 @@
   var infoTimer = 0;
   var infoBgTimer = 0;
 
-  function showInfo(el, d, kicker) {
+  function showInfo(el, d, kicker, meta) {
     clearTimeout(infoTimer);
     infoTimer = setTimeout(safe(function () {
+      el.classList.toggle('is-list', !!d.list);
       el.querySelector('.mxu-info__kicker').textContent = kicker;
       var name = d.title || d.name || d.original_title || d.original_name || '';
       var title = el.querySelector('.mxu-info__title');
       title.className = 'mxu-info__title' + titleClass(name);
       title.textContent = name;
-      el.querySelector('.mxu-info__meta').textContent = infoMeta(d);
+      el.querySelector('.mxu-info__meta').textContent = meta || infoMeta(d);
       el.querySelector('.mxu-info__descr').textContent = d.overview || '';
       // a name in two lines: the description gives up a line, the rows stay where they are
       var fs = parseFloat(window.getComputedStyle(title).fontSize) || 0;
@@ -3629,6 +4525,7 @@
     if (on && on.getAttribute('data-src') === src) return;
     var next = on === layers[0] ? layers[1] : layers[0];
     if (!src) {
+      el.setAttribute('data-want', ''); // (nor the one that is on its way)
       if (on) on.classList.remove('on');
       return;
     }
@@ -3646,11 +4543,46 @@
 
   function onCardFocus(e) {
     var card = e.target;
-    if (!card || !card.classList || !card.classList.contains('card') || !card.card_data || !rowsPage()) return;
+    if (!card || !card.classList || !rowsPage()) return;
+    var one = card.classList.contains('card') && card.card_data;
+    var more = card.classList.contains('card-more');
+    if (!one && !more && !card.classList.contains('card-episode')) return;
     var line = card.closest ? card.closest('.items-line') : null;
     if (!line || !line.closest('.activity--active')) return;
     var el = infoPanel();
-    if (el) showInfo(el, card.card_data, infoKicker(line, card));
+    if (!el) return;
+    if (one) return showInfo(el, one, infoKicker(line, card));
+    // the last card of a row opens all of it: nothing is held there, and the card before it is not what it is about
+    if (more) return showInfo(el, { title: infoKicker(line, card), list: true }, T('Весь список'), ' ');
+    // an episode's card («Ближайшие эпизоды»), a Shot: about the title it belongs to
+    var part = madeFrom(line, card);
+    var of = (part && part.card) || {};
+    var name = card.querySelector('.card__title');
+    var when = [];
+    if (part && part.episode_number) {
+      when.push(T(part.season_number ? '{s} сезон, {e} серия' : '{e} серия', { s: part.season_number, e: part.episode_number }));
+      if (part.name) when.push(part.name);
+      if (part.air_date && part.date) when.push(part.date);
+    }
+    showInfo(el, {
+      title: of.title || of.name || (name && name.textContent.trim()) || '',
+      release_date: of.release_date, first_air_date: of.first_air_date, genre_ids: of.genre_ids, vote_average: of.vote_average,
+      name: of.name && !of.title ? of.name : undefined,
+      overview: (part && part.overview) || of.overview || '',
+      backdrop_path: of.backdrop_path || (part && part.still_path) || ''
+    }, infoKicker(line, card), when.join(' · '));
+  }
+
+  /** What Lampa made this element of a row from: only a title's card carries it itself. */
+  function madeFrom(line, el) {
+    var found = null;
+    try {
+      each(Lampa.Activity.active().activity.component.items || [], function (row) {
+        if (found || !row.render || row.render(true) !== line) return;
+        each(row.items || [], function (it) { if (!found && it.render && it.render(true) === el) found = it.data; });
+      });
+    } catch (e) { /* another kind of page */ }
+    return found;
   }
 
   // «Продолжить просмотр» (Lampa's own row of started series; «Вы смотрели» in a section): wide cards with a still,
@@ -3659,7 +4591,7 @@
   function continueTitles() {
     var out = [];
     try {
-      out.push(Lampa.Lang.translate('title_continue'), Lampa.Lang.translate('title_watched'));
+      out.push(T('Продолжить просмотр'), Lampa.Lang.translate('title_continue'), Lampa.Lang.translate('title_watched'));
     } catch (e) { /* old Lampa */ }
     return out;
   }
@@ -3675,14 +4607,14 @@
   function wideLine(d) {
     var core = window.MxWatchCore;
     var serial = !!(d.name || d.first_air_date || d.number_of_seasons);
-    if (!core) return { text: serial ? 'Сериал' : 'Фильм', percent: 0 };
+    if (!core) return { text: serial ? T('Сериал') : T('Фильм'), percent: 0 };
     var r = window.mx_watch && window.mx_watch.get ? window.mx_watch.get(d) : null;
     var t = r ? core.target(r, timeline) : null;
     if (t) return core.cardLine(t, timeline, serial);
     if (!serial && Lampa.Utils && Lampa.Utils.hash) return core.viewLine(timeline(Lampa.Utils.hash(d.original_title || d.title || '')), false);
     // a series watched without a remembered torrent (an online source): how many seasons it has
     var n = parseInt(d.number_of_seasons, 10);
-    return { text: 'Сериал' + (n > 0 ? ' · ' + n + ' ' + plural(n, 'сезон', 'сезона', 'сезонов') : ''), percent: 0 };
+    return { text: T('Сериал') + (n > 0 ? ' · ' + Tn(n, SEASONS) : ''), percent: 0 };
   }
 
   var wideSeen = null;
@@ -3705,6 +4637,12 @@
     wideSeen.observe(img);
   }
 
+  function wideText(d, line) {
+    return '<div class="mxu-wide__title">' + esc(d.title || d.name || '') + '</div>' +
+      (line.text ? '<div class="mxu-wide__line">' + esc(line.text) + '</div>' : '') +
+      (line.percent ? '<div class="mxu-wide__bar"><span style="width:' + line.percent + '%"></span></div>' : '');
+  }
+
   function wideCard(card) {
     var d = card.card_data;
     var view = card.querySelector('.card__view');
@@ -3714,10 +4652,9 @@
     var still = d.backdrop_path ? image(d.backdrop_path, 'w780') : '';
     var box = make('div', 'mxu-wide__box');
     box.innerHTML = (still ? '<img class="mxu-wide__img" alt="" decoding="async">' : '') +
-      '<div class="mxu-wide__text"><div class="mxu-wide__title">' + esc(d.title || d.name || '') + '</div>' +
-      (line.text ? '<div class="mxu-wide__line">' + esc(line.text) + '</div>' : '') +
-      (line.percent ? '<div class="mxu-wide__bar"><span style="width:' + line.percent + '%"></span></div>' : '') + '</div>';
+      '<div class="mxu-wide__text">' + wideText(d, line) + '</div>';
     view.appendChild(box);
+    box.__line = line.text + '|' + line.percent;
     var img = box.querySelector('img');
     if (img) {
       img.onload = function () { img.classList.add('is-loaded'); };
@@ -3728,8 +4665,8 @@
     // «⋯» in the corner under the mouse (a right click does the same): the card's menu
     var more = make('div', 'mxu-wide__more', ICON.more);
     more.setAttribute('role', 'button');
-    more.setAttribute('aria-label', 'Действия');
-    more.setAttribute('title', 'Действия (правая кнопка мыши)');
+    more.setAttribute('aria-label', T('Действия'));
+    more.setAttribute('title', T('Действия (правая кнопка мыши)'));
     box.appendChild(more);
     // not a press on the card (that opens the title): Lampa's click and long press start on the card
     more.addEventListener('mousedown', function (e) { e.stopPropagation(); });
@@ -3737,6 +4674,19 @@
       pcStop(e);
       contMenu(card);
     }));
+  }
+
+  /** Back from the player: the cards say what comes next and how far it got, the page itself stays. */
+  function wideFresh() {
+    each(qa('.activity--active .mxu-line--continue .card.mxu-wide'), function (card) {
+      var box = card.querySelector('.mxu-wide__box');
+      var text = box && box.querySelector('.mxu-wide__text');
+      if (!text || !card.card_data) return;
+      var line = wideLine(card.card_data);
+      if (box.__line === line.text + '|' + line.percent) return;
+      box.__line = line.text + '|' + line.percent;
+      text.innerHTML = wideText(card.card_data, line);
+    });
   }
 
   function wideCards() {
@@ -3763,14 +4713,14 @@
     contMenu.at = Date.now();
     var gone = card.getAttribute('data-mxu-gone') || '';
     var serial = !!(d.name || d.first_air_date || d.number_of_seasons);
-    var items = gone ? [{ title: 'Вернуть в ряд', undo: true }] : [
-      { title: 'Продолжить', go: true },
-      { title: serial ? 'Страница сериала' : 'Страница фильма', open: true },
-      { title: 'Отметить просмотренным', subtitle: 'Уйдёт из ряда в «Просмотрено»', mark: 'viewed' },
-      { title: 'Убрать из ряда', subtitle: 'Уйдёт в «Брошено», вернуть можно там же', mark: 'thrown' }
+    var items = gone ? [{ title: T('Вернуть в ряд'), undo: true }] : [
+      { title: T('Продолжить'), go: true },
+      { title: serial ? T('Страница сериала') : T('Страница фильма'), open: true },
+      { title: T('Отметить просмотренным'), subtitle: T('Уйдёт из ряда в «Просмотрено»'), mark: 'viewed' },
+      { title: T('Убрать из ряда'), subtitle: T('Уйдёт в «Брошено», вернуть можно там же'), mark: 'thrown' }
     ];
-    items.push({ title: 'Закладки и списки', lampa: true });
-    ftMenu(d.title || d.name || 'Продолжить просмотр', items, function (a) {
+    items.push({ title: T('Закладки и списки'), lampa: true });
+    ftMenu(d.title || d.name || T('Продолжить просмотр'), items, function (a) {
       if (a.go) deskPlay(d);
       else if (a.open) openCard(d);
       else if (a.mark) contMark(card, a.mark, true);
@@ -3801,13 +4751,13 @@
         tag = make('div', 'mxu-wide__gone');
         (card.querySelector('.mxu-wide__box') || card.querySelector('.card__view') || card).appendChild(tag);
       }
-      tag.textContent = where === 'viewed' ? 'Просмотрено' : 'Убрано из ряда';
+      tag.textContent = where === 'viewed' ? T('Просмотрено') : T('Убрано из ряда');
     } else {
       card.removeAttribute('data-mxu-gone');
       if (tag) tag.parentNode.removeChild(tag);
     }
     try {
-      Lampa.Noty.show(!on ? 'Снова в «Продолжить просмотр»' : where === 'viewed' ? 'Отмечено просмотренным' : 'Убрано из «Продолжить просмотр»');
+      Lampa.Noty.show(!on ? T('Снова в «Продолжить просмотр»') : where === 'viewed' ? T('Отмечено просмотренным') : T('Убрано из «Продолжить просмотр»'));
     } catch (e) { /* old Lampa */ }
   }
 
@@ -3822,7 +4772,7 @@
 
   function activeHero() {
     var el = document.querySelector('.activity--active .mxu-thero');
-    return (el && el.__mxu) || null;
+    return (el && !rowsNone() && el.__mxu) || null;
   }
 
   function heroUsable() {
@@ -3837,7 +4787,7 @@
   function theroShell() {
     var el = make('div', 'mxu-thero');
     el.setAttribute('aria-roledescription', 'carousel');
-    el.setAttribute('aria-label', 'Новое и популярное');
+    el.setAttribute('aria-label', T('Новое и популярное'));
     el.innerHTML = '<div class="mxu-thero__bg"><i></i><i></i></div>' +
       '<div class="mxu-thero__body">' +
       '<span class="mxu-thero__badge"><b></b><span></span></span>' +
@@ -3846,10 +4796,10 @@
       '<div class="mxu-thero__chips"></div>' +
       '<div class="mxu-thero__descr"></div>' +
       '<div class="mxu-thero__btns">' +
-      '<div class="mxu-tbtn mxu-tbtn--play selector" data-act="play">' + ICON.play + '<span>Смотреть</span></div>' +
-      '<div class="mxu-tbtn selector" data-act="trailer">' + ICON.trailer + '<span>Трейлер</span></div>' +
-      '<div class="mxu-tbtn mxu-tbtn--round selector" data-act="book" aria-label="В Моё">' + ICON.plus + '</div>' +
-      (wtButton() ? '<div class="mxu-tbtn mxu-tbtn--round selector" data-act="together" aria-label="Смотреть вместе">' + RAIL_ICON.mxu_wt + '</div>' : '') +
+      '<div class="mxu-tbtn mxu-tbtn--play selector" data-act="play">' + ICON.play + '<span>' + T('Смотреть') + '</span></div>' +
+      '<div class="mxu-tbtn selector" data-act="trailer">' + ICON.trailer + '<span>' + T('Трейлер') + '</span></div>' +
+      '<div class="mxu-tbtn mxu-tbtn--round selector" data-act="book" aria-label="' + T('В Моё') + '">' + ICON.plus + '</div>' +
+      (wtButton() ? '<div class="mxu-tbtn mxu-tbtn--round selector" data-act="together" aria-label="' + T('Смотреть вместе') + '">' + RAIL_ICON.mxu_wt + '</div>' : '') +
       '</div></div>' +
       '<div class="mxu-thero__dots" aria-hidden="true"></div>';
     each(qa('.mxu-tbtn', el), function (b) {
@@ -3909,7 +4859,7 @@
     var r = core && window.mx_watch && window.mx_watch.get ? window.mx_watch.get(card) : null;
     var t = r ? core.target(r, timeline) : null;
     var l = t ? core.label(t, r.rt) : null;
-    return l ? l.title + (l.detail ? ' · ' + l.detail : '') : 'Смотреть';
+    return l ? l.title + (l.detail ? ' · ' + l.detail : '') : T('Смотреть');
   }
 
   function theroShow(h, i, swap) {
@@ -3938,7 +4888,7 @@
       if (book) {
         var on = isBooked(s.card);
         book.classList.toggle('is-on', on);
-        book.setAttribute('aria-label', on ? 'Убрать из Моё' : 'В Моё');
+        book.setAttribute('aria-label', on ? T('Убрать из Моё') : T('В Моё'));
         book.innerHTML = on ? ICON.check : ICON.plus;
       }
       each(qa('.mxu-thero__dots span', h.el), function (d, k) { d.classList.toggle('is-on', k === i); });
@@ -3951,6 +4901,7 @@
       }), 150);
     } else fill();
     fadeTo(h.el, '.mxu-thero__bg i', s.backdrop ? image(s.backdrop, backdropSize(1)) : '');
+    if (window.MxAhead) window.MxAhead.resting(s.card);
   }
 
   var RATE_STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.4L12 17.3l-5.8 3 1.1-6.4-4.7-4.6 6.5-.9z" fill="currentColor"/></svg>';
@@ -3958,7 +4909,7 @@
   /** The next title while the remote rests on the hero (not while it is somewhere else, nor with reduced motion). */
   function theroAutoplay(h) {
     clearInterval(h.timer);
-    if (reducedMotion() || h.items.length < 2) return;
+    if (lite || reducedMotion() || h.items.length < 2) return;
     h.timer = setInterval(safe(function () {
       if (!document.body.contains(h.el)) {
         clearInterval(h.timer);
@@ -4013,7 +4964,7 @@
     var act = b.getAttribute('data-act');
     if (act === 'book') {
       toggleBook(b, s.card);
-      b.setAttribute('aria-label', isBooked(s.card) ? 'Убрать из Моё' : 'В Моё');
+      b.setAttribute('aria-label', isBooked(s.card) ? T('Убрать из Моё') : T('В Моё'));
       return;
     }
     if (act === 'together') {
@@ -4022,7 +4973,7 @@
     }
     h.back = true; // the remote comes back to the hero with the person
     if (act === 'play') openCard(s.card);
-    else if (act === 'trailer') cardThen(s.card, '.view--trailer', 'У этого тайтла нет трейлера');
+    else if (act === 'trailer') cardThen(s.card, '.view--trailer', T('У этого тайтла нет трейлера'));
   }
 
   function heroController() {
@@ -4080,16 +5031,29 @@
     });
   }
 
-  /** Back on the main page from a title opened by the hero: the remote goes to the hero again. */
-  function onHeroBack(e) {
-    if (!e || e.type !== 'start' || e.component !== 'main') return;
+  /** The remote leaves the hero (or the rail that was opened from it) for another page or the search: it comes back to
+   *  the hero, not to the first card of the rows. */
+  function heroLeft() {
+    var h = component() === 'main' && activeHero();
+    if (h && h.items.length && (ctrlLast === 'mxu_hero' || (ctrlLast === 'menu' && menuFrom === 'mxu_hero'))) h.back = true;
+  }
+
+  /** Back on the main page from a title the hero opened, from a section, out of the search: the hero has the remote
+   *  again. (Lampa's search opened again over the page keeps it till it closes: back.js.) */
+  function heroTakes() {
     setTimeout(safe(function () {
-      var h = activeHero();
-      if (!h || !h.back) return;
+      var h = component() === 'main' && activeHero();
+      if (!h || !h.back || covered()) return;
       h.back = false;
       var name = Lampa.Controller.enabled().name;
       if (name === 'items_line' || name === 'content') Lampa.Controller.toggle('mxu_hero');
     }), 0);
+  }
+
+  function onHeroBack(e) {
+    if (!e) return;
+    if (e.type === 'init' && e.component !== 'main') heroLeft();
+    if (e.type === 'start' && e.component === 'main') heroTakes();
   }
 
   // ------------------------------------------------------------------ TV: no head; the clock; ↑ from a page's top
@@ -4124,12 +5088,9 @@
     return ctrlLast || 'content';
   }
 
-  var DAYS = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
-  var MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
-
   function tvClock() {
     if (!document.querySelector('.mxu-menu-keys')) {
-      var keys = make('div', 'mxu-menu-keys', '<span><b>' + ICON.next + '</b>к содержимому</span><span><b>' + (pc ? 'Esc' : 'Назад') + '</b>закрыть меню</span>');
+      var keys = make('div', 'mxu-menu-keys', '<span><b>' + ICON.next + '</b>' + T('к содержимому') + '</span><span><b>' + (pc ? 'Esc' : T('Назад')) + '</b>' + T('закрыть меню') + '</span>');
       keys.setAttribute('aria-hidden', 'true');
       document.body.appendChild(keys);
     }
@@ -4140,7 +5101,7 @@
     document.body.appendChild(el);
     var tick = function () {
       var d = new Date();
-      el.firstChild.textContent = DAYS[d.getDay()] + ', ' + d.getDate() + ' ' + MONTHS[d.getMonth()];
+      el.firstChild.textContent = window.MxT.day(d, { week: 1 });
       el.lastChild.textContent = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
       setTimeout(safe(tick), (60 - d.getSeconds()) * 1000 + 50);
     };
@@ -4164,16 +5125,23 @@
       if (ft && ft.lift) ftScroll(ft, null);
     }
     // the page behind the open menu stays as it was (the hero's «gone» took its look away a moment ago): no switch
-    // to the rows' look under the menu; any other place the remote goes from there ends it
+    // to the rows' look under the menu (nor under «Все разделы», opened from it); any other place the remote goes from
+    // there ends it
     if (name === 'menu' && from === 'mxu_hero' && heroUsable()) bodyClass('mxu-hero-on', true);
-    else if (name !== 'menu' && name !== 'mxu_hero') bodyClass('mxu-hero-on', false);
+    else if (name !== 'menu' && name !== 'mxu_hero' && !(name === 'select' && from === 'menu')) bodyClass('mxu-hero-on', false);
   }
 
-  /** Lampa's source list for an episode closes back to its buttons: the remote goes to the episode again. */
+  /** What an episode opened (Lampa's source list, auto-search's window, the player) closes back to the page's buttons:
+   *  the remote goes to the episode again. */
   function ftReclaim(name, from) {
-    if (name !== 'full_start' || from !== 'select') return;
+    if (name !== 'full_start' && name !== 'mxu_frow' && name !== 'mxu_ftabs') return;
     var ft = activeFt();
-    if (!ft || !ft.back || ft.tab !== 'episodes') return;
+    if (!ft || !ft.back) return;
+    if (name !== 'full_start') {
+      ft.back = false; // it is in the row, or was led out of it: the next window is not an episode's
+      return;
+    }
+    if (ft.tab !== 'episodes' || ['select', 'modal', 'content'].indexOf(from) < 0) return;
     ft.back = false;
     setTimeout(safe(function () {
       if (Lampa.Controller.enabled().name === 'full_start' && activeFt() === ft) Lampa.Controller.toggle('mxu_frow');
@@ -4188,32 +5156,32 @@
   // sections. On a TV Lampa's «settings» controller is ours (tvSettings): Lampa's list of folders stays off screen
   // (its handlers and other plugins' folders stay Lampa's), a section is still Lampa's component (Settings.create).
   var TV_GROUPS = [
-    ['Просмотр', ['player', 'lampac_skip', 'introskip', 'lparty', 'watchtogether', 'online']],
-    ['Интерфейс', ['interface', 'content_rows', 'more_interface', 'parental_control', 'sisi', 'theme']],
-    ['Источники', ['parser', 'server', 'torrserver', 'tmdb', 'cub', 'plugins', 'pirate_store', 'iptv']],
-    ['Загрузки и память', ['movixio', 'movixio_dl', 'downloads', 'cache', 'data']],
-    ['Прочее', []]
+    [T('Просмотр'), ['player', 'lampac_skip', 'introskip', 'lparty', 'watchtogether', 'online']],
+    [T('Интерфейс'), ['interface', 'content_rows', 'more_interface', 'parental_control', 'sisi', 'theme']],
+    [T('Источники'), ['parser', 'server', 'torrserver', 'tmdb', 'cub', 'plugins', 'pirate_store', 'iptv']],
+    [T('Загрузки и память'), ['movixio', 'movixio_dl', 'downloads', 'cache', 'data']],
+    [T('Прочее'), []]
   ];
 
   // the line under a section's name (the others have none)
   var SECTION_DESCR = {
-    player: 'Интерфейс плеера, перемотка, качество и субтитры',
-    lampac_skip: 'Заставки и титры: пропускать сразу или по кнопке',
-    introskip: 'Заставки и титры: пропускать сразу или по кнопке',
-    lparty: 'Комнаты, чтобы смотреть вместе с друзьями',
-    watchtogether: 'Комнаты, чтобы смотреть вместе с друзьями',
-    interface: 'Язык, размер интерфейса, фон и карточки',
-    content_rows: 'Какие ленты показывать на главной',
-    parental_control: 'Код на разделы и настройки',
-    sisi: 'Раздел 18+ и его источники',
-    parser: 'Где искать раздачи и как их показывать',
-    server: 'Адрес торрент-сервера и его настройки',
-    tmdb: 'Откуда берутся постеры и описания',
-    plugins: 'Расширения, которые уже стоят',
-    pirate_store: 'Расширения, которые можно поставить',
-    data: 'Кеш и данные на этом устройстве',
-    localaccount: 'Вход, профиль и синхронизация',
-    more: 'Остальные настройки'
+    player: T('Интерфейс плеера, перемотка, качество и субтитры'),
+    lampac_skip: T('Заставки и титры: пропускать сразу или по кнопке'),
+    introskip: T('Заставки и титры: пропускать сразу или по кнопке'),
+    lparty: T('Комнаты, чтобы смотреть вместе с друзьями'),
+    watchtogether: T('Комнаты, чтобы смотреть вместе с друзьями'),
+    interface: T('Язык, размер интерфейса, фон и карточки'),
+    content_rows: T('Какие ленты показывать на главной'),
+    parental_control: T('Код на разделы и настройки'),
+    sisi: T('Раздел 18+ и его источники'),
+    parser: T('Где искать раздачи и как их показывать'),
+    server: T('Адрес торрент-сервера и его настройки'),
+    tmdb: T('Откуда берутся постеры и описания'),
+    plugins: T('Расширения, которые уже стоят'),
+    pirate_store: T('Расширения, которые можно поставить'),
+    data: T('Кеш и данные на этом устройстве'),
+    localaccount: T('Вход, профиль и синхронизация'),
+    more: T('Остальные настройки')
   };
 
   var tvsFrom = 'content'; // where the settings were opened from (the rail, the head, a page): Back goes there
@@ -4282,13 +5250,13 @@
     content.parentNode.classList.add('mxu-tvs-on');
     if (!tvs.side || tvs.side.parentNode !== content) {
       tvs.side = make('div', 'mxu-tvs');
-      tvs.side.innerHTML = '<div class="mxu-tvs__kicker">Настройки</div><h2 class="mxu-tvs__title"></h2>' +
+      tvs.side.innerHTML = '<div class="mxu-tvs__kicker">' + T('Настройки') + '</div><h2 class="mxu-tvs__title"></h2>' +
         '<div class="mxu-tvs__descr"></div><div class="mxu-tvs__list" role="list"></div>';
       tvs.keys = make('div', 'mxu-tvs__keys');
       content.appendChild(tvs.side);
       content.appendChild(tvs.keys);
     }
-    if (desk) deskCloseBtn(content);
+    if (desk) deskCloseBtn(content, T('Закрыть настройки'), closeLayers);
     tvs.list = tvs.side.querySelector('.mxu-tvs__list');
     var folders = qa('.settings-folder[data-component]', root);
     tvs.folders = {};
@@ -4316,7 +5284,8 @@
         html += '<div class="mxu-tvs__item selector" role="listitem" data-component="' + esc(c) + '">' + esc(folderTitle(c)) + '</div>';
       });
     });
-    tvs.list.innerHTML = html;
+    tvs.list.textContent = ''; // in two steps: bindReplaced
+    tvs.list.insertAdjacentHTML('beforeend', html);
     each(qa('.mxu-tvs__item', tvs.list), function (it) {
       var c = it.getAttribute('data-component');
       it.addEventListener('hover:focus', safe(function () { tvsFocus(c); }));
@@ -4352,11 +5321,12 @@
     }), SHOW_MS);
   }
 
-  /** The focused section stays in the list's view, with a neighbour or two around it. */
+  /** The focused section stays in the list's view, with a neighbour or two around it. Under a mouse the list stands still:
+   *  a press that moved it put the neighbour under the pointer. */
   function tvsScroll(it) {
     var list = tvs.list;
     if (!it || !list) return;
-    var room = it.offsetHeight * 2;
+    var room = it.matches('.mxu-tvs__item:hover') ? 0 : it.offsetHeight * 2; // a bare :hover is for links only here (quirks mode)
     var top = it.offsetTop;
     var bottom = top + it.offsetHeight;
     if (top - room < list.scrollTop) list.scrollTop = Math.max(0, top - room);
@@ -4379,7 +5349,7 @@
     var title = tvs.side.querySelector('.mxu-tvs__title');
     title.textContent = folderTitle(c);
     fitTitle(title);
-    tvs.side.querySelector('.mxu-tvs__descr').textContent = (desk && c === 'interface' ? 'Язык, размер и вид для ПК' : SECTION_DESCR[c]) || '';
+    tvs.side.querySelector('.mxu-tvs__descr').textContent = (desk && c === 'interface' ? T('Язык, размер и вид для ПК') : SECTION_DESCR[c]) || '';
     each(qa('.mxu-tvs__item', tvs.list), function (it) { it.classList.toggle('is-on', it.getAttribute('data-component') === c); });
   }
 
@@ -4399,8 +5369,8 @@
   function tvsStatic(c) {
     var body = Lampa.Settings.render().find('.settings__body');
     body.empty();
-    body.append(make('div', 'mxu-tvs__static', '<p>«' + esc(folderTitle(c)) + '» открывается отдельным окном.</p>' +
-      '<p class="mxu-tvs__static-hint"><span class="mxu-tvs__key">' + (pc ? 'Enter' : 'OK') + '</span>открыть</p>'));
+    body.append(make('div', 'mxu-tvs__static', '<p>' + T('«{name}» открывается отдельным окном.', { name: esc(folderTitle(c)) }) + '</p>' +
+      '<p class="mxu-tvs__static-hint"><span class="mxu-tvs__key">' + (pc ? 'Enter' : 'OK') + '</span>' + T('открыть') + '</p>'));
   }
 
   function tvsEnter(c) {
@@ -4483,7 +5453,10 @@
     if (!root || !root.querySelector) return;
     var comp = root.querySelector('.scroll__body > div');
     if (comp && e.name === 'player') playerCards(comp);
-    if (comp && desk && e.name === 'interface') deskLookParams(comp);
+    if (comp && e.name === 'interface') {
+      lampaLook(comp, desk ? DESK_LAMPA_LOOK : TV_LAMPA_LOOK);
+      if (desk) deskLookParams(comp);
+    }
     watchParams(root);
     setTimeout(safe(function () { if (document.body.contains(root)) markParams(root); }), 0);
   }
@@ -4494,7 +5467,7 @@
     if (!row || comp.querySelector('.mxu-pcards')) return;
     var shown = row.querySelector('.settings-param__value');
     var saved = Lampa.Storage.get('lampac_player_ui', '');
-    var now = saved === 'new' || saved === 'classic' ? saved : (shown && /классич/i.test(shown.textContent) ? 'classic' : 'new');
+    var now = saved === 'new' || saved === 'classic' ? saved : (Lampa.Storage.field('lampac_player_ui') === 'classic' ? 'classic' : 'new');
     row.classList.remove('selector');
     row.classList.add('mxu-pcards__src');
     var card = function (v, name, sub) {
@@ -4504,16 +5477,16 @@
         '<span class="mxu-pcard__mark" aria-hidden="true">' + ICON.check + '</span></div></div>';
     };
     var box = make('div', 'mxu-pcards');
-    box.innerHTML = '<div class="settings-param-title"><span>Интерфейс плеера</span></div><div class="mxu-pcards__row" role="radiogroup">' +
-      card('new', 'Новый', 'Серии, озвучка и качество в одном меню') + card('classic', 'Классический', 'Как в обычной Лампе') + '</div>';
+    box.innerHTML = '<div class="settings-param-title"><span>' + T('Интерфейс плеера') + '</span></div><div class="mxu-pcards__row" role="radiogroup">' +
+      card('new', T('Новый'), T('Серии, озвучка и качество в одном меню')) + card('classic', T('Классический'), T('Как в обычной Лампе')) + '</div>';
     var first = comp.firstElementChild;
-    if (first && !first.classList.contains('settings-param-title')) box.appendChild(make('div', 'settings-param-title', '<span>Воспроизведение</span>'));
+    if (first && !first.classList.contains('settings-param-title')) box.appendChild(make('div', 'settings-param-title', '<span>' + T('Воспроизведение') + '</span>'));
     comp.insertBefore(box, comp.firstChild);
     each(qa('.mxu-pcard', box), function (c) {
       onEnter(c, safe(function () {
         var v = c.getAttribute('data-v');
         Lampa.Storage.set('lampac_player_ui', v);
-        if (shown) shown.textContent = v === 'classic' ? 'Классический' : 'Новый';
+        if (shown) shown.textContent = v === 'classic' ? T('Классический') : T('Новый');
         each(qa('.mxu-pcard', box), function (x) {
           x.classList.toggle('is-on', x === c);
           x.setAttribute('aria-checked', String(x === c));
@@ -4530,18 +5503,18 @@
     var back = '<span class="mxu-tvs__key mxu-tvs__key--icon">' + ICON.back + '</span>';
     var key = pc ? 'Enter' : 'OK';
     tvs.keys.innerHTML = where === 'side'
-      ? '<span><span class="mxu-tvs__key">' + key + '</span>открыть</span><span><span class="mxu-tvs__key">' + (pc ? 'Esc' : 'Назад') + '</span>закрыть</span>'
-      : '<span><span class="mxu-tvs__key">' + key + '</span>' + esc(ok || 'изменить') + '</span><span>' + back + 'к разделам</span>';
+      ? '<span><span class="mxu-tvs__key">' + key + '</span>' + T('открыть') + '</span><span><span class="mxu-tvs__key">' + (pc ? 'Esc' : T('Назад')) + '</span>' + T('закрыть') + '</span>'
+      : '<span><span class="mxu-tvs__key">' + key + '</span>' + esc(ok || T('изменить')) + '</span><span>' + back + T('к разделам') + '</span>';
   }
 
   function onTvsHint(e) {
     var el = e.target;
     if (!tvs.keys || !el || !el.closest || !el.closest('.settings__body')) return;
     var type = el.getAttribute('data-type');
-    var ok = el.classList.contains('mxu-pcard') ? 'выбрать'
-      : type === 'toggle' ? 'переключить'
-        : type === 'select' ? 'выбрать'
-          : type === 'input' ? 'изменить' : 'открыть';
+    var ok = el.classList.contains('mxu-pcard') ? T('выбрать')
+      : type === 'toggle' ? T('переключить')
+        : type === 'select' ? T('выбрать')
+          : type === 'input' ? T('изменить') : T('открыть');
     tvsKeys('section', ok);
   }
 
@@ -4576,6 +5549,9 @@
         // a computer's cards are smaller: as many as the window holds (a card and its gap: 247 of the canvas)
         var u = tvUnit();
         this.view = Math.max(7, Math.ceil((window.innerWidth - railUnits() * u) / (247 * u)) + 1);
+      } else if (pc && this.tv && this.view === 3) {
+        // wide cards (Lampa: 3 of them): two of the others and a gap each
+        this.view = Math.max(6, Math.ceil(window.innerWidth / (494 * tvUnit())) + 1);
       } else if (this.tv && this.view === 7 && wide > 1.02) this.view = Math.ceil(7 * wide) + 1;
     };
     items.onInit.__mxu = true;
@@ -4650,6 +5626,7 @@
    *  gets the same move back (the same 0.3 s, so it stands still). */
   function onTvSearch() {
     railWidth();
+    heroLeft();
     if (pc) pcSearch();
     if (stickObserver) stickObserver.disconnect();
     stickObserver = null;
@@ -4668,6 +5645,7 @@
 
   function offTvSearch() {
     tvSources = null;
+    heroTakes();
     if (stickObserver) stickObserver.disconnect();
     stickObserver = null;
   }
@@ -4677,7 +5655,7 @@
   // items leave the remote's path (no .selector) and open from «Все разделы» (the open rail only). On top the mark
   // (with the wordmark when open), at the bottom the profile (the local account's head button).
   var RAIL = ['mxu_search', 'main', 'movie', 'tv', 'cartoon', 'favorite', 'mxu_wt', 'settings', 'mxu_more'];
-  var RAIL_NAME = { mxu_search: 'Поиск', favorite: 'Моё', mxu_wt: 'Смотреть вместе', mxu_more: 'Все разделы' };
+  var RAIL_NAME = { mxu_search: T('Поиск'), favorite: T('Моё'), mxu_wt: T('Смотреть вместе'), mxu_more: T('Все разделы') };
 
   function railSvg(inner) {
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" ' +
@@ -4721,6 +5699,9 @@
   }
 
   var railBusy = false;
+  // Lampa gives its menu items their handlers on its own «ready», to those with .selector, and our «ready» may run
+  // before that: until then no item leaves the remote's path, or it stays dead («Все разделы», «Ещё»)
+  var menuBound = !!window.appready;
 
   function tvRailItems() {
     if (railBusy) return;
@@ -4752,8 +5733,8 @@
       var key = railAction(it);
       var n = RAIL.indexOf(key);
       if (n < 0) {
-        if (!it.classList.contains('mxu-rail-off')) {
-          it.classList.add('mxu-rail-off');
+        it.classList.add('mxu-rail-off');
+        if (menuBound) {
           it.classList.remove('selector');
           it.classList.remove('focus');
         }
@@ -4780,16 +5761,16 @@
   function railMore() {
     var items = [];
     each(qa('.menu .menu__item.mxu-rail-off'), function (it) {
-      if (it.classList.contains('hide')) return;
+      if (it.classList.contains('hide') || it.classList.contains('hidden')) return; // («hidden»: Lampa's editor of the menu)
       var name = ((it.querySelector('.menu__text') || it).textContent || '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
       if (name) items.push({ title: name, el: it });
     });
     var bell = document.querySelector('.head .notice--icon');
-    if (bell && !bell.classList.contains('hide')) items.push({ title: 'Уведомления', el: bell });
+    if (bell && !bell.classList.contains('hide')) items.push({ title: T('Уведомления'), el: bell });
     // opened by the mouse (a computer: the rail under the pointer, not the remote's open menu): back to the page
     var back = pc && !document.body.classList.contains('menu--open') ? 'content' : 'menu';
     Lampa.Select.show({
-      title: 'Все разделы',
+      title: T('Все разделы'),
       items: items,
       onBack: function () {
         Lampa.Controller.toggle(back);
@@ -4829,8 +5810,8 @@
       if (letter) ava.textContent = letter;
       else ava.innerHTML = ICON.user;
     }
-    me.querySelector('.mxu-rail-me__name').textContent = email ? 'Мой профиль' : 'Войти';
-    me.querySelector('.mxu-rail-me__sub').textContent = email || 'через Telegram';
+    me.querySelector('.mxu-rail-me__name').textContent = email ? T('Мой профиль') : T('Войти');
+    me.querySelector('.mxu-rail-me__sub').textContent = email || T('через Telegram');
   }
 
   /** The rail opened: the profile joins the remote's path, → and Back return where it was opened from, and opened
@@ -4896,11 +5877,9 @@
     if (head) obs.observe(head, { childList: true, subtree: true });
   }
 
-  /** The TV concept's rail is Lampa's own «always show the left menu»: switched on once; the person can switch it
-   *  off again in Lampa's interface settings. */
+  /** The rail is Lampa's own «always show the left menu». The look stands on it (without it our mark lay on «Поиск» and
+   *  the rows went under the screen's edge): it is on at every start, the switch is not shown (lampaLook). */
   function tvRail() {
-    if (Lampa.Storage.get('mxu_tv_rail', '')) return;
-    Lampa.Storage.set('mxu_tv_rail', '1');
     if (!Lampa.Storage.field('menu_always')) Lampa.Storage.set('menu_always', true);
   }
 
@@ -4925,6 +5904,9 @@
 
   var PC_NAV_KEYS = [9, 13, 27, 33, 34, 37, 38, 39, 40];
   var pcPointer = { x: -1, y: -1 };
+  var pcFresh = null;    // the key that brought the keys into use: it only shows where they are (deskLandKey)
+  var pcDead = null;     // what a press came down on while Lampa kept the pointer off the page (pcPress)
+  var pcPlaces = null;   // where the lists of the page a «back» returns to stand (pcLeave)
   var pcArr = null;      // the pair of row arrows, moved into the row under the pointer
   var pcWheelAt = 0;     // when the wheel last walked a row
   var pcWheelSeen = 0;   // when the wheel last turned (anything)
@@ -4939,7 +5921,9 @@
   /** The keyboard or the mouse: the arrow keys bring the remote's white plate back, the mouse takes it away. */
   function pcInput() {
     document.addEventListener('keydown', function (e) {
-      if (PC_NAV_KEYS.indexOf(e.keyCode) >= 0 && !pcKbd()) bodyClass('mxu-kbd', true);
+      if (PC_NAV_KEYS.indexOf(e.keyCode) < 0 || pcKbd()) return;
+      bodyClass('mxu-kbd', true);
+      pcFresh = e;
     }, true);
     document.addEventListener('mousemove', function (e) {
       var dx = e.clientX - pcPointer.x;
@@ -4957,9 +5941,183 @@
       pcMouse(e);
     }), true);
     document.addEventListener('mouseover', safe(pcOver), true);
+    document.addEventListener('pointerdown', safe(pcPress), true);
+    document.addEventListener('click', safe(pcPressed), true);
+    document.addEventListener('click', safe(pcClick), true);
     document.addEventListener('wheel', safe(pcWheel), { capture: true, passive: false });
     document.addEventListener('contextmenu', safe(pcContext), true);
     document.addEventListener('keydown', safe(pcSlash), true);
+    document.addEventListener('keyup', safe(pcSearchUp), true);
+    try {
+      Lampa.Activity.listener.follow('backward', safe(pcLeave));
+      Lampa.Listener.follow('activity', safe(pcReturn));
+    } catch (e) { /* old Lampa */ }
+  }
+
+  /** What is under the pointer. Lampa takes the pointer off the whole page with any key until the mouse moves (its
+   *  HoverSwitcher: «* { pointer-events: none }»), so a mouse at rest turned its wheel and pressed over nothing. Lampa's
+   *  own sign that the mouse is back puts the page under it again. */
+  function pcUnder(e) {
+    var root = document.documentElement;
+    if (e.target !== root) return e.target;
+    root.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, view: window, clientX: e.clientX, clientY: e.clientY }));
+    return document.elementFromPoint(e.clientX, e.clientY) || root;
+  }
+
+  /** A press that came down while the page was away from the pointer (pcUnder): its click would go to the document. */
+  function pcPress(e) {
+    pcDead = null;
+    if (e.button || e.target !== document.documentElement) return;
+    var el = pcUnder(e);
+    if (el !== document.documentElement) pcDead = el;
+  }
+
+  function pcPressed(e) {
+    var el = pcDead;
+    pcDead = null;
+    if (!el || e.target !== document.documentElement) return;
+    pcStop(e);
+    var to = document.elementFromPoint(e.clientX, e.clientY);
+    if (!to || !(to === el || to.contains(el) || el.contains(to))) return;
+    if (/^(INPUT|TEXTAREA)$/.test(to.tagName)) to.focus();
+    to.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, clientX: e.clientX, clientY: e.clientY }));
+  }
+
+  // Lampa's windows that are elements of their own over the whole page: the extensions, a line to type into
+  var PC_WINDOWS = 'body > .extensions, body > .settings-input';
+
+  /** Lampa's windows as they come. A line to type into (a server's address, a name): «Отмена» leaves the setting as it
+   *  was (Lampa's emptied it). On a computer it is a window in the middle, a notice and the extensions have a ✕, and the
+   *  extensions put the top bar away: it lay over their heading and opened pages under them. */
+  function windowsWatch() {
+    var look = safe(function () {
+      each(qa('body > .settings-input'), lineWindow);
+      if (!desk) return;
+      var ext = document.querySelector('body > .extensions'); // its arrow scrolls away with the page
+      each(qa('body > .modal:not(.modal--full) .modal__content').concat(ext || []), function (box) {
+        deskCloseBtn(box, T('Закрыть'), function () { Lampa.Controller.back(); });
+      });
+      bodyClass('mvx-over', !!ext);
+    });
+    new MutationObserver(look).observe(document.body, { childList: true });
+    look();
+    // which setting the line is for: Lampa's window has no name
+    if (pc) document.addEventListener('hover:enter', safe(rememberParam), true);
+  }
+
+  function lineWindow(el) {
+    var input = el.querySelector('.simple-keyboard-input');
+    if (el.mxuLine || !input) return; // without it: Lampa's drawn keyboard, a TV's
+    el.mxuLine = true;
+    var was = input.value;
+    var cancel = safe(function (e) {
+      pcStop(e);
+      $(input).val(was).trigger('change');
+      Lampa.Controller.back();
+    });
+    var no = el.querySelector('.simple-keyboard-buttons__cancel');
+    if (no) no.addEventListener('click', cancel, true);
+    if (!pc) return;
+    el.classList.add('mxu-line');
+    if (settingsOpen() && picked.name && Date.now() - picked.at < 1000 && !el.querySelector('.settings-input__title')) {
+      el.querySelector('.settings-input__content').insertAdjacentHTML('afterbegin', '<div class="settings-input__title">' + esc(picked.name) + '</div>');
+    }
+    el.addEventListener('mousedown', function (e) { if (e.target === el) cancel(e); });
+    el.addEventListener('keydown', function (e) { if (e.keyCode === 27) cancel(e); }, true);
+    // the addresses kept in Lampa («Избранное»): the arrow down opens them, a mouse had no way there
+    var links = el.querySelector('.settings-input__links:not(.hide)');
+    if (links) links.addEventListener('click', safe(function () { Lampa.Controller.move('down'); }));
+    input.focus();
+  }
+
+  /** A press of the mouse: a card opened from a list leaves the page's place at it (pcOpened); beside the settings'
+   *  window it closes them whole (Lampa goes a step back: from a section it had to be pressed twice). */
+  function pcClick(e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (settingsOpen() && t.closest('.settings__layer')) {
+      pcStop(e);
+      closeLayers();
+      return;
+    }
+    pcOpened(t.closest('.activity--active .card.selector'));
+  }
+
+  /** Where an element is in Lampa's page: the component, its item (a row of a page of rows, a card of a list), the
+   *  item's number. */
+  function pcPlaceOf(el) {
+    var act = Lampa.Activity.active();
+    var comp = act && act.activity ? act.activity.component : null;
+    var items = comp && comp.items && comp.items.length ? comp.items : [];
+    var box = el.closest('.items-line') || el;
+    for (var i = 0; i < items.length; i++) {
+      var html = null;
+      try {
+        html = items[i] && typeof items[i].render === 'function' ? items[i].render(true) : null;
+      } catch (e) { /* not drawn */ }
+      if (html && html.jquery) html = html[0];
+      if (html === box) return { comp: comp, item: items[i], i: i, row: box !== el };
+    }
+    return null;
+  }
+
+  /** A card opened with the mouse is where the page is left at, as if the keys had been on it: Lampa's own place stayed
+   *  where the keys had last been, and «back» slid the page there. */
+  function pcOpened(card) {
+    var at = card && pcPlaceOf(card);
+    if (!at) return;
+    at.comp.active = at.i;
+    if (at.row) at.item.last = card;
+    else at.comp.last = card;
+  }
+
+  /** «Back» is on its way: where the lists of the page under this one stand. Lampa starts that page by its place of the
+   *  keys (the row goes to the top); pcReturn puts the lists where the person left them. */
+  function pcLeave(e) {
+    pcPlacesOff();
+    if (!e || !(e.count > 1)) return;
+    var all = Lampa.Activity.all();
+    var to = all[all.length - 2];
+    var slide = to && to.activity && to.component !== 'full' && typeof to.activity.render === 'function' ? to.activity.render(true) : null;
+    if (!slide) return;
+    var list = [];
+    each(qa('.scroll', slide), function (el) {
+      var s = el.Scroll;
+      if (!s || typeof s.position !== 'function' || typeof s.shift !== 'function') return;
+      var k = { s: s, at: s.position(), shift: s.shift };
+      // a row that comes or goes above what is on the screen («Продолжить просмотр», bookmark.js) moves the list along
+      s.shift = function (n) {
+        k.at -= n;
+        return k.shift.apply(this, arguments);
+      };
+      list.push(k);
+    });
+    pcPlaces = { page: to, list: list };
+  }
+
+  function pcPlacesOff() {
+    if (pcPlaces) each(pcPlaces.list, function (k) { k.s.shift = k.shift; });
+    pcPlaces = null;
+  }
+
+  function pcReturn(e) {
+    var p = pcPlaces;
+    if (!p || !e || e.type !== 'start') return;
+    pcPlacesOff();
+    if (e.object !== p.page) return;
+    each(p.list, function (k) {
+      try { k.s.shift(k.s.position() - k.at); } catch (x) { /* that list is gone */ }
+    });
+    if (desk) deskSettled();
+  }
+
+  /** The page's list has been put in its place not by the wheel or the keys: the glide goes on from there. */
+  function deskSettled() {
+    var sc = deskScrollEl();
+    if (!sc) return;
+    deskPut(sc, deskPos(sc));
+    dsc.back = sc;
+    deskTell(sc);
   }
 
   function pcMouse(e) {
@@ -4991,11 +6149,15 @@
   /** Something over the page that has its own wheel and keys: the player, a picker, settings, a window, the menu. */
   function pcLayer() {
     if (/\b(settings--open|selectbox--open|menu--open)\b/.test(document.body.className)) return true;
-    if (document.querySelector('body > .modal')) return true;
+    return !!document.querySelector('body > .modal, ' + PC_WINDOWS) || pcPlayer();
+  }
+
+  function pcPlayer() {
     try {
-      if (Lampa.Player.opened && Lampa.Player.opened()) return true;
-    } catch (e) { /* old Lampa */ }
-    return false;
+      return !!(Lampa.Player.opened && Lampa.Player.opened());
+    } catch (e) { // old Lampa
+      return false;
+    }
   }
 
   function pcStop(e) {
@@ -5003,33 +6165,72 @@
     e.stopPropagation();
   }
 
+  /** How far the wheel was turned, in pixels: a mouse of lines and pages too, Shift turns it sideways. */
+  function pcTurn(e) {
+    var k = e.deltaMode === 1 ? 40 : 1;
+    var dx = (e.deltaX || 0) * (e.deltaMode === 2 ? window.innerWidth * 0.8 : k);
+    var dy = (e.deltaY || 0) * (e.deltaMode === 2 ? window.innerHeight * 0.8 : k);
+    return e.shiftKey && !dx ? { x: dy, y: 0 } : { x: dx, y: dy };
+  }
+
+  /** The wheel in a window (the settings, a picker, a notice, the extensions, the menu): its list goes as far as the
+   *  wheel was turned. Lampa's own went one step at most five times a second, however fast the wheel, and in a notice
+   *  walked its buttons instead. */
+  function pcLayerWheel(e) {
+    var t = e.target;
+    if (!t || !t.closest || pcPlayer()) return;
+    var turn = pcTurn(e);
+    var aside = Math.abs(turn.x) > Math.abs(turn.y);
+    var box = null;
+    for (var el = t; el && el.nodeType === 1 && el !== document.body && !box; el = el.parentNode) {
+      if (el.Scroll && el.classList.contains('scroll')) {
+        if (el.classList.contains('scroll--horizontal') === aside) box = el;
+      } else if (!aside && el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return; // the browser's own
+    }
+    if (!box && !aside) {
+      var win = t.closest('.settings, .selectbox, .modal, .extensions, .menu');
+      box = win && win.querySelector('.scroll:not(.scroll--horizontal)');
+    }
+    if (!box || !box.Scroll) return;
+    pcStop(e);
+    var px = aside ? turn.x : turn.y;
+    box.Scroll.wheel(Math.max(-600, Math.min(600, px)));
+  }
+
   /** The wheel. Lampa's own: the left half of the screen walks the rows, the right half the row's cards, a sideways
    *  swipe a row down. Here: up and down walk the rows (a row a notch, the hero first on the main page), sideways (a
    *  touchpad, Shift with the wheel) pages the row under the pointer; search scrolls; a title page scrolls as a web
    *  page does (ftWheelBy). */
   function pcWheel(e) {
+    if (e.ctrlKey) {
+      e.stopPropagation(); // the browser's zoom: the page stays
+      return;
+    }
+    if (e.target === document.documentElement) {
+      var at = pcUnder(e);
+      if (at !== document.documentElement) {
+        // the same turn once more, now over what is there
+        pcStop(e);
+        at.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, view: window, clientX: e.clientX, clientY: e.clientY,
+          deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, shiftKey: e.shiftKey }));
+        return;
+      }
+    }
     pcMouse(e);
     keyAt = Date.now();
     pcWheelSeen = keyAt;
-    if (pcLayer()) return;
+    if (pcLayer()) {
+      pcLayerWheel(e);
+      return;
+    }
     var t = e.target;
     if (!t || !t.closest) return;
-    var dx = e.deltaX || 0;
-    var dy = e.deltaY || 0;
-    if (e.deltaMode === 1) {
-      dx *= 40;
-      dy *= 40;
-    } else if (e.deltaMode === 2) {
-      dx *= window.innerWidth * 0.8;
-      dy *= window.innerHeight * 0.8;
-    }
-    if (e.shiftKey && !dx) {
-      dx = dy;
-      dy = 0;
-    }
+    var turn = pcTurn(e);
+    var dx = turn.x;
+    var dy = turn.y;
     var search = document.body.classList.contains('search--open');
     // the desk look's top bar and hover preview (desk.js) float over the page: the wheel there scrolls the page
-    var over = desk && !search && t.closest('.mvx-top, .mvx-preview');
+    var over = desk && t.closest(search ? '.mvx-preview' : '.mvx-top, .mvx-preview');
     if (!over && !t.closest(search ? '.search' : '.activity--active')) return;
     var ft = search ? null : activeFt();
     if (ft && t.closest('.mxu-ft-page') !== ft.page) ft = null;
@@ -5044,6 +6245,7 @@
       var sc = document.querySelector('.search');
       if (!sc || !sc.Scroll) return;
       pcStop(e);
+      if (desk) deskRest(true); // the results go from under an open preview
       sc.Scroll.wheel(Math.max(-400, Math.min(400, dy * 1.5)));
       return;
     }
@@ -5053,6 +6255,13 @@
       return;
     }
     if (desk) {
+      // «Торренты», «Онлайн»: the words on the left are a list of their own when they are longer than the window
+      var col = t.closest('.explorer__left .scroll');
+      if (col && col.Scroll && typeof col.Scroll.isFilled === 'function' && col.Scroll.isFilled()) {
+        pcStop(e);
+        col.Scroll.wheel(Math.max(-400, Math.min(400, dy)));
+        return;
+      }
       // the desk look: the page glides with the wheel (not a row a notch)
       if (deskWheel(Math.max(-600, Math.min(600, dy)))) pcStop(e);
       return;
@@ -5096,7 +6305,13 @@
       // the cards' own width (the track is as wide as its box: a short row has nothing to page)
       var kids = r.ft.track.children;
       var last = kids.length ? kids[kids.length - 1] : null;
-      var wide = last ? last.getBoundingClientRect().right - r.ft.track.getBoundingClientRect().left : 0;
+      var end = last ? last.getBoundingClientRect().right : 0;
+      if (last && last.classList.contains('mxu-ft-seasons')) {
+        // the seasons beside the tabs: up to the last of them (their strip goes on to the window's edge)
+        var pills = qa('.mxu-ft-season', last);
+        if (pills.length) end = Math.min(end, pills[pills.length - 1].getBoundingClientRect().right);
+      }
+      var wide = last ? end - r.ft.track.getBoundingClientRect().left : 0;
       return { at: r.ft.off || 0, max: Math.max(0, Math.round(wide - view)), page: view };
     }
     var body = r.sc.querySelector('.scroll__body');
@@ -5159,7 +6374,16 @@
     var s = pcSpan(r);
     var pitch = pcPitch(r);
     var n = pitch > 0 ? Math.max(1, Math.floor(s.page / pitch) - 1) : 0;
+    pcArr.paged = Date.now();
     pcSlide(r, (n ? n * pitch : s.page * 0.8) * dir);
+  }
+
+  /** The arrow that has just taken the row to its end is gone from sight, the hand may press once more: for a moment it
+   *  still takes the press (the card under it was opened, an episode started). */
+  function pcArrowLate(b) {
+    b.classList.add('is-late');
+    clearTimeout(b.__mxuLate);
+    b.__mxuLate = setTimeout(function () { b.classList.remove('is-late'); }, 700);
   }
 
   function pcArrowsMake() {
@@ -5170,7 +6394,8 @@
       b.addEventListener('mousedown', function (e) { e.preventDefault(); });
       b.addEventListener('click', safe(function (e) {
         pcStop(e);
-        pcPage(k ? 1 : -1);
+        if (b.classList.contains('is-off')) pcArrowLate(b);
+        else pcPage(k ? 1 : -1);
       }));
     });
     return pcArr;
@@ -5182,6 +6407,7 @@
     var a = pcArrowsMake();
     if (a.row && a.row.box === r.box && a.prev.parentNode === r.box) return;
     a.row = r;
+    a.paged = 0;
     r.box.appendChild(a.prev);
     r.box.appendChild(a.next);
     pcArrowsState();
@@ -5191,20 +6417,23 @@
     var r = pcArr && pcArr.row;
     if (!r || !document.body.contains(r.box)) return;
     var s = pcSpan(r);
-    pcArr.prev.classList.toggle('is-off', s.at <= 2);
-    pcArr.next.classList.toggle('is-off', !s.more && s.at >= s.max - 2);
+    each([[pcArr.prev, s.at <= 2], [pcArr.next, !s.more && s.at >= s.max - 2]], function (k) {
+      if (k[1] && !k[0].classList.contains('is-off') && Date.now() - (pcArr.paged || 0) < 1000) pcArrowLate(k[0]);
+      k[0].classList.toggle('is-off', k[1]);
+    });
   }
 
   /** A right click on a card: its menu (Lampa's own right click works only in its «mouse» navigation). */
   function pcContext(e) {
+    var t = pcUnder(e);
     // a title page's episode or season: its menu (ours, whatever Lampa's navigation is)
-    var own = e.target && e.target.closest ? e.target.closest('.mxu-fep.selector, .mxu-ft-season.selector') : null;
+    var own = t && t.closest ? t.closest('.mxu-fep.selector, .mxu-ft-season.selector') : null;
     if (own) {
       pcStop(e);
       fire(own, 'hover:long');
       return;
     }
-    var card = e.target && e.target.closest ? e.target.closest('.card.selector') : null;
+    var card = t && t.closest ? t.closest('.card.selector') : null;
     if (!card) return;
     try {
       if (Lampa.Storage.field('navigation_type') === 'mouse') return;
@@ -5225,6 +6454,12 @@
         if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
       } catch (er) { /* nothing focused */ }
       Lampa.Controller.back();
+      return;
+    }
+    if (e.keyCode === 13 && document.body.classList.contains('search--open') && !pcLayer() &&
+        (Lampa.Controller.enabled() || {}).name === 'keybord' && document.activeElement === pcField()) {
+      pcStop(e);
+      pcSearchGo();
       return;
     }
     // the key «/» whatever the layout (a Russian one types «.» there), Shift+it is «?» (desk: the keys' help)
@@ -5261,12 +6496,40 @@
     }), true);
   }
 
+  function pcField() {
+    return document.querySelector('.search .simple-keyboard-input');
+  }
+
   /** Search on a computer: the field takes the keys at once (Lampa marks it, nothing focuses it). */
   function pcSearch() {
     setTimeout(safe(function () {
-      var inp = document.querySelector('.search .simple-keyboard-input');
+      var inp = pcField();
       if (inp && document.body.classList.contains('search--open') && document.activeElement !== inp) inp.focus();
     }), 80);
+  }
+
+  /** Enter in the field: the word is looked for at once, and when its titles are here the keys are on the first of
+   *  them. (Lampa pressed what its own keyboard had in focus: the microphone.) */
+  function pcSearchGo() {
+    var inp = pcField();
+    var word = inp ? inp.value : '';
+    if (!tvSources || word.replace(/\s/g, '').length < 2) return;
+    tvSources.search(word, true);
+    var until = Date.now() + 15000;
+    var look = safe(function () {
+      if (!tvSources || document.activeElement !== inp || inp.value !== word || Date.now() > until) return;
+      var tab = document.querySelector('.search .search-source.active');
+      if (!tab || tab.classList.contains('search-source--loading') || !document.querySelector('.search__results .card')) return setTimeout(look, 100);
+      inp.blur();
+      tvSources.toggle();
+      Lampa.Controller.move('down');
+    });
+    setTimeout(look, 60);
+  }
+
+  /** Lampa takes the caret out of the field when Enter comes up: the next Enter was the microphone's. */
+  function pcSearchUp(e) {
+    if (e.keyCode === 13 && e.target === pcField() && !pcLayer()) pcStop(e);
   }
 
   /** The hero on a computer: ‹ › around its dots, the dots pick a title. */
@@ -5276,8 +6539,8 @@
     var nav = make('div', 'mxu-thero__nav');
     var prev = make('div', 'mxu-thero__arrow', ICON.prev);
     var next = make('div', 'mxu-thero__arrow', ICON.next);
-    prev.setAttribute('aria-label', 'Предыдущий');
-    next.setAttribute('aria-label', 'Следующий');
+    prev.setAttribute('aria-label', T('Предыдущий'));
+    next.setAttribute('aria-label', T('Следующий'));
     dots.parentNode.insertBefore(nav, dots);
     nav.appendChild(prev);
     nav.appendChild(dots);
@@ -5312,7 +6575,9 @@
   var deskHost = null;      // the main page's hero host (the bundle draws the hero into it)
   var deskHeroCache = null; // the hero's titles (TMDB through the server), an hour
   var deskHover = null;     // the poster under the pointer
-  var dsc = { el: null, target: 0, glide: null, endT: 0, mine: -1, own: false, seen: 0, y: -1, rest: null };
+  // el, mine: the list and where we or the keys put it last; rest: the mouse has not moved since the page did; back: the
+  // list «back» has just put in its place; place: what is under the top bar (deskTell); hold: a window over the page went
+  var dsc = { el: null, target: 0, glide: null, endT: 0, mine: -1, own: false, seen: 0, y: -1, rest: null, back: null, place: null, hold: 0 };
 
   function deskWanted() {
     try {
@@ -5332,8 +6597,34 @@
     }
   }
 
+  /** No video card behind the page (a remote desktop, a virtual machine, a driver that is not there): the processor draws
+   *  it, and a blurred plate costs it a tenth of a second a frame. Glass is off there by itself. Asking takes the
+   *  browser a while: the answer is kept for the next start and asked again later, off the start's way. */
+  function deskSoft() {
+    try {
+      return localStorage.getItem('mxu_soft') === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function deskSoftAsk() {
+    var soft = true;
+    var gl = document.createElement('canvas').getContext('webgl');
+    if (gl) {
+      var ext = gl.getExtension('WEBGL_debug_renderer_info');
+      soft = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
+      var gone = gl.getExtension('WEBGL_lose_context');
+      if (gone) gone.loseContext();
+    }
+    if (soft === deskSoft()) return;
+    localStorage.setItem('mxu_soft', soft ? '1' : '0');
+    deskClasses();
+    deskEmit('settings', deskSettings());
+  }
+
   function deskSettings() {
-    var glass = deskOpt('mxu_desk_glass', 'true');
+    var glass = deskOpt('mxu_desk_glass', deskSoft() ? 'false' : 'true');
     return {
       glass: !(glass === false || glass === 'false'),
       motion: String(deskOpt('mxu_desk_motion', 'full')),   // full | soft | off
@@ -5364,7 +6655,7 @@
     if (settingsOpen()) key = 'settings';
     else if (document.body.classList.contains('search--open')) key = 'search';
     else if (c === 'main') key = 'main';
-    else if (a.mvx_cat && a.mvx_cat.s) key = a.mvx_cat.s;
+    else if (deskCatOf(a)) key = a.mvx_cat.s;
     else if (c === 'category' || c === 'category_full') {
       key = a.url === 'tv' ? 'tv' : a.url === 'movie' ? (String(a.genres) === '16' ? 'cartoon' : 'movie') : a.url === 'anime' ? 'anime' : '';
     } else if (c === 'favorite' && a.type === 'history') key = 'history';
@@ -5405,9 +6696,18 @@
         safe(rateSet)(card, rateOf(card) === k ? '' : k);
         return rateOf(card);
       },
-      open: safe(function (card) { openCard(card); }),
-      play: safe(deskPlay),
-      trailer: safe(function (card) { cardThen(card, '.view--trailer', 'У этого тайтла нет трейлера'); }),
+      open: safe(function (card) {
+        deskLeft(card);
+        openCard(card);
+      }),
+      play: safe(function (card) {
+        deskLeft(card);
+        deskPlay(card);
+      }),
+      trailer: safe(function (card) {
+        deskLeft(card);
+        cardThen(card, '.view--trailer', T('У этого тайтла нет трейлера'));
+      }),
       hasTogether: function () { return !!wtButton(); },
       // a title (the hero's): it plays with the room offered; none (the top bar's): the rooms
       together: safe(function (card) {
@@ -5444,13 +6744,22 @@
     };
   }
 
+  /** A title opened from its preview: the page is left at the poster under it. */
+  function deskLeft(card) {
+    if (deskHover && deskHover.card === card) pcOpened(deskHover.el);
+  }
+
+  function deskSrc() {
+    return ASSETS + 'desk.js?v=' + encodeURIComponent(String(window.__movixio_ui || '').replace(/\s.*$/, ''));
+  }
+
   /** The bundle: React and Motion in one file next to the fonts (its version is this plugin's). */
   function deskLoad() {
     if (document.getElementById('mxu-desk-js')) return;
     var s = document.createElement('script');
     s.id = 'mxu-desk-js';
     s.async = true;
-    s.src = ASSETS + 'desk.js?v=' + encodeURIComponent(String(window.__movixio_ui || '').replace(/\s.*$/, ''));
+    s.src = deskSrc();
     s.onerror = safe(function () {
       // no bundle (an old deploy, a blocked file): the rail's look, so the page is never left without its menu
       desk = false;
@@ -5468,30 +6777,30 @@
     var api = Lampa.SettingsApi;
     if (!api || typeof api.addParam !== 'function') return;
     var reload = function () {
-      try { Lampa.Noty.show('Вид сменится после перезагрузки страницы'); } catch (e) { /* old Lampa */ }
+      try { Lampa.Noty.show(T('Вид сменится после перезагрузки страницы')); } catch (e) { /* old Lampa */ }
       setTimeout(function () { location.reload(); }, 900);
     };
     api.addParam({
       component: 'interface',
       param: { name: 'mxu_desk', type: 'trigger', 'default': true },
-      field: { name: 'Новый вид для ПК', description: 'Верхняя панель, большая афиша, превью при наведении. Выключите, чтобы вернуть меню слева' },
+      field: { name: T('Новый вид для ПК'), description: T('Верхняя панель, большая афиша, превью при наведении. Выключите, чтобы вернуть меню слева') },
       onChange: reload
     });
     if (!desk) return;
     api.addParam({
       component: 'interface',
-      param: { name: 'mxu_desk_glass', type: 'trigger', 'default': true },
-      field: { name: 'Стекло в панелях', description: 'Размытый фон у верхней панели, превью и окон' }
+      param: { name: 'mxu_desk_glass', type: 'trigger', 'default': !deskSoft() },
+      field: { name: T('Стекло в панелях'), description: T('Размытый фон у верхней панели и превью. Без видеокарты выключается само') }
     });
     api.addParam({
       component: 'interface',
-      param: { name: 'mxu_desk_motion', type: 'select', values: { full: 'Полные', soft: 'Мягкие', off: 'Без анимаций' }, 'default': 'full' },
-      field: { name: 'Анимации', description: 'Живая афиша, появление превью и карточек' }
+      param: { name: 'mxu_desk_motion', type: 'select', values: { full: T('Полные'), soft: T('Мягкие'), off: T('Без анимаций') }, 'default': 'full' },
+      field: { name: T('Анимации'), description: T('Живая афиша, появление превью и карточек') }
     });
     api.addParam({
       component: 'interface',
-      param: { name: 'mxu_desk_preview', type: 'select', values: { '0': 'Сразу', '350': 'Через 0,3 с', '700': 'Через 0,7 с', off: 'Выключено' }, 'default': '350' },
-      field: { name: 'Превью при наведении', description: 'Карточка с описанием и кнопками, когда курсор задерживается на постере' }
+      param: { name: 'mxu_desk_preview', type: 'select', values: { '0': T('Сразу'), '350': T('Через 0,3 с'), '700': T('Через 0,7 с'), off: T('Выключено') }, 'default': '350' },
+      field: { name: T('Превью при наведении'), description: T('Карточка с описанием и кнопками, когда курсор задерживается на постере') }
     });
   }
 
@@ -5503,29 +6812,52 @@
   // [name, the value the desk look needs: the row stays while the switch is not at it; null: always out]
   var DESK_LAMPA_LOOK = [['light_version', false], ['card_interfice_cover', true], ['background', null], ['background_type', null],
     ['black_style', null], ['glass_style', null], ['glass_opacity', null], ['animation', null], ['advanced_animation', null],
-    ['menu_always', null], ['card_interfice_poster', null], ['card_interfice_reactions', null]];
+    ['menu_always', null], ['card_interfice_poster', null], ['card_interfice_reactions', null], ['scroll_type', null]];
 
-  function deskLookParams(comp) {
-    each(DESK_LAMPA_LOOK, function (p) {
+  // the same on a TV: there «Анимация» is real (Lampa's lists slide by it) and the rail stands on «menu_always» (tvRail);
+  // «Облегчённая версия» has ours instead («Облегчённый вид»)
+  var TV_LAMPA_LOOK = [['light_version', false], ['card_interfice_cover', true], ['background', null], ['background_type', null],
+    ['black_style', null], ['glass_style', null], ['glass_opacity', null], ['menu_always', null], ['card_interfice_poster', null],
+    ['card_interfice_reactions', null], ['scroll_type', null]];
+
+  // and on a phone or a tablet, where «Стекло» and the two «Анимация» still change something (every other one was
+  // turned there, and no page looked different)
+  var PHONE_LAMPA_LOOK = [['light_version', null], ['card_interfice_cover', null], ['background', null], ['background_type', null],
+    ['black_style', null], ['glass_opacity', null], ['card_interfice_poster', null], ['card_interfice_reactions', null], ['mask', null],
+    ['scroll_type', null]];
+  var SIZE_ROW = ['interface_size', null]; // a phone's text and posters stay as they are with any of the three
+
+  /** The switches that change nothing here are not shown. */
+  function lampaLook(comp, list) {
+    each(list, function (p) {
       if (p[1] !== null && !!Lampa.Storage.field(p[0]) !== p[1]) return;
       var row = comp.querySelector('.settings-param[data-name="' + p[0] + '"]');
       if (row) row.parentNode.removeChild(row);
     });
+    if (!desk) bareHeads(comp);
+  }
+
+  /** A heading with nothing left under it goes too. */
+  function bareHeads(comp) {
+    each(qa('.settings-param-title', comp), function (t) {
+      if (t.parentNode !== comp) return;
+      var next = t.nextElementSibling;
+      while (next && !next.classList.contains('settings-param') && !next.classList.contains('settings-param-title')) next = next.nextElementSibling;
+      if (!next || next.classList.contains('settings-param-title')) comp.removeChild(t);
+    });
+  }
+
+  function deskLookParams(comp) {
     // the desk look's own switches first, under their own heading (Lampa puts a plugin's at the end, here under
     // «Быстродействие»)
     var size = comp.querySelector('.settings-param[data-name="interface_size"]');
     var mine = qa('.settings-param[data-name^="mxu_desk"]', comp);
     if (size && mine.length && !comp.querySelector('.mxu-desk-look')) {
       var at = size.nextSibling;
-      size.parentNode.insertBefore(make('div', 'settings-param-title mxu-desk-look', '<span>Вид для ПК</span>'), at);
+      size.parentNode.insertBefore(make('div', 'settings-param-title mxu-desk-look', '<span>' + T('Вид для ПК') + '</span>'), at);
       each(mine, function (row) { size.parentNode.insertBefore(row, at); });
     }
-    // a heading with nothing left under it goes too
-    each(qa(':scope > .settings-param-title', comp), function (t) {
-      var next = t.nextElementSibling;
-      while (next && !next.classList.contains('settings-param') && !next.classList.contains('settings-param-title')) next = next.nextElementSibling;
-      if (!next || next.classList.contains('settings-param-title')) t.parentNode.removeChild(t);
-    });
+    bareHeads(comp);
   }
 
   function deskClasses() {
@@ -5544,7 +6876,7 @@
       return;
     }
     if (DESK_CAT_TITLE[key]) return deskCatalog({ s: key }, false);
-    if (!menu(key) && key === 'main') Lampa.Activity.push({ url: '', title: 'Главная', component: 'main', source: 'tmdb', page: 1 });
+    if (!menu(key) && key === 'main') Lampa.Activity.push({ url: '', title: T('Главная'), component: 'main', source: 'tmdb', page: 1 });
   }
 
   function deskProfile() {
@@ -5553,20 +6885,20 @@
     try {
       email = String(Lampa.Storage.get('account_email', '') || '');
     } catch (e) { /* no account */ }
-    return { has: !!btn, signed: loggedIn(), letter: email ? email.charAt(0).toUpperCase() : '', name: email ? 'Мой профиль' : 'Войти', sub: email };
+    return { has: !!btn, signed: loggedIn(), letter: email ? email.charAt(0).toUpperCase() : '', name: email ? T('Мой профиль') : T('Войти'), sub: email };
   }
 
-  /** The settings window's ✕: a window on a computer wants a way out for the mouse too (the keys have Esc). */
-  function deskCloseBtn(content) {
-    if (content.querySelector('.mvx-close')) return;
+  /** A window's ✕ (the settings, a notice): on a computer it wants a way out for the mouse too (the keys have Esc). */
+  function deskCloseBtn(content, name, close) {
+    if (!content || content.querySelector('.mvx-close')) return;
     var b = make('div', 'mvx-close', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>');
     b.setAttribute('role', 'button');
-    b.setAttribute('aria-label', 'Закрыть настройки');
-    b.setAttribute('title', 'Закрыть (Esc)');
+    b.setAttribute('aria-label', name);
+    b.setAttribute('title', T('Закрыть (Esc)'));
     b.addEventListener('click', safe(function (e) {
       e.preventDefault();
       e.stopPropagation();
-      closeLayers();
+      close();
     }));
     content.appendChild(b);
   }
@@ -5594,10 +6926,10 @@
   }
 
   /** Where a section goes in «Ещё»: watch (the default: a feed, anime, another plugin's page), find, mine, service. */
-  function deskSecGroup(a, title) {
+  function deskSecGroup(a, it, title) {
     if (/^(catalog|filter|timetable|myperson|subscribes|company)$/.test(a)) return 'find';
-    if (/^(history|mytorrents|downloads)$/.test(a) || /Загрузк|Торрент|Истори/i.test(title)) return 'mine';
-    if (/^(about|console)$/.test(a) || /Обновить|Информац|Консол|Справк|Помощ/i.test(title)) return 'service';
+    if (/^(history|mytorrents|downloads)$/.test(a) || title === T('Загрузки')) return 'mine';
+    if (/^(about|console)$/.test(a) || it.classList.contains('lampac-recommend-refresh')) return 'service';
     return 'watch';
   }
 
@@ -5608,12 +6940,12 @@
       if (it.classList.contains('hide') || it.classList.contains('hidden') || it.getAttribute('data-mxu-rail')) return;
       var a = it.getAttribute('data-action') || '';
       var title = deskSecTitle(it);
-      if (!title || DESK_SEC_SKIP.indexOf(a) >= 0 || /^Вход$|^Скачивание на /.test(title)) return;
+      if (!title || DESK_SEC_SKIP.indexOf(a) >= 0 || ownPlace(it, title)) return;
       var key = deskSecKey(it);
       if (seen[key]) return;
       seen[key] = true;
       var ico = it.querySelector('.menu__ico');
-      out.push({ key: key, action: a, title: title, icon: ico ? ico.innerHTML : '', group: deskSecGroup(a, title) });
+      out.push({ key: key, action: a, title: title, icon: ico ? ico.innerHTML : '', group: deskSecGroup(a, it, title) });
     });
     return out;
   }
@@ -5690,6 +7022,7 @@
       if (C.enabled().name !== 'mvx_pop') return; // something else took the keys meanwhile
       var t = mine.trigger;
       var to = mine.prev;
+      deskRest(); // the panel goes from over the posters: the one now under the mouse waits for it to move
       C.toggle(to);
       if (t && document.body.contains(t) && t.classList.contains('selector')) {
         var box = to === 'mvx_top' ? deskTopKeys() : to === 'mvx_head' ? deskHeadKeys() : null;
@@ -5752,23 +7085,20 @@
   // ---- a page's head: its name, and on a catalog page the filters (the bundle draws it into the host)
 
   var deskHeadEl = null;
-  var DESK_HEAD_SKIP = ['main', 'full', 'actor', 'person', 'player', 'iptv'];
+  var DESK_HEAD_SKIP = ['main', 'full', 'player', 'iptv'];
 
-  /** The page's head: { title, cat } (cat: a catalog page's filters) or null where the page has its own. */
+  /** The page's head: { title, cat, back } (cat: a catalog page's filters; a person's page has its own name: «Назад»
+   *  alone) or null where the page has its own. */
   function deskHeadInfo() {
     var a = {};
     try {
       a = Lampa.Activity.active() || {};
     } catch (e) { /* old Lampa */ }
-    if (!a.component || DESK_HEAD_SKIP.indexOf(a.component) >= 0) return null;
-    var title = String(a.title || '').replace(/\s+-\s+(TMDB|CUB|[A-Z]{2,6})$/, '');
-    if (a.component === 'favorite' && a.type === 'history') title = 'История просмотров';
-    if (a.component === 'bookmarks') title = 'Моё';
-    var back = false;
-    try {
-      back = Lampa.Activity.all().length > 1;
-    } catch (e) { /* old Lampa */ }
-    return { title: title, cat: a.mvx_cat || null, component: a.component, back: back };
+    var none = a.component === 'full' && activeBody() && activeBody().querySelector('.activity__body .empty'); // it did not come
+    if (!a.component || (DESK_HEAD_SKIP.indexOf(a.component) >= 0 && !none)) return null;
+    if (none) return { title: '', cat: null, component: 'full', back: true };
+    var title = a.component === 'actor' || a.component === 'person' ? '' : pageName(a);
+    return { title: title, cat: deskCatOf(a), component: a.component, back: true }; // from the only page: home (backHome)
   }
 
   /** A page without Lampa's list: «Загрузки» (it scrolls by itself), an empty one (a schedule with nothing yet). */
@@ -5811,7 +7141,7 @@
 
   // ---- «Фильмы», «Сериалы», «Мультфильмы»: the canvas's catalogue (a grid with filters) from TMDB's discover
 
-  var DESK_CAT_TITLE = { movie: 'Фильмы', tv: 'Сериалы', cartoon: 'Мультфильмы' };
+  var DESK_CAT_TITLE = { movie: T('Фильмы'), tv: T('Сериалы'), cartoon: T('Мультфильмы') };
   var DESK_CAT_COUNTRIES = ['RU', 'SU', 'US', 'GB', 'FR', 'DE', 'IT', 'ES', 'KR', 'JP', 'CN', 'IN', 'TR', 'CA', 'AU'];
 
   /** The filters as TMDB's discover: genres all of them (AND), a year or a decade, a country, a lowest rating, the
@@ -5866,6 +7196,16 @@
     return 'discover/' + type + '?' + q.join('&');
   }
 
+  /** A catalogue page's filters. The page's address keeps words and numbers only: after a reload they are read from
+   *  mvx_c («movie.movie.28-12.2020s.US.7.pop»). */
+  function deskCatOf(a) {
+    if (!a || a.mvx_cat) return a ? a.mvx_cat : null;
+    var p = String(a.mvx_c || '').split('.');
+    if (p.length !== 7 || !DESK_CAT_TITLE[p[0]]) return null;
+    a.mvx_cat = { s: p[0], t: p[1], g: p[2] ? p[2].split('-').map(Number) : [], y: p[3], c: p[4], r: p[5], o: p[6] };
+    return a.mvx_cat;
+  }
+
   /** Open a catalogue: from the top bar a new page (back returns), a filter changed on it: the same page anew. */
   function deskCatalog(cat, replace) {
     if (!cat || !DESK_CAT_TITLE[cat.s]) return;
@@ -5883,12 +7223,14 @@
       a = Lampa.Activity.active() || {};
     } catch (e) { /* old Lampa */ }
     var url = deskCatUrl(clean);
-    if (!replace && a.mvx_cat && a.mvx_cat.s === clean.s && a.url === url) {
+    var here = deskCatOf(a);
+    if (!replace && here && here.s === clean.s && a.url === url) {
       deskScrollTo(0);
       return;
     }
-    var page = { url: url, title: DESK_CAT_TITLE[clean.s], component: 'category_full', source: 'tmdb', page: 1, mvx_cat: clean };
-    if (replace && a.mvx_cat) Lampa.Activity.replace(page, true);
+    var page = { url: url, title: DESK_CAT_TITLE[clean.s], component: 'category_full', source: 'tmdb', page: 1, mvx_cat: clean,
+      mvx_c: [clean.s, clean.t, clean.g.join('-'), clean.y, clean.c, clean.r, clean.o].join('.') };
+    if (replace && here) Lampa.Activity.replace(page, true);
     else Lampa.Activity.push(page);
   }
 
@@ -5899,7 +7241,7 @@
       else Lampa.Favorite.add('book', card);
     } catch (e) { /* favourites off */ }
     on = isBooked(card);
-    try { Lampa.Noty.show(on ? 'Добавлено в «Моё»' : 'Убрано из «Моё»'); } catch (e) { /* old Lampa */ }
+    try { Lampa.Noty.show(on ? T('Добавлено в «Моё»') : T('Убрано из «Моё»')); } catch (e) { /* old Lampa */ }
     return on;
   }
 
@@ -5963,21 +7305,55 @@
     }
   }
 
-  /** The hero's titles: the TV hero's (trending today, with their facts), kept an hour. */
+  /** The hero's titles: the TV hero's (trending today, with their facts). The last ones show at once (they keep for a
+   *  month); when they are over an hour old, fresh ones are asked for, for the next time. None at all (TMDB silent on a
+   *  first visit): the hero steps aside, the rows go up under the top bar, and it is asked for again. */
   function deskHero(done) {
     if (deskHeroCache && Date.now() - deskHeroCache.t < 36e5) return done(deskHeroCache.d);
-    var kept = store('hero_desk', 36e5);
-    if (kept && kept.d && kept.d.length) {
-      deskHeroCache = { t: kept.t, d: kept.d };
-      return done(kept.d);
+    var kept = store('hero_desk', 30 * DAY);
+    var old = kept && kept.d && kept.d.length ? kept.d : null;
+    if (old) {
+      deskHeroCache = { t: kept.t, d: old };
+      done(old);
+      if (Date.now() - kept.t < 36e5) return;
     }
-    loadHero(safe(function (slides) {
-      if (slides && slides.length) {
-        deskHeroCache = { t: Date.now(), d: slides };
-        keep('hero_desk', slides);
-      }
-      done(slides || []);
-    }));
+    var host = deskHost;
+    var wait = 8000;
+    var ask = safe(function () {
+      if (!old && (!host || !document.body.contains(host))) return; // that page is gone: its next one asks itself
+      loadHero(safe(function (slides) {
+        if (slides && slides.length) {
+          deskHeroCache = { t: Date.now(), d: slides };
+          keep('hero_desk', slides);
+          if (!old) deskHeroCome(host, function () { done(slides); });
+        } else if (!old) {
+          deskHeroAway(host, true);
+          setTimeout(ask, wait);
+          wait = Math.min(60000, wait * 2);
+        }
+      }));
+    });
+    ask();
+  }
+
+  function deskHeroAway(host, on) {
+    if (!host) return;
+    host.classList.toggle('is-gone', on);
+    var act = host.closest('.activity');
+    if (act) act.classList.toggle('mvx-has-hero', !on);
+  }
+
+  /** The hero that stepped aside is back: where it moves nothing from under the hand — at the page's top, with no poster
+   *  under the pointer and the keys out of use. */
+  function deskHeroCome(host, show) {
+    if (!host || !host.classList.contains('is-gone')) return show();
+    if (!document.body.contains(host)) return;
+    if (deskHost === host && host.closest('.activity--active') && dsc.y < 2 && !deskHover && !pcKbd() && !pcLayer()) {
+      deskHeroAway(host, false);
+      show();
+      return;
+    }
+    setTimeout(safe(function () { deskHeroCome(host, show); }), 1500);
   }
 
   /** The main page's hero host: the first thing in its list, the rows after it (it moves with the page). */
@@ -6024,7 +7400,9 @@
   function deskScrollEl() {
     var act = activeBody();
     if (!act) return null;
-    var list = qa('.activity__body .scroll', act);
+    // «Торренты», «Онлайн»: the files, not the words on their left
+    var files = act.querySelector('.activity__body .explorer__files-body');
+    var list = files ? qa('.scroll', files) : qa('.activity__body .scroll', act);
     for (var i = 0; i < list.length; i++) {
       var sc = list[i];
       if (!sc.classList.contains('scroll--horizontal') && sc.Scroll && typeof sc.Scroll.shift === 'function') return sc;
@@ -6050,14 +7428,70 @@
     var sc = deskScrollEl();
     if (!sc) return false;
     var from = dsc.glide === sc ? dsc.target : deskPos(sc);
-    // the posters glide under a resting pointer: no preview pops up until the mouse itself moves (deskMoved)
+    deskRest();
+    deskGlideTo(sc, from + dy, true);
+    return true;
+  }
+
+  /** The page moves or changes under a mouse at rest: the poster that comes under it shows no preview until the mouse
+   *  itself moves (deskMoved); an open one goes (close: a menu over the page too). */
+  function deskRest(close) {
     dsc.rest = { x: pcPointer.x, y: pcPointer.y };
     if (deskHover) {
       deskHover = null;
       deskEmit('hover', null);
     }
-    deskGlideTo(sc, from + dy, true);
-    return true;
+    if (close) deskEmit('glide', true);
+  }
+
+  /** A laptop's touch screen: a finger moves the page and its rows as the wheel does, let go in motion it slides on.
+   *  (Lampa's own finger scrolling: deskWatch took each of its moves for the keys' and put the page back, a title's words
+   *  went under the clear bar.) */
+  function deskTouch() {
+    var at = null;
+    var none = function () {};
+    var turn = function (px) {
+      if (!at || !at.way) return;
+      pcWheel({ target: at.target, clientX: at.x, clientY: at.y, deltaX: at.way === 'x' ? px : 0, deltaY: at.way === 'y' ? px : 0,
+        preventDefault: none, stopPropagation: none });
+    };
+    document.addEventListener('touchstart', function (e) {
+      var t = e.touches[0];
+      at = e.touches.length === 1 && !pcLayer() ? { target: e.target, x: t.clientX, y: t.clientY, way: '', v: 0, when: Date.now() } : null;
+      document.documentElement.style.overscrollBehaviorX = 'none'; // sideways past a row's end was the browser's «back»
+    }, { capture: true, passive: true });
+    document.addEventListener('touchmove', safe(function (e) {
+      if (!at) return;
+      e.stopPropagation(); // not Lampa's
+      var t = e.touches[0];
+      var dx = at.x - t.clientX;
+      var dy = at.y - t.clientY;
+      if (!at.way && Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
+      at.way = at.way || (Math.abs(dx) > Math.abs(dy) ? 'x' : 'y');
+      at.x = t.clientX;
+      at.y = t.clientY;
+      var px = at.way === 'x' ? dx : dy;
+      var ms = Math.max(1, Date.now() - at.when);
+      at.when += ms;
+      at.v = at.v * 0.3 + (px / ms) * 0.7;
+      turn(px);
+    }), { capture: true, passive: true });
+    document.addEventListener('touchend', safe(function () {
+      if (at && Date.now() - at.when < 60 && Math.abs(at.v) > 0.3) turn(at.v * 240);
+      at = null;
+    }), { capture: true, passive: true });
+  }
+
+  /** PageUp, PageDown, End, Home: a page of any site goes by them, Lampa has nothing for them. */
+  function deskPages(e) {
+    if (e.keyCode < 33 || e.keyCode > 36 || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    if (pcLayer() || document.body.classList.contains('search--open') || /^(INPUT|TEXTAREA)$/.test((e.target || {}).tagName)) return;
+    pcStop(e);
+    pcMouse({}); // the next arrow key begins with what is on the screen
+    keyAt = pcWheelSeen = Date.now();
+    var dy = [-0.8 * window.innerHeight, 0.8 * window.innerHeight, 1e6, -1e6][e.keyCode - 33];
+    if (activeFt()) ftWheelBy(activeFt(), dy);
+    else deskWheel(dy);
   }
 
   /** The mouse moved: after a glide the poster now under it may show its preview. */
@@ -6070,9 +7504,75 @@
     if (!pcKbd() && e.target && e.target.closest) deskOver(e.target);
   }
 
+  /** Where the page is (px from its top): a title page slides its own way (ftLift), Lampa's list there never moves. */
+  function deskAt(sc) {
+    var ft = activeFt();
+    return ft ? ft.lift || 0 : deskPos(sc);
+  }
+
   function deskScrollTo(y) {
     var sc = deskScrollEl();
     if (sc) deskGlideTo(sc, y);
+  }
+
+  /** The list at y at once, no glide: a place given back. */
+  function deskPut(sc, y) {
+    dsc.own = true;
+    try {
+      sc.Scroll.shift(Math.max(0, y) - deskPos(sc));
+    } finally {
+      dsc.own = false;
+    }
+    dsc.el = sc;
+    dsc.mine = dsc.target = deskPos(sc);
+    deskScrolled(dsc.mine);
+    deskVisible(sc);
+  }
+
+  /** Where the page stands: the first card (or button) under the top bar and how far it is from the page's edge, for a
+   *  window of another size (deskResized). Lampa's own place comes along when the keys' card is out of sight: its next
+   *  cards, its keys and its own answer to a new size go by it. */
+  function deskTell(sc) {
+    dsc.place = { sc: sc, el: null, dy: 0 };
+    var y = deskPos(sc);
+    var body = sc.querySelector('.scroll__body');
+    if (y < 2 || !body) return;
+    var bar = document.querySelector('.mvx-top');
+    var line = bar ? bar.getBoundingClientRect().bottom : 0;
+    var list = qa('.card', body);
+    if (!list.length) list = qa('.selector', body);
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i].getBoundingClientRect();
+      if (r.height && r.right > 0 && r.left < window.innerWidth && r.top + r.height / 2 > line) {
+        dsc.place.el = list[i];
+        dsc.place.dy = r.top - body.getBoundingClientRect().top - y;
+        break;
+      }
+    }
+    var cur = deskFocused();
+    if (cur && sc.contains(cur) && deskInView(cur)) return;
+    var at = dsc.place.el && pcPlaceOf(dsc.place.el);
+    if (at) at.comp.active = at.i;
+  }
+
+  /** The window got another size: Lampa has just slid the page to its keys' row; what was under the top bar is there
+   *  again. */
+  function deskResized(place) {
+    var sc = deskScrollEl();
+    if (!sc || !place || place.sc !== sc || activeFt()) return;
+    var body = sc.querySelector('.scroll__body');
+    var y = 0;
+    if (place.el) {
+      if (!body || !body.contains(place.el)) return;
+      y = place.el.getBoundingClientRect().top - body.getBoundingClientRect().top - place.dy;
+    }
+    deskPut(sc, y);
+    dsc.place = place;
+  }
+
+  function deskFocused() {
+    var nav = window.Navigator;
+    return nav && typeof nav.getFocusedElement === 'function' ? nav.getFocusedElement() : null;
   }
 
   /** The list goes to y (px from its top; Lampa keeps it within the list): a glide, or at once with reduced motion or
@@ -6138,6 +7638,7 @@
 
   /** The glide stopped: posters in view load, Lampa's queued rows come, the next page when near the end. */
   function deskSettle(sc) {
+    safe(deskTell)(sc);
     deskVisible(sc);
     var S = sc.Scroll;
     try {
@@ -6178,30 +7679,44 @@
     var sc = deskScrollEl();
     var body = sc && sc.querySelector('.scroll__body');
     if (!body || body === deskObsEl || !window.MutationObserver) {
-      if (!body) deskScrolled(0);
+      deskScrolled(body ? deskAt(sc) : 0);
       return;
     }
     if (deskObs) deskObs.disconnect();
     deskObsEl = body;
     var top = safe(function (first) {
-      var y = deskPos(sc);
+      var y = deskAt(sc);
       deskScrolled(y);
-      // our own moves (the wheel, a page's top) are not the keys'
-      if (dsc.own || dsc.glide || (!first && Math.abs(y - dsc.mine) < 1)) return;
+      // our own moves (the wheel, a page's top, a place given back) are not the keys'
+      if (dsc.own || dsc.glide || ((!first || dsc.back === sc) && Math.abs(y - dsc.mine) < 1)) return;
+      var ft = activeFt();
+      // a picker, the settings or a menu closed under the mouse: Lampa took the page to its keys' row, it stays where it was
+      if (!first && !ft && dsc.el === sc && Date.now() - dsc.hold < 150) return deskPut(sc, dsc.mine);
+      dsc.place = null;
       // the first row took the focus (a page just opened, the keys came down from the hero): what is over it — the hero,
       // the page's name — stays in view (no glide, the keys want it now)
       var over = deskHost && sc.contains(deskHost) ? deskHost : deskHeadEl && sc.contains(deskHeadEl) ? deskHeadEl : null;
       if (over && y > 0 && y <= over.offsetHeight + 80) {
+        // in a low window the page goes up by as much as the row in focus needs to be whole
+        var card = pcKbd() && sc.querySelector('.card.focus');
+        var need = card ? card.getBoundingClientRect().bottom - body.getBoundingClientRect().top + 24 +
+          (parseFloat(getComputedStyle(body.parentNode).paddingTop) || 0) - sc.clientHeight : 0;
+        var keep = Math.max(0, Math.min(y, Math.round(need)));
         dsc.own = true;
         try {
-          sc.Scroll.shift(-y);
+          sc.Scroll.shift(keep - y);
         } finally {
           dsc.own = false;
         }
-        deskScrolled(0);
+        y = keep;
+        deskScrolled(keep);
       }
+      if (ft) return;
+      dsc.el = sc;
+      dsc.mine = y;
     });
     top(true);
+    dsc.back = null;
     deskObs = new MutationObserver(function () { top(false); });
     deskObs.observe(body, { attributes: true, attributeFilter: ['style'] });
   }
@@ -6220,23 +7735,39 @@
 
   // ---- the keys go on from what is in view
 
-  /** The first arrow key after the wheel (or the mouse) moved the page: Lampa's focus stayed on a poster now off
-   *  screen, the keys would walk from there and slide the page back to it. The key lands the focus in view instead:
-   *  on the poster under the pointer, else the first of the top row in view; the next key walks on from there. */
+  /** The key that brings the keys into use shows where they are, the next one walks on from there: the mouse was in use,
+   *  nothing was marked, and the first ↓ of a fresh page jumped over its first row. On a page it marks the poster under
+   *  the pointer (when the mouse went there itself), else the keys' own when it is in view, else the first of the top
+   *  row in view: after the wheel Lampa's focus is on a poster off screen, the keys would slide the page back to it. */
   function deskLandKey(e) {
-    if (e.keyCode < 37 || e.keyCode > 40 || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    var fresh = pcFresh === e;
+    pcFresh = null;
+    if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    if (!(e.keyCode >= 37 && e.keyCode <= 40) && !(fresh && e.keyCode === 13)) return;
+    var a = document.activeElement;
+    if (a && (/^(INPUT|TEXTAREA)$/.test(a.tagName) || a.isContentEditable)) return;
+    if (document.body.classList.contains('search--open') || deskPlaying()) return;
     var ctrl = (Lampa.Controller.enabled() || {}).name;
-    if (ctrl !== 'items_line' && ctrl !== 'content') return;
-    if (component() === 'full' || pcLayer()) return;
-    var sc = deskScrollEl();
-    if (!sc) return;
-    var nav = window.Navigator;
-    var cur = nav && typeof nav.getFocusedElement === 'function' ? nav.getFocusedElement() : null;
-    if (cur && sc.contains(cur) && deskInView(cur)) return;
-    var to = deskLandTarget(sc);
-    if (!to || !deskLandOn(to)) return;
-    e.preventDefault();
-    e.stopPropagation();
+    var cur = deskFocused();
+    var sc = (ctrl === 'items_line' || ctrl === 'content') && component() !== 'full' && !pcLayer() ? deskScrollEl() : null;
+    if (sc) {
+      var mine = cur && sc.contains(cur) ? cur : null;
+      var seen = mine && deskInView(mine) ? mine : null;
+      if (seen && !fresh) return;
+      var to = (fresh && !dsc.rest && deskUnder(sc)) || seen || deskLandTarget(sc) || mine;
+      if (to && (to.closest('.card, .items-line') || !deskCards(sc)) && deskLandOn(to)) return pcStop(e);
+    }
+    if (!fresh || !cur || !document.body.contains(cur)) return;
+    var r = cur.getBoundingClientRect();
+    if (r.width && r.top >= 0 && r.left >= 0 && r.bottom <= window.innerHeight + 1 && r.right <= window.innerWidth + 1) pcStop(e);
+  }
+
+  function deskPlaying() {
+    try {
+      return !!(Lampa.Player.opened && Lampa.Player.opened());
+    } catch (e) {
+      return false;
+    }
   }
 
   /** Most of it on screen, under the top bar. */
@@ -6249,14 +7780,22 @@
     return seen >= r.height * 0.4 && r.right > 0 && r.left < window.innerWidth;
   }
 
-  function deskLandTarget(sc) {
+  function deskCards(sc) {
+    return !!sc.querySelector('.card.selector');
+  }
+
+  function deskUnder(sc) {
     var under = pcPointer.x >= 0 ? document.elementFromPoint(pcPointer.x, pcPointer.y) : null;
-    var card = under && under.closest ? under.closest('.card.selector') : null;
-    if (card && sc.contains(card) && deskInView(card)) return card;
-    var best = null;
+    var card = under && under.closest ? under.closest(deskCards(sc) ? '.card.selector' : '.selector') : null;
+    return card && sc.contains(card) && deskInView(card) ? card : null;
+  }
+
+  function deskLandTarget(sc) {
+    var best = deskUnder(sc);
+    if (best) return best;
     var bestTop = 0;
     var bestLeft = 0;
-    each(qa('.card.selector', sc), function (c) {
+    each(qa(deskCards(sc) ? '.card.selector' : '.selector', sc), function (c) {
       if (c.classList.contains('hide') || !deskInView(c)) return;
       var r = c.getBoundingClientRect();
       var top = Math.round(r.top / 8);
@@ -6272,33 +7811,18 @@
   /** Lampa's focus onto a poster: a row of the main page takes the keys with it as its last one (the row's own
    *  toggle, as if the keys had come there), a grid's poster takes the focus in the grid's controller. */
   function deskLandOn(el) {
-    var line = el.closest('.items-line');
-    var act = Lampa.Activity.active();
-    var comp = act && act.activity ? act.activity.component : null;
-    var items = comp && comp.items && comp.items.length ? comp.items : [];
-    if (line) {
-      for (var i = 0; i < items.length; i++) {
-        var it = items[i];
-        var html = null;
-        try {
-          html = it && typeof it.render === 'function' ? it.render(true) : null;
-        } catch (er) {
-          html = null;
-        }
-        if (html && html.jquery) html = html[0];
-        if (html === line && typeof it.toggle === 'function') {
-          it.last = el;
-          it.toggle();
-          return true;
-        }
-      }
-      return false;
+    if (el.closest('.items-line')) {
+      var at = pcPlaceOf(el);
+      if (!at || typeof at.item.toggle !== 'function') return false;
+      at.item.last = el;
+      at.item.toggle();
+      return true;
     }
     if ((Lampa.Controller.enabled() || {}).name !== 'content') return false;
     // the posters the glide brought in (the next pages come while it glides) are not yet in Lampa's list of the keys:
     // it would not focus them
     var sc = deskScrollEl();
-    if (typeof Lampa.Controller.collectionSet === 'function') Lampa.Controller.collectionSet(sc);
+    if (deskCards(sc) && typeof Lampa.Controller.collectionSet === 'function') Lampa.Controller.collectionSet(sc);
     Lampa.Controller.collectionFocus(el, sc);
     return true;
   }
@@ -6450,9 +7974,13 @@
     });
   }
 
+  // the page's own places of the keys: anything else that gives them back to the page lay over it
+  var DESK_PLACES = ['content', 'items_line', 'mvx_top', 'mvx_hero', 'mvx_head'];
+
   function deskStart() {
     deskBridge();
     deskClasses();
+    setTimeout(safe(deskSoftAsk), 2500);
     safe(deskControllers)();
     document.addEventListener('keydown', safe(deskLandKey), true);
     document.addEventListener('keydown', safe(deskHelpKey), true);
@@ -6467,6 +7995,14 @@
         deskEmit('settings', deskSettings());
       }));
     } catch (e) { /* old Lampa */ }
+    // a window of another size: the page stands at the same posters
+    try {
+      Lampa.Listener.follow('resize_end', safe(function () {
+        var place = dsc.place; // Lampa's own move, on its way now, forgets it
+        setTimeout(safe(function () { deskResized(place); }), 0);
+      }));
+    } catch (e) { /* old Lampa */ }
+    document.addEventListener('keydown', safe(deskPages), true);
     // the keyboard took over: the pointer's preview goes
     document.addEventListener('keydown', function (e) {
       if (deskHover && PC_NAV_KEYS.indexOf(e.keyCode) >= 0) {
@@ -6477,10 +8013,8 @@
     try {
       Lampa.Listener.follow('activity', safe(function (e) {
         if (!e || e.type !== 'start') return;
-        if (deskHover) {
-          deskHover = null;
-          deskEmit('hover', null);
-        }
+        dsc.hold = 0;
+        deskRest();
         setTimeout(safe(function () {
           deskWatch();
           deskEmit('page', deskPage());
@@ -6496,6 +8030,7 @@
         var name = e && e.name;
         if (!name) return;
         if (name === 'select' && prevName !== 'select') selFrom = prevName;
+        if ((name === 'content' || name === 'items_line') && prevName && !pcKbd() && DESK_PLACES.indexOf(prevName) < 0) dsc.hold = Date.now();
         if (name === 'menu' && prevName === 'select' && selFrom && selFrom !== 'menu') {
           var to = selFrom === 'mvx_top' || selFrom === 'mvx_head' || PAGE_CTRL.indexOf(selFrom) >= 0 ? selFrom : 'content';
           setTimeout(safe(function () {
@@ -6505,14 +8040,23 @@
         prevName = name;
       }));
     } catch (e) { /* old Lampa */ }
+    safe(deskTouch)();
     safe(deskHeadWatch)();
     deskLoad();
   }
 
   /** Each scan on a computer's desk look: the hero's host, the page's head, the page's scroll watched, the top bar's
    *  section. */
+  /** «Спорт» (a plugin's page): the dates on its cards have no class, only a grey ground written into them. */
+  function sportDates() {
+    each(qa('.activity--active .card--wide.card--small .card__view > div:not([class])'), function (d) {
+      if (/#535353|83, 83, 83/.test(d.getAttribute('style') || '')) d.className = 'mvx-date';
+    });
+  }
+
   function deskScan() {
     deskHeroHost();
+    sportDates();
     deskHeadHost();
     deskWatch();
     var p = deskPage();
@@ -6574,13 +8118,18 @@
     ask(function (data) { end(ok, data); }, function () { end(instead); });
   }
 
-  /** A CUB section («Аниме», «Каталог» with CUB as the source): when CUB is silent the page is TMDB's, not a spinner. */
+  /** A CUB section («Аниме», «Каталог» with CUB as the source): when CUB is silent the page is TMDB's, not a spinner.
+   *  CUB speaks Russian only: in another language «Аниме» is TMDB's at once. */
   function secCategory() {
     var api = Lampa.Api;
     if (!api || typeof api.category !== 'function' || api.category.mxu) return;
     var orig = api.category;
     api.category = function (params, ok, fail) {
       if (!params || params.source !== 'cub') return orig.apply(api, arguments);
+      if (params.url === 'anime' && !/^(ru|be)$/.test(window.MxT.lang())) {
+        secAnime(ok, fail);
+        return function (more, stop) { if (stop) stop(); };
+      }
       var next = null;
       secFirst(function (got, no) {
         next = orig.call(api, params, got, no);
@@ -6605,11 +8154,11 @@
   function secAnime(ok, fail) {
     var ja = 'with_genres=16&with_original_language=ja&include_adult=false';
     var rows = [
-      { title: 'Сейчас смотрят', url: 'discover/tv?' + ja + '&air_date.gte=' + secDay(45) + '&air_date.lte=' + secDay(0) + '&sort_by=popularity.desc' },
-      { title: 'Новые сериалы', url: 'discover/tv?' + ja + '&first_air_date.gte=' + secDay(200) + '&first_air_date.lte=' + secDay(0) + '&sort_by=popularity.desc' },
-      { title: 'С высоким рейтингом', url: 'discover/tv?' + ja + '&vote_count.gte=500&sort_by=vote_average.desc' },
-      { title: 'Полнометражные', url: 'discover/movie?' + ja + '&sort_by=popularity.desc' },
-      { title: 'Лучшие фильмы', url: 'discover/movie?' + ja + '&vote_count.gte=500&sort_by=vote_average.desc' }
+      { title: T('Сейчас смотрят'), url: 'discover/tv?' + ja + '&air_date.gte=' + secDay(45) + '&air_date.lte=' + secDay(0) + '&sort_by=popularity.desc' },
+      { title: T('Новые сериалы'), url: 'discover/tv?' + ja + '&first_air_date.gte=' + secDay(200) + '&first_air_date.lte=' + secDay(0) + '&sort_by=popularity.desc' },
+      { title: T('С высоким рейтингом'), url: 'discover/tv?' + ja + '&vote_count.gte=500&sort_by=vote_average.desc' },
+      { title: T('Полнометражные'), url: 'discover/movie?' + ja + '&sort_by=popularity.desc' },
+      { title: T('Лучшие фильмы'), url: 'discover/movie?' + ja + '&vote_count.gte=500&sort_by=vote_average.desc' }
     ];
     var left = rows.length;
     var one = function () {
@@ -6633,25 +8182,25 @@
   /** Lampa's own words and windows there: its feed's advert, «О приложении», the console's «send to the developers»
    *  (it would send this app's log to Lampa's). */
   function secTemplates() {
-    var T = Lampa.Template;
-    if (!T || typeof T.add !== 'function' || typeof T.string !== 'function') return;
-    T.add('feed_head', '<div class="feed-head hide"><div class="feed-head__title"></div><div class="feed-head__info"></div></div>');
-    T.add('console', T.string('console').replace(/<div class="console__button selector" data-action="send">[^<]*<\/div>/, ''));
+    var tpl = Lampa.Template;
+    if (!tpl || typeof tpl.add !== 'function' || typeof tpl.string !== 'function') return;
+    tpl.add('feed_head', '<div class="feed-head hide"><div class="feed-head__title"></div><div class="feed-head__info"></div></div>');
+    tpl.add('console', tpl.string('console').replace(/<div class="console__button selector" data-action="send">[^<]*<\/div>/, ''));
     // "1.0.0+5878411.202612221735" -> "22.12.2026 (5878411)"
     var ver = String(window.__movixio_ui || '').replace(/^.*\+(\w+)\.(\d{4})(\d\d)(\d\d).*$/, '$4.$3.$2 ($1)');
-    T.add('about', '<div class="about mxu-about">' +
+    tpl.add('about', '<div class="about mxu-about">' +
       '<img class="mxu-about__logo" src="' + ASSETS + 'wordmark.png" alt="Movixio" width="192" height="40">' +
-      '<p>Фильмы, сериалы и аниме в одном месте: поиск, просмотр, загрузки и продолжение с того же места на любом устройстве.</p>' +
+      '<p>' + T('Фильмы, сериалы и аниме в одном месте: поиск, просмотр, загрузки и продолжение с того же места на любом устройстве.') + '</p>' +
       '<div class="about__contacts">' +
-        '<div><small>Сборка Movixio</small><br><span>' + (ver || '—') + '</span></div>' +
-        '<div><small>Основа: Lampa</small><br><span class="version_app"></span></div>' +
-        '<div class="hide platform_android"><small>Приложение для Android</small><br><span class="version_android"></span></div>' +
+        '<div><small>' + T('Сборка Movixio') + '</small><br><span>' + (ver || '—') + '</span></div>' +
+        '<div><small>' + T('Основа: Lampa') + '</small><br><span class="version_app"></span></div>' +
+        '<div class="hide platform_android"><small>' + T('Приложение для Android') + '</small><br><span class="version_android"></span></div>' +
       '</div>' +
       '<div class="mxu-about__rules">' +
-        '<h3>Правила</h3>' +
-        '<p>Movixio ищет видео в сторонних источниках и показывает то, что они отдают. Своих фильмов и сериалов у сервиса нет, материалы источников он не выбирает и не проверяет.</p>' +
-        '<p>Что искать и смотреть, решаете вы. Соблюдайте законы своей страны и смотрите только то, на что у вас есть право.</p>' +
-        '<p>Описания, постеры и оценки берутся из TMDB. Movixio использует TMDB API, но не одобрен и не сертифицирован TMDB.</p>' +
+        '<h3>' + T('Правила') + '</h3>' +
+        '<p>' + T('Movixio ищет видео в сторонних источниках и показывает то, что они отдают. Своих фильмов и сериалов у сервиса нет, материалы источников он не выбирает и не проверяет.') + '</p>' +
+        '<p>' + T('Что искать и смотреть, решаете вы. Соблюдайте законы своей страны и смотрите только то, на что у вас есть право.') + '</p>' +
+        '<p>' + T('Описания, постеры и оценки берутся из TMDB. Movixio использует TMDB API, но не одобрен и не сертифицирован TMDB.') + '</p>' +
       '</div></div>');
     if (!desk) return;
     // a computer's feed: tiles with a wide picture, the same for a trailer, an episode and a film
@@ -6661,8 +8210,8 @@
       '<div class="feed-item__poster-box hide"><img class="feed-item__poster-img" alt=""></div>' +
       '<div class="feed-item__body"><div class="feed-item__title"></div><div class="feed-item__info"></div>' +
       '<div class="feed-item__descr"></div><div class="feed-item__tags"></div><div class="feed-item__buttons"></div></div></div>';
-    T.add('feed_item', item);
-    T.add('feed_episode', item);
+    tpl.add('feed_item', item);
+    tpl.add('feed_episode', item);
     // the whole tile opens what its button does
     document.addEventListener('click', safe(function (e) {
       var tile = e.target && e.target.closest && e.target.closest('.activity--active .feed-item');
@@ -6671,10 +8220,430 @@
     }));
   }
 
+  // ------------------------------------------------------------------ messages
+
+  /** A program error is Lampa's message too: «Error: …» or «Message: …» and a whole stack, over half of the screen for
+   *  eight seconds. It stays in the log (Lampa's own console in the settings has it), the viewer sees the film. */
+  function quietErrors() {
+    var noty = Lampa.Noty;
+    var show = noty && noty.show;
+    if (typeof show !== 'function') return;
+    noty.show = function (text) {
+      if (typeof text === 'string' && /^(?:Error|Message): [\s\S]*<br><br>/.test(text)) {
+        try { console.warn('[movixio-ui]', text.split('<br>').join('\n').slice(0, 900)); } catch (e) { /* no console */ }
+        return;
+      }
+      return show.apply(this, arguments);
+    };
+  }
+
+  // ------------------------------------------------------------------ a film on its way
+
+  /** Lampa's loading screen of a film asks for the original of the backdrop, one or two megabytes, while the film itself
+   *  is coming down the same line. The size the title's page has shown is in the browser already. */
+  function lightLoading() {
+    var L = Lampa.Loading;
+    var begin = L && L.start;
+    if (typeof begin !== 'function') return;
+    L.start = function (cancel, text, options) {
+      try {
+        var media = options && options.media;
+        var card = media && (media.card || media.movie || media);
+        if (card && typeof card.backdrop_path === 'string' && card.backdrop_path.charAt(0) === '/') {
+          var light = {};
+          for (var k in card) light[k] = card[k];
+          light.backdrop_path = Lampa.Api.img(card.backdrop_path, backdropSize(1));
+          var opts = {};
+          for (var o in options) opts[o] = options[o];
+          opts.media = { card: light, first_title: media.first_title, title: media.title, logo: media.logo, background: media.background, img: media.img, thumbnail: media.thumbnail };
+          options = opts;
+        }
+      } catch (e) { /* as Lampa has it */ }
+      return begin.call(this, cancel, text, options);
+    };
+  }
+
+  /** «Back» on the only page (a title opened by its link, any page reloaded): Lampa has nowhere to go and does nothing,
+   *  in the apps it asks whether to leave. The main page is what lies under it, unless the person starts with this one. */
+  function backHome() {
+    var L = Lampa.Activity && Lampa.Activity.listener;
+    if (!L || typeof L.send !== 'function' || L.send.__mxu || typeof Lampa.Activity.replace !== 'function') return;
+    var send = L.send;
+    L.send = function (type, data) {
+      if (type === 'backward' && data && data.count === 1) {
+        try {
+          var c = component();
+          var first = String(Lampa.Storage.field('start_page') || '').split('@')[0];
+          if (c && c !== 'main' && c !== first && !(c === 'bookmarks' && first === 'favorite')) {
+            var source = Lampa.Storage.field('source');
+            Lampa.Activity.replace({ url: '', title: Lampa.Lang.translate('title_main') + ' - ' + source.toUpperCase(), component: 'main', source: source, page: 1 }, true);
+            return;
+          }
+        } catch (e) { /* as Lampa has it */ }
+      }
+      return send.apply(this, arguments);
+    };
+    L.send.__mxu = true;
+  }
+
+  // ---- «Назад» on the main page, in a browser
+
+  /** Lampa asks «Выход — Да, выйти» there and has no way to close a browser's page: its «Да» did nothing. A phone says to
+   *  go back once more, as apps do, and lets the browser take that one; elsewhere «Да, выйти» leaves. True: no window. */
+  function leaving(params) {
+    var way = params && params.items && params.items[0];
+    if (!way || !way.out || !window.MxBoot || !window.MxBoot.door) return false;
+    if (/^(android|apple_tv|tizen|webos|orsay|netcast)$/.test(Lampa.Platform.get())) return false; // an app: Lampa closes it
+    if (!phone) {
+      var picked = params.onSelect;
+      params.onSelect = function (a) {
+        if (picked) picked.apply(this, arguments);
+        if (a && a.out) window.MxBoot.leave();
+      };
+      return false;
+    }
+    if (navigator.standalone) return true; // an iPhone's home screen: nothing is behind it, and no key to go there
+    window.MxBoot.door(3000);
+    try { Lampa.Noty.show(T('Нажмите «Назад» ещё раз, чтобы выйти')); } catch (e) { /* old Lampa */ }
+    return true;
+  }
+
+  // ---- presses Lampa loses
+
+  /** Lampa gives an item its mouse and its finger (a click, a hover, a long press) when it sees the item come into the
+   *  page, and passes over a change that takes something away in the same breath: a list written anew over the old one
+   *  (innerHTML, replaceChild) answered the remote alone. Where that has happened a note goes in and out again: a plain
+   *  addition, for which Lampa takes up everything there. */
+  function bindReplaced() {
+    var lost = function (el) { return el.classList.contains('selector') && !el.bind_events && !el.classList.contains('hg-button'); };
+    new MutationObserver(function (list) {
+      each(list, function (m) {
+        if (!m.addedNodes.length || !m.removedNodes.length) return;
+        var some = Array.prototype.some.call(m.addedNodes, function (n) {
+          return n.nodeType === 1 && (lost(n) || qa('.selector', n).some(lost));
+        });
+        if (some) m.target.removeChild(m.target.appendChild(document.createComment('')));
+      });
+    }).observe(document, { childList: true, subtree: true });
+  }
+
+  /** After a key Lampa takes the page from under the mouse (pointer-events: none), and the item that lay there puts its
+   *  light out as if the mouse had left it, even when that very key has just brought the focus to it: with a mouse or an
+   *  air remote lying still the page stood without any focus. Such a «leave» is not told to it. */
+  function keyKeepsFocus() {
+    var key = -1e4;
+    document.addEventListener('keydown', function () { key = Date.now(); }, true);
+    document.addEventListener('mousemove', function () { key = -1e4; }, true);
+    document.addEventListener('mouseleave', function (e) {
+      if (Date.now() - key < 400 && e.target.classList && e.target.classList.contains('focus')) e.stopImmediatePropagation();
+    }, true);
+  }
+
+  // ---- rules that slow the whole page down
+
+  /** «.x > div + div» and «.x > * + *» name nothing on their left side a browser could look up. With one such rule anywhere
+   *  it restyles every block of the page whenever a row is put in front of another one: 300 ms a row on a slow computer, in
+   *  the middle of scrolling. Lampa has a dozen of them, and most plugins bring their own; «not the first child» says the
+   *  same and is looked at in its own list only. */
+  function quickRules() {
+    var slow = />\s*(div|\*)\s*\+\s*\1(?![\w-])/g;
+    function walk(rules) {
+      each(rules, function (r) {
+        if (r.selectorText) {
+          if (r.selectorText.indexOf('+') < 0) return;
+          var quick = r.selectorText.replace(slow, '> $1:not(:first-child)');
+          if (quick !== r.selectorText) r.selectorText = quick;
+        } else if (r.cssRules) walk(r.cssRules);
+      });
+    }
+    function sheet(el) {
+      try { if (el.sheet) walk(el.sheet.cssRules); } catch (e) { /* another site's sheet is closed to us */ }
+    }
+    qa('style, link[rel="stylesheet"]').forEach(sheet);
+    new MutationObserver(function (list) {
+      each(list, function (m) {
+        each(m.addedNodes, function (n) { if (n.nodeName === 'STYLE') sheet(n); });
+      });
+    }).observe(document, { childList: true, subtree: true });
+    document.addEventListener('load', function (e) { if (e.target.nodeName === 'LINK') sheet(e.target); }, true);
+  }
+
+  // ---- two quick presses
+
+  /** The second of two quick presses in one place was meant for what stood there at the first one, not for the page or the
+   *  window that has opened since: it opened the sheet of a title nobody had looked at yet. A slow phone shows the new page
+   *  late and takes the presses made meanwhile after that: the time of a press is its own, not that of its handling. */
+  function onePress() {
+    var last = { t: -1e4, x: 0, y: 0, at: '' };
+    var shown = -1e4;
+    function clock(e) {
+      return e.timeStamp > 0 && e.timeStamp < 1e12 ? e.timeStamp : performance.now(); // an old browser counts from 1970
+    }
+    Lampa.Listener.follow('activity', function (e) {
+      if (e.type !== 'start') return;
+      requestAnimationFrame(function () { requestAnimationFrame(function () { shown = performance.now(); }); });
+    });
+    function where() {
+      var act = Lampa.Activity.active() || {};
+      return act.component + ':' + (act.id || act.url || '') + ' ' +
+        (document.body.className.match(/\b(?:selectbox|settings|search|menu|player)--(?:open|viewing)\b/g) || []).join() + ' ' +
+        qa('body > .modal, .mxd-sheet, .mxu-sheet').length;
+    }
+    window.addEventListener('click', safe(function (e) {
+      if (!e.isTrusted || !e.clientX) return; // a key, a script
+      var now = { t: clock(e), x: e.clientX, y: e.clientY, at: where(), el: e.target };
+      var quick = now.el !== last.el && // the same button is still there: «‹» twice is two steps back
+        (now.t - last.t < 450 || (now.t - last.t < 2000 && now.t - shown < 300));
+      if (quick && Math.abs(now.x - last.x) < 24 && Math.abs(now.y - last.y) < 24 && now.at !== last.at) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+      last = now;
+    }), true);
+  }
+
+  // ---- a setting that draws the pages anew
+
+  /** The light version, the size of the interface, «Скрывать просмотренное»: Lampa starts the page at once, its keys go
+   *  there and the settings close under the hand. The page waits till they are closed. */
+  function refreshAfter(e) {
+    var slide = e && e.object && e.object.activity;
+    var proto = slide && Object.getPrototypeOf(slide);
+    if (!proto || typeof proto.runRefresh !== 'function' || proto.runRefresh.mxu) return;
+    var run = proto.runRefresh;
+    proto.runRefresh = function () {
+      var page = this;
+      var open = function () { return layerOpen('settings--open') || layerOpen('selectbox--open'); };
+      if (!layerOpen('settings--open')) return run.apply(page, arguments);
+      if (page.__mxuLate) return;
+      page.__mxuLate = setInterval(safe(function () {
+        if (open()) return;
+        clearInterval(page.__mxuLate);
+        page.__mxuLate = 0;
+        if (!page.component.destroyed && Lampa.Activity.own(page.component)) run.call(page); // else at its next start
+      }), 150);
+    };
+    proto.runRefresh.mxu = true;
+  }
+
+  // ---- a page whose data come late
+
+  /** Something lies over the page (butSearch: over the search) and has the keys: the rail, the settings, a menu, the
+   *  search, a window, the player. */
+  function covered(butSearch) {
+    return /\b(?:menu|settings|selectbox)--open\b|\bplayer--viewing\b/.test(document.body.className) ||
+      (!butSearch && layerOpen('search--open')) || !!document.querySelector('.modal, .player, .youtube-player, .console');
+  }
+
+  /** Can one of these be seen? */
+  function anySeen(list) {
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i].getBoundingClientRect();
+      if (r.width > 1 && r.height > 1 && window.getComputedStyle(list[i]).visibility !== 'hidden') return true;
+    }
+    return false;
+  }
+
+  /** A TV: what was in focus is gone from the page and nothing took its place (an answer that came late, a plugin). The
+   *  next key brings the focus back instead of going nowhere, and does nothing else. */
+  function focusNet() {
+    var held = false;
+    var place = function () {
+      var name = (Lampa.Controller.enabled() || {}).name;
+      var search = layerOpen('search--open');
+      if (PAGE_CTRL.indexOf(name) < 0 || name === 'menu' || (search && name !== 'items_line') || covered(search)) return '';
+      var root = search ? document.querySelector('.search') : activeBody();
+      if (!root || root.classList.contains('activity--load') || anySeen(qa('.focus', root)) || !anySeen(qa('.selector', root))) return '';
+      return name;
+    };
+    window.addEventListener('keydown', safe(function (e) {
+      if ([13, 37, 38, 39, 40].indexOf(e.keyCode) < 0 || /^(INPUT|TEXTAREA)$/.test((e.target && e.target.tagName) || '')) return;
+      if (held && e.keyCode === 13) return pcStop(e); // OK is still down: it must not open what it has just found
+      var name = place();
+      if (!name) return;
+      Lampa.Controller.toggle(name);
+      if (place() === name) {
+        var act = Lampa.Activity.active();
+        if (act && act.activity && !layerOpen('search--open')) act.activity.start();
+      }
+      if (place()) return; // no way: as Lampa has it
+      held = e.keyCode === 13;
+      pcStop(e);
+    }), true);
+    window.addEventListener('keyup', function (e) {
+      if (!held || e.keyCode !== 13) return;
+      held = false;
+      pcStop(e);
+    }, true);
+  }
+
+  /** Lampa starts a page when its data come, wherever the person is by then: whatever was open over it was closed (the
+   *  settings, the search, a film), and a page left by «Назад» before that took the keys away with it: nothing was in
+   *  focus. A page that is not the open one any more is not started; one with something over it waits till that closes. */
+  function lateStart(e) {
+    var slide = e && e.object && e.object.activity;
+    var proto = slide && Object.getPrototypeOf(slide);
+    if (!proto || typeof proto.toggle !== 'function' || proto.toggle.mxu) return;
+    var toggle = proto.toggle;
+    proto.toggle = function () {
+      var page = this;
+      var open = function () {
+        var act = Lampa.Activity.active();
+        return !!act && act.activity === page && page.is_started !== false;
+      };
+      clearInterval(page.__mxuWaits);
+      if (!open()) return;
+      if (!covered()) return toggle.call(page);
+      page.__mxuWaits = setInterval(safe(function () {
+        if (open() && covered()) return;
+        clearInterval(page.__mxuWaits);
+        if (open()) toggle.call(page);
+      }), 120);
+    };
+    proto.toggle.mxu = true;
+  }
+
+  // ---- a trailer that YouTube does not send
+
+  /** Lampa waits for the frame for ever: «Загрузка…», then «нажмите "Плей"» on a player that is not there. When the frame
+   *  has not said a word in twelve seconds, Lampa's own line about a video that cannot be played stands there. */
+  function trailerWatch() {
+    if (!Lampa.Player || !Lampa.Player.listener) return;
+    // its pictures in the list of trailers: a line without one, not the browser's broken frame
+    document.addEventListener('error', function (e) {
+      var icon = e.target && e.target.classList && e.target.classList.contains('size-youtube') ? e.target.closest('.selectbox-item__icon') : null;
+      if (icon) icon.style.display = 'none';
+    }, true);
+    var heard = 0;
+    window.addEventListener('message', function (e) {
+      if (e.data && e.data.bridgeId && /^(ready|stateChange|time|error)$/.test(e.data.type || '')) heard = Date.now();
+    });
+    Lampa.Player.listener.follow('start', safe(function () {
+      var began = Date.now();
+      setTimeout(safe(function () {
+        var box = document.querySelector('.player-video__youtube');
+        if (!box || heard >= began) return;
+        var none = box.querySelector('.player-video__youtube-noplayed');
+        var wait = box.querySelector('.player-video__youtube-needclick');
+        if (none) none.classList.remove('hide');
+        if (wait) wait.style.display = 'none';
+        each(qa('.player-info .value--size span'), function (el) { el.textContent = Lampa.Lang.translate('title_error'); }); // «Загрузка…» stood there
+        var look = setInterval(function () { // it was only slow
+          if (heard < began && document.body.contains(box)) return;
+          clearInterval(look);
+          if (none) none.classList.add('hide');
+          if (wait) wait.style.display = '';
+        }, 300);
+      }), 12000);
+    }));
+  }
+
+  // ---- an episode nobody has a date for
+
+  /** An announced one has neither a day nor a length yet: Lampa writes «Осталось дней: - -», «00:00» and «----». */
+  function episodeDates() {
+    var map = Lampa.Maker && Lampa.Maker.map ? Lampa.Maker.map('Episode') : null;
+    each(['Line', 'Small', 'SmallNext', 'Card'], function (name) {
+      var part = map && map[name];
+      if (!part || typeof part.onCreate !== 'function' || part.onCreate.mxu) return;
+      var create = part.onCreate;
+      part.onCreate = function () {
+        var d = this.data || {};
+        if (!d.air_date) {
+          d.left_text = T('Дата неизвестна');
+          d.date = '';
+        }
+        if (!(d.runtime > 0)) d.time = '';
+        create.apply(this, arguments);
+        var html = this.html && this.html[0] ? this.html[0] : this.html;
+        var date = !d.air_date && html && html.querySelector ? html.querySelector('.full-episode__date') : null;
+        if (date) date.textContent = '';
+      };
+      part.onCreate.mxu = true;
+    });
+  }
+
+  /** A long list on a computer keeps all its cards: Lampa leaves on the page only the hundred around the one its keys
+   *  are on, and under the wheel (the keys stay behind) the rest were taken away in front of the person. */
+  function pcWhole(e) {
+    var c = e && e.object && e.object.activity && e.object.activity.component;
+    if (!c || !c.pages || c.__mxuWhole || typeof c.use !== 'function') return;
+    c.__mxuWhole = true;
+    c.use({ onlyPageView: function () {} });
+  }
+
   // ------------------------------------------------------------------ start
 
+  /** Lampa's own words: «Еще» beside our «Ещё», «4 Ноября 2014» with a capital month in the middle. */
+  // Words of the plugins beside us (Online, the account) that they have in three languages or four: the others would
+  // read the Russian one
+  var THEIRS = {
+    lampac_watch: N('Смотреть онлайн'), lampac_video: N('Видео'), lampac_no_watch_history: N('Нет истории просмотра'),
+    lampac_nolink: N('Не удалось получить ссылку'), lampac_balanser: N('Источник'), title_online: N('Онлайн'),
+    helper_online_file: N('Удерживайте ОК, чтобы открыть меню'), lampac_voice_subscribe: N('Подписаться на перевод'),
+    lampac_voice_success: N('Вы подписались'), lampac_voice_error: N('Возникла ошибка'),
+    lampac_clear_all_marks: N('Очистить все метки'), lampac_clear_all_timecodes: N('Очистить все тайм-коды'),
+    lampac_change_balanser: N('Сменить источник'),
+    lampac_balanser_dont_work: N('Поиск на ({balanser}) не дал результатов'),
+    lampac_does_not_answer_text: N('Поиск на ({balanser}) не дал результатов'),
+    lampac_balanser_timeout: N('Источник сменится сам через <span class="timeout">10</span> секунд.'),
+    la_title: N('Аккаунт (локальный)'), la_password: N('Пароль'), la_login: N('Войти'), la_register: N('Регистрация'),
+    la_logout: N('Выйти'), la_status: N('Текущий аккаунт'), la_tg_login: N('Войти через Telegram'), la_menu: N('Вход')
+  };
+
+  function theirWords(add, lang) {
+    if (/^(ru|en|uk)$/.test(lang)) return;
+    for (var name in THEIRS) {
+      var now = Lampa.Lang.translate(name);
+      if (now !== name && !/[\u0400-\u04FF]/.test(now)) continue; // its own word for this language (Chinese)
+      add[name] = {};
+      add[name][lang] = T(THEIRS[name]);
+    }
+  }
+
+  function lampaWords() {
+    // i18n-off: Lampa's table for Russian, not a text of ours
+    var add = { more: { ru: 'Ещё' }, full_crew: { ru: 'Ещё' } };
+    // i18n-on
+    var lang = window.MxT.lang();
+    if (lang !== 'en') {
+      for (var i = 1; i <= 12; i++) {
+        var key = 'month_' + i + '_e';
+        var name = Lampa.Lang.translate(key);
+        if (!name || name === key) continue;
+        add[key] = {};
+        add[key][lang] = String(name).toLowerCase();
+      }
+    }
+    theirWords(add, lang);
+    var better = window.MxT.better(lang);
+    var drawn = {};
+    for (var word in better) {
+      // the menu's own words only: «Series» is a TV show in one word of Lampa's English and an episode in another
+      if (/^(menu_|settings_input_links$)/.test(word)) drawn[Lampa.Lang.translate(word)] = better[word];
+      add[word] = add[word] || {};
+      add[word][lang] = better[word];
+    }
+    Lampa.Lang.add(add);
+    // Lampa's side menu is made before the plugins are loaded: it has the old words
+    each(document.querySelectorAll('.menu .menu__text'), function (el) {
+      var now = drawn[el.textContent.trim()];
+      if (now) el.textContent = now;
+    });
+  }
+
+  /** The words that phone.css writes itself. */
+  function cssWords() {
+    if (window.MxT.lang() === 'ru') return;
+    var words = { all: T('Все'), mine: T('Моё'), more: T('Ещё') };
+    for (var k in words) document.documentElement.style.setProperty('--mxu-w-' + k, JSON.stringify(words[k]));
+  }
+
   function start() {
+    safe(lampaWords)();
     tvBox = isTv();
+    liteTv();
     pc = !tvBox && PC_UA && !document.body.classList.contains('true--mobile');
     desk = pc && deskWanted();
     tv = tvBox || pc;
@@ -6684,6 +8653,18 @@
     bodyClass('mxu-pc', pc);
     bodyClass('mxu-desk', desk);
     bodyClass('mxu-phone', phone);
+    if (phone) {
+      safe(cssWords)();
+      sizeLook();
+      window.addEventListener('resize', safe(sizeLook));
+      try { Lampa.Listener.follow('resize_end', safe(sizeLook)); } catch (e) { /* old Lampa */ } // it has just put its own classes
+    }
+    if (window.MxBones) {
+      var env = { version: window.__movixio_ui, tvBox: tvBox, lite: lite, pc: pc, desk: desk, phone: phone, title: ghostTitle, cardOf: cardOf, picture: pagePicture };
+      window.MxBones.start(env);
+      if (window.MxAhead) window.MxAhead.start(env);
+      if (window.MxBack) window.MxBack.start({ phone: phone, keys: function () { return tvBox || (pc && pcKbd()); }, settled: function () { if (desk) deskSettled(); } });
+    }
     if (tv) {
       tvRail();
       safe(tvPosters)();
@@ -6698,7 +8679,14 @@
       if (pc) {
         safe(pcInput)();
         safe(pcRail)();
+        try {
+          Lampa.Listener.follow('activity', safe(pcWhole));
+          each(Lampa.Activity.all(), function (a) { safe(pcWhole)({ object: a }); });
+        } catch (e) { /* old Lampa */ }
+        // «Удерживайте клавишу "ОК"…»: a remote's hint, a right click is the menu here
+        if (Lampa.Helper) Lampa.Helper.show = function () {};
         window.addEventListener('resize', safe(ftResize));
+        try { Lampa.Listener.follow('resize_end', safe(ftResize)); } catch (e) { /* old Lampa */ } // the page has its new width by then
         safe(deskParams)();
         if (desk) safe(deskStart)();
       }
@@ -6706,6 +8694,8 @@
       try {
         Lampa.Controller.listener.follow('toggle', safe(onToggle));
         Lampa.Listener.follow('activity', safe(function (e) { if (e && e.type === 'start') setTimeout(safe(railActive), 0); }));
+        Lampa.Listener.follow('activity', safe(function (e) { if (e && e.type === 'start') setTimeout(safe(wideFresh), 0); }));
+        if (Lampa.Player && Lampa.Player.listener) Lampa.Player.listener.follow('destroy', function () { setTimeout(safe(wideFresh), 0); });
         Lampa.Listener.follow('activity', safe(onHeroBack));
         Lampa.Listener.follow('activity', safe(onFtBack));
       } catch (e) { /* old Lampa */ }
@@ -6715,8 +8705,11 @@
         Lampa.Settings.listener.follow('open', safe(onTvSettings));
       } catch (e) { /* old Lampa */ }
       document.addEventListener('hover:focus', safe(onTvsHint), true);
+      // «Удерживайте кнопку (ОК)…» with a drawn remote lay over the row; the panel above the row says it already
+      if (Lampa.RemoteHelper) Lampa.RemoteHelper.show = function () {};
       safe(patchSelect)();
       safe(tvControllers)();
+      if (tvBox) safe(focusNet)();
       safe(tvSettings)();
       safe(tvLines)();
       try {
@@ -6725,7 +8718,23 @@
         Lampa.Search.listener.follow('close', safe(offTvSearch));
       } catch (e) { /* old Lampa */ }
     }
+    safe(bindReplaced)();
+    safe(keyKeepsFocus)();
+    safe(quickRules)();
+    safe(windowsWatch)();
     headerLogo();
+    safe(backHome)();
+    if (!tvBox) safe(onePress)();
+    safe(trailerWatch)();
+    safe(episodeDates)();
+    try {
+      each([refreshAfter, lateStart], function (fn) {
+        Lampa.Listener.follow('activity', safe(fn));
+        each(Lampa.Activity.all(), function (a) { safe(fn)({ object: a }); });
+      });
+    } catch (e) { /* old Lampa */ }
+    safe(quietErrors)();
+    safe(lightLoading)();
     safe(tabIcon)();
     safe(personApi)();
     safe(secReleases)();
@@ -6733,6 +8742,8 @@
     safe(secTemplates)();
     safe(watchCheck)();
     safe(hideWatchedApi)();
+    safe(deviceParam)();
+    if (tvBox) safe(liteParam)(); // before «Скрывать просмотренное», which goes in over it: both under the size
     safe(hideWatchedParam)();
     headHeight();
     window.addEventListener('resize', safe(headHeight));
@@ -6741,11 +8752,22 @@
     document.addEventListener('load', safe(noPicture), true);
 
     try { Lampa.Listener.follow('activity', safe(function () { setTimeout(safe(updatePage), 0); })); } catch (e) { /* old Lampa */ }
+    try { Lampa.Listener.follow('line', safe(onLine)); } catch (e) { /* old Lampa */ }
     try { Lampa.Listener.follow('full', safe(fullPage)); } catch (e) { /* old Lampa */ }
+    try { Lampa.Listener.follow('full', safe(fullOptions)); } catch (e) { /* old Lampa */ }
     if (phone) {
+      // a swipe to the right at the beginning of a row was the browser's «back»
+      document.documentElement.style.overscrollBehaviorX = 'none';
+      document.body.style.overscrollBehaviorX = 'none';
+      try {
+        Lampa.Listener.follow('state:changed', safe(function (e) { if (e && e.target === 'favorite') heroBooks(); }));
+      } catch (e) { /* old Lampa */ }
       // Lampa redraws the title's picture blurred, at one dot per CSS pixel: ours stays sharp
       if (window.lampa_settings) window.lampa_settings.blur_poster = false;
       try { Lampa.Settings.listener.follow('open', safe(onSettings)); } catch (e) { /* old Lampa */ }
+      try { Lampa.Listener.follow('activity', safe(titleAhead)); } catch (e) { /* old Lampa */ }
+      try { Lampa.Listener.follow('activity', safe(plainTitle)); } catch (e) { /* old Lampa */ }
+      safe(placeKeeper)();
       safe(patchSelect)();
       document.addEventListener('click', safe(onTabCapture), true);
       // the param a finger is on: the picker it opens is titled with its name
@@ -6762,18 +8784,70 @@
       setInterval(safe(scan), 1000);
     }
     updatePage();
+    coverOff();
+  }
+
+  // ------------------------------------------------------------------ the first screen
+
+  /** What is drawn: 0 nothing yet, 1 the page, 2 the page with its big picture. */
+  function firstScreen() {
+    if (desk && !document.body.classList.contains('mvx-ready')) return 0;
+    var page = document.querySelector('.activity--active');
+    if (!page || page.classList.contains('activity--load')) return 0;
+    if (!page.querySelector('.card, .full-start-new, .full-start, .empty, .scroll__body > *, .mxd-activity > *')) return 0;
+    if (component() === 'full') return !phone || page.querySelector('.mxu-has-backdrop') ? 2 : 1;
+    if (component() !== 'main') return 2;
+    var pics = qa('.mxu-slide__img, .mvx-hero__img img', page);
+    for (var i = 0; i < pics.length; i++) {
+      if (pics[i].complete && pics[i].naturalWidth) return 2;
+    }
+    return page.querySelector('.mxu-thero__bg i[style*="url"]') ? 2 : 1;
+  }
+
+  /** The start page's cover (tools/movixio-brand/start/boot.js) goes when the first screen is drawn. A picture or an
+   *  answer that is late does not hold it: the page under it is ours already. */
+  function coverOff() {
+    if (!window.MxBoot) {
+      setTimeout(safe(deviceTrial), 3000);
+      return;
+    }
+    var began = Date.now();
+    var pageAt = 0;
+    var look = safe(function () {
+      var now = Date.now();
+      var s = firstScreen();
+      if (s && !pageAt) pageAt = now;
+      if (s === 2 || (pageAt && now - pageAt > 1500) || now - began > 8000) {
+        window.MxBoot.ready();
+        setTimeout(safe(deviceTrial), 600);
+      } else setTimeout(look, 60);
+    });
+    look();
   }
 
   addStyle();
   addTopRow();
+  if (PC_UA && !isTv()) {
+    // the bundle of a computer's look is on the way while Lampa starts
+    var ahead = make('link');
+    ahead.rel = 'preload';
+    ahead.as = 'script';
+    ahead.href = deskSrc();
+    document.head.appendChild(ahead);
+  }
   if (window.appready) safe(start)();
   else {
     try {
       Lampa.Listener.follow('app', function (e) {
-        if (e.type === 'ready') safe(start)();
+        if (e.type !== 'ready') return;
+        safe(start)();
+        setTimeout(safe(function () { // the others have had this event too
+          menuBound = true;
+          if (tv) tvRailItems();
+        }), 0);
       });
     } catch (e) {
-      setTimeout(safe(start), 3000);
+      setTimeout(safe(function () { menuBound = true; start(); }), 3000);
     }
   }
 })();

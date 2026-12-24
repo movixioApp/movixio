@@ -1,4 +1,12 @@
 (function () {
+    // The viewer's language: tools/i18n/i18n.js, on our page before any plugin. A Lampa without it reads the Russian text.
+    function T(s, v) {
+      if (window.MxT) return window.MxT.T(s, v);
+      s = s.split('##')[0];
+      for (var k in v) s = s.split('{' + k + '}').join(v[k]);
+      return s;
+    }
+
     var taskId = null;
     var heartbeatTimer = null;
     var precachedNext = {};
@@ -82,7 +90,7 @@
     }
 
     function formatAudioItem(track, index) {
-        var title = track.title || ('Аудиодорожка #' + (index + 1));
+        var title = track.title || T('Аудиодорожка {n}', { n: index + 1 });
         var lang = (track.language || '').toUpperCase();
         var codec = nameAudioCodec(track.capsName);
 
@@ -124,7 +132,11 @@
     function gstReadableReason(reason) {
         var r = String(reason || '').toLowerCase();
         if (r === '' || r === 'probe' || /probe|timeout|таймаут|502|gateway|sourceurl|requesturi/.test(r))
-            return 'Торрент не успел прогрузиться (слабая раздача — мало сидов). Подождите и повторите или выберите другую раздачу.';
+            return T('Торрент не успел прогрузиться (слабая раздача — мало сидов). Подождите и повторите или выберите другую раздачу.');
+        // GService.cs: «Контейнер AVI не воспроизводится в браузере — …», «Кодек XviD не воспроизводится в браузере (…) — …»
+        var m = /^(контейнер|кодек) (.+?) не воспроизводится/i.exec(String(reason));
+        if (m && /^неизвестный$/i.test(m[2])) return T('Кодек не поддерживается');
+        if (m) return /^контейнер/i.test(m[1]) ? T('Контейнер {name} не воспроизводится в браузере', { name: m[2] }) : T('Кодек {name} не воспроизводится в браузере', { name: m[2] });
         return String(reason);
     }
 
@@ -329,7 +341,7 @@
         var start = gstStartUrl(raw, idx), seq = ++_gstSwitchSeq;
         useGstAudio(raw, idx);
         _gstSwitching = true;
-        try { Lampa.Loading.start(function () {}, 'Смена дорожки…'); } catch (e) {}
+        try { Lampa.Loading.start(function () {}, T('Смена дорожки…')); } catch (e) {}
         // start.m3u8 создаёт задачу и редиректит на её master.m3u8: узнаём id (heartbeat держит задачу на паузе)
         var xhr = new XMLHttpRequest();
         xhr.open('GET', start, true);
@@ -338,7 +350,7 @@
             if (seq !== _gstSwitchSeq) return;   // уже выбрана другая дорожка или плеер закрыт
             stopGstSwitch();
             if (xhr.status !== 200) {
-                try { Lampa.Noty.show('Не удалось переключить дорожку' + (xhr.responseText ? ': ' + String(xhr.responseText).slice(0, 120) : '')); } catch (e) {}
+                try { Lampa.Noty.show(T('Не удалось переключить дорожку') + (xhr.responseText ? ': ' + String(xhr.responseText).slice(0, 120) : '')); } catch (e) {}
                 fail();
                 return;
             }
@@ -405,12 +417,13 @@
     // Where the page's own <video> plays the file: it knows neither AC3/DTS nor a second audio track of an MKV.
     // Lampa names only Windows and Mac computers «browser»; Chrome on Android, Linux and ChromeOS has no name there
     // ('' / 'noname'). They play the same way, so they need /gst/ too: without it the track menu did nothing.
+    // A TV's own browser (LG, Samsung) plays an MKV with its sound by itself; a browser on an Android TV box does not.
     function webPlayer() {
         var P = window.Lampa && Lampa.Platform;
         if (!P) return false;
         if (P.is('browser') || P.desktop() || P.is('android')) return true;
         var name = String(P.get ? P.get() || '' : '');
-        return (name === '' || name === 'noname') && !P.tv() && !!window.MediaSource;
+        return (name === '' || name === 'noname') && (!P.tv() || /android/i.test(navigator.userAgent)) && !!window.MediaSource;
     }
 
     function gstWants(data) {
@@ -445,12 +458,12 @@
         try {
             var last = Lampa.Controller.enabled().name;
             Lampa.Select.show({
-                title: 'Файл не воспроизводится',
-                subtitle: (reason || 'Кодек не поддерживается веб-плеером') + '. Как смотреть?',
+                title: T('Файл не воспроизводится'),
+                subtitle: (reason || T('Кодек не поддерживается веб-плеером')) + '. ' + T('Как смотреть?'),
                 items: [
-                    { title: '⚡ Сжатие на сервере (H.264)', abr: true },
-                    { title: 'Внешний плеер (без сжатия)', ext: true },
-                    { title: 'Отмена' }
+                    { title: T('⚡ Сжатие на сервере (H.264)'), abr: true },
+                    { title: T('Внешний плеер (без сжатия)'), ext: true },
+                    { title: T('Отмена') }
                 ],
                 onSelect: function (item) {
                     try { Lampa.Select.close(); } catch (e) {}
@@ -539,10 +552,10 @@
             var main10 = ['hvc1.2.4.L120.90', 'hev1.2.4.L120.90'];  // Main10 (10-bit / HDR)
             if (probeIsTenBit(v)) {
                 if (!_hevcUndecodable(main10)) return null;                          // есть Main10-декодер -> играем
-                return hdrScreen() ? 'HEVC 10-bit/HDR не декодируется этим браузером' : 'HEVC 10-bit не декодируется этим браузером';
+                return hdrScreen() ? T('HEVC 10-bit/HDR не декодируется этим браузером') : T('HEVC 10-bit не декодируется этим браузером');
             }
             if (!_hevcUndecodable(main8.concat(main10))) return null;                // 8-бит: любой HEVC-декодер сойдёт
-            return 'HEVC (H.265) не декодируется этим браузером';
+            return T('HEVC (H.265) не декодируется этим браузером');
         } catch (e) { return null; }                                                // любая неожиданность -> играем
     }
     function releaseGstTask(id) {                                                    // освободить неиспользуемую /gst/ задачу
@@ -698,14 +711,14 @@
                 setTimeout(function () {
                     try { Lampa.Player.close(); } catch (er) {}
                     disarmFallback();
-                    offerAbrOrExternal(toPlaySource(e.data.url), e.data, 'AVI не воспроизводится в веб-плеере');
+                    offerAbrOrExternal(toPlaySource(e.data.url), e.data, T('AVI не воспроизводится в веб-плеере'));
                 }, 10);
                 return;
             }
 
             e.abort()
 
-            setTimeout(() => {
+            setTimeout(function () {
                 Lampa.Player.close();
 
                 // [FIX #3] «Назад» во время «Получение списка аудио…» -> помечаем отмену: колбэк /gst/add (до 40с)
@@ -717,7 +730,7 @@
 
                 function _gstAdd() {
                 Lampa.Loading.start(function () { _cancelled = true; },
-                    _addAttempt === 0 ? 'Получение потока…' : ('Буферизация торрента… ' + (_addAttempt + 1) + '/6'));
+                    _addAttempt === 0 ? T('Получение потока…') : T('Буферизация торрента… {n} из 6', { n: _addAttempt + 1 }));
 
                 var network = new Lampa.Reguest();
                 network.timeout(40000);
@@ -876,7 +889,8 @@
                     var last_controller = Lampa.Controller.enabled().name
 
                     Lampa.Select.show({
-                        title: 'Выберите аудиодорожку',
+                        id: 'gst_audio', // AutoSearch answers this window itself; its title is in the viewer's language
+                        title: T('Выберите аудиодорожку'),
                         items: items,
                         onSelect: function (item) {
                             Lampa.Select.close();
@@ -903,7 +917,7 @@
                 }, function (error) {
                     Lampa.Loading.stop();
                     // причина отказа приходит телом ответа сервера (502)
-                    var reason = 'Файл не удаётся открыть';
+                    var reason = '';   // пусто = сервер причины не назвал: по ней решаем, поэтому слова для зрителя только в самом конце
                     try {
                         var t = error && (error.responseText || (typeof error === 'string' ? error : error.message));
                         if (t && String(t).trim() && String(t).length < 300) reason = String(t).trim();
@@ -911,7 +925,7 @@
                     // «probe»/таймаут = холодный торрент ещё буферизуется -> ретрай (до 5 раз с ростом паузы);
                     // постоянные причины (нет аудио / контейнер / кодек) -> сразу внешний плеер с понятным текстом.
                     if (_addAttempt < 5 && gstTransientProbe(reason)) { _addAttempt++; setTimeout(function () { if (!_cancelled) _gstAdd(); }, 6000 + _addAttempt * 2000); return; }
-                    offerExternal(src, e.data, gstReadableReason(reason));
+                    offerExternal(src, e.data, reason ? gstReadableReason(reason) : T('Файл не удаётся открыть'));
                 });
                 }   // ===== конец _gstAdd =====
                 _gstAdd();
@@ -994,8 +1008,8 @@
             var title = (data && (data.title || (data.card && (data.card.title || data.card.name)))) || '';
             var payload = { url: u, title: title, timeline: data && data.timeline, subtitles: data && data.subtitle };
             if (window.AndroidJS && typeof AndroidJS.openPlayer === 'function') AndroidJS.openPlayer(u, JSON.stringify(payload));
-            else Lampa.Noty.show('Внешний плеер доступен только в приложении Lampa');
-        } catch (e) { try { Lampa.Noty.show('Не удалось открыть внешний плеер'); } catch (er) {} }
+            else Lampa.Noty.show(T('Внешний плеер доступен только в приложении Lampa'));
+        } catch (e) { try { Lampa.Noty.show(T('Не удалось открыть внешний плеер')); } catch (er) {} }
     }
     function offerExternal(directTs, data, reason) {
         if (_fbOffered) return; _fbOffered = true;
@@ -1004,15 +1018,15 @@
         if (!(window.AndroidJS && typeof AndroidJS.openPlayer === 'function')) {
             try { Lampa.Loading.stop(); } catch (e) {}
             try { Lampa.Player.close(); } catch (e) {}
-            try { Lampa.Noty.show((reason || 'Кодек не поддерживается') + '. В браузере он не декодируется — откройте на ТВ или в приложении Lampa (там декодирует железо устройства).'); } catch (e) {}
+            try { Lampa.Noty.show((reason || T('Кодек не поддерживается')) + '. ' + T('В браузере он не декодируется — откройте на ТВ или в приложении Lampa (там декодирует железо устройства).')); } catch (e) {}
             return;
         }
         try {
             var last = Lampa.Controller.enabled().name;
             Lampa.Select.show({
-                title: 'Внешний плеер',
-                subtitle: (reason || 'Кодек не поддерживается веб-плеером') + ' — открыть напрямую в стороннем плеере? (нативное декодирование)',
-                items: [{ title: 'Открыть во внешнем плеере', ext: true }, { title: 'Отмена' }],
+                title: T('Внешний плеер'),
+                subtitle: (reason || T('Кодек не поддерживается веб-плеером')) + '. ' + T('Открыть напрямую в стороннем плеере? Там декодирует само устройство.'),
+                items: [{ title: T('Открыть во внешнем плеере'), ext: true }, { title: T('Отмена') }],
                 onSelect: function (item) {
                     try { Lampa.Select.close(); } catch (e) {}
                     if (item.ext) { try { Lampa.Player.close(); } catch (e) {} launchExternal(directTs, data); }
@@ -1046,12 +1060,12 @@
         try {
             var last = Lampa.Controller.enabled().name;
             Lampa.Select.show({
-                title: 'HDR видео',
-                subtitle: 'HDR поддерживается только во внешнем плеере — там его декодирует железо устройства (ТВ/приставка) и HDR сохраняется. Встроенный веб-плеер покажет в SDR и может не запуститься. Где смотреть?',
+                title: T('HDR видео'),
+                subtitle: T('HDR поддерживается только во внешнем плеере — там его декодирует железо устройства (ТВ/приставка) и HDR сохраняется. Встроенный веб-плеер покажет в SDR и может не запуститься. Где смотреть?'),
                 items: [
-                    { title: 'Внешний плеер — HDR (рекомендуется)', ext: true },
-                    { title: 'Встроенный плеер — SDR', inner: true },
-                    { title: 'Отмена' }
+                    { title: T('Внешний плеер — HDR (рекомендуется)'), ext: true },
+                    { title: T('Встроенный плеер — SDR'), inner: true },
+                    { title: T('Отмена') }
                 ],
                 onSelect: function (item) {
                     try { Lampa.Select.close(); } catch (e) {}
@@ -1086,8 +1100,8 @@
                 var ct = v.currentTime || 0;
                 if (ct > lastT + 0.05) { lastT = ct; lastProgress = Date.now(); }              // реальный прогресс воспроизведения
                 if (ct > 1 && v.readyState >= 2 && !v.error) { disarmFallback(); return; }     // реально пошло — снять
-                if (v.error) { offerAbrOrExternal(directTs, data, 'Браузер не смог декодировать кодек'); return; }             // ошибка декодера
-                if (Date.now() - lastProgress > 30000) { offerExternal(directTs, data, 'Воспроизведение не началось за 30 секунд'); return; } // 30с без прогресса
+                if (v.error) { offerAbrOrExternal(directTs, data, T('Браузер не смог декодировать кодек')); return; }             // ошибка декодера
+                if (Date.now() - lastProgress > 30000) { offerExternal(directTs, data, T('Воспроизведение не началось за 30 секунд')); return; } // 30с без прогресса
             } catch (e) {}
         }, 2000);
     }
@@ -1160,7 +1174,7 @@
         clearStallWatch();
         if (_recoverN >= 3) {                 // не зацикливаться
             try { console.log('[lampac gst] застой: восстановление не помогло (3x) -> внешний плеер'); } catch (e) {}
-            offerExternal(_gstRecover.src, _gstRecover.data, 'Воспроизведение зависло');
+            offerExternal(_gstRecover.src, _gstRecover.data, T('Воспроизведение зависло'));
             return;
         }
         _recoverN++;
@@ -1171,7 +1185,7 @@
             var json = typeof response === 'string' ? JSON.parse(response) : response;
             // [FIX #3] плеер закрыли за время пересоздания (до 40с) -> не переоткрывать, освободить задачу
             if (_playerClosed) { try { if (json && json.id) releaseGstTask(json.id); } catch (e) {} return; }
-            if (!json || !json.id || !json.hls) { offerExternal(rec.src, rec.data, 'Не удалось перезапустить поток'); return; }
+            if (!json || !json.id || !json.hls) { offerExternal(rec.src, rec.data, T('Не удалось перезапустить поток')); return; }
             taskId = json.id;
             var d = rec.data;
             d.url_orig = rec.src;
@@ -1184,7 +1198,7 @@
             armStallWatch(rec.src, rec.audioIndex, d);       // перевзвести на свежей задаче
             armAutoplayUnblock();
             armManifestRetry(rec.src, rec.audioIndex, d);    // если и эта попытка не стартует за 7с — следующая (до 3)
-        }, function () { offerExternal(rec.src, rec.data, 'Не удалось перезапустить поток'); });
+        }, function () { offerExternal(rec.src, rec.data, T('Не удалось перезапустить поток')); });
     }
 
     // ===== Авто-ретрай при «холодном» торренте =====
@@ -1227,7 +1241,7 @@
         if (_muteHint) return;
         try {
             var b = document.createElement('div');
-            b.textContent = '🔇 Нажмите для звука';
+            b.textContent = T('🔇 Нажмите для звука');
             b.style.cssText = 'position:fixed;bottom:5em;left:50%;transform:translateX(-50%);z-index:99999;padding:.5em 1.1em;border-radius:2em;' +
                 'font-family:sans-serif;font-size:1.15em;font-weight:600;color:#fff;background:rgba(0,0,0,.72);box-shadow:0 2px 12px rgba(0,0,0,.5);pointer-events:none;';
             document.body.appendChild(b); _muteHint = b;
@@ -1574,28 +1588,6 @@
         } catch (e) { return false; }
     }
 
-    // Android в браузере: Lampa на нажатие файла раздачи отвечает «установите Lampa APK» (сам браузер MKV не потянет).
-    // Здесь поток готовит сервер. Проверка в Lampa: «не наше приложение и Torserver.gstWork() == false» - на время
-    // самого нажатия отвечаем ей «да»; остальным, кто спрашивает gstWork (адреса потоков, статистика), - как было.
-    function allowAndroidBrowser() {
-        var ts = Lampa.Torserver, pressed = false;
-        if (!ts || typeof ts.gstWork !== 'function') return;
-        if (!/android/i.test(navigator.userAgent) || Lampa.Platform.is('android') || !webPlayer()) return;
-        var gstWork = ts.gstWork;
-        ts.gstWork = function () { return pressed || gstWork.apply(this, arguments); };
-        Lampa.Listener.follow('torrent_file', function (e) {
-            try {
-                if (!e || e.type !== 'render' || !e.item || !e.item[0]) return;
-                e.item.on('hover:enter', function () {
-                    pressed = true;
-                    setTimeout(function () { pressed = false; }, 0);
-                });
-                var list = $._data(e.item[0], 'events')['hover:enter'];
-                list.unshift(list.pop());   // раньше обработчика Lampa
-            } catch (x) {}
-        });
-    }
-
     if (!window.lampac_transcoding_plugin) {
         window.lampac_transcoding_plugin = true;
         installHlsHook();
@@ -1614,7 +1606,6 @@
         Lampa.Player.listener.follow('destroy', function () { _gstTracksSeq++; _gstSwitchSeq++; stopGstSwitch(); _gstSwitchSeek = 0; _gstList = null; _gstSubs = null; _gstKeepSub = -1; });
         // fork: API для abr.js (⚡ сжатие): «Оригинал» MKV-торрента идёт через /gst/ с выбранной дорожкой
         window.lampac_gst = { wants: gstWants, startUrl: gstStartUrl };
-        try { allowAndroidBrowser(); } catch (e) {}
 
         // Красивый плейлист серий (кадр + прогресс) при открытии панели «Плейлист».
         if (typeof Lampa.Select !== 'undefined' && Lampa.Select.listener && Lampa.Select.listener.follow) {

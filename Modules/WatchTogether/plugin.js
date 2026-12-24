@@ -19,6 +19,14 @@
   var LOBBY_CHANNEL = "lparty-lobby-v1";
   var ROOM_PREFIX = "lparty-r-";
 
+  function slavic(n, one, few, many) {
+    var d = n % 10;
+    var h = n % 100;
+    return (
+      n + (d === 1 && h !== 11 ? one : d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many)
+    );
+  }
+
   var _rawLang = (Lampa.Storage.get("language") || "en").toLowerCase();
   var i18n = {
     uk: {
@@ -115,6 +123,189 @@
       left_ok: "Ви покинули кімнату",
       notice_hold: "Пауза - чекаємо, поки всі завантажать буфер",
       notice_go: "Усі готові - продовжуємо",
+      room_word: "Кімната",
+      wait_connect: "Підключаємося до кімнати…",
+      wait_host: "Чекаємо на ведучого…",
+      wait_video: "Завантажуємо відео…",
+      wait_sync: "Наздоганяємо інших…",
+      room_gone: "Кімнату закрито або не знайдено",
+      create_title: "Нова кімната",
+      opt_public: "Відкрита кімната",
+      opt_public_descr: "Її побачать усі у списку кімнат",
+      opt_all: "Керують усі",
+      opt_all_descr:
+        "Пауза, перемотування та серії в усіх глядачів. Вимкнено — керуєте лише ви",
+      create_go: "Створити кімнату",
+      create_for: function (t) {
+        return "Створити кімнату: " + t;
+      },
+      create_hint: "Увімкніть фільм і натисніть «Дивитися разом» у плеєрі",
+      public_rooms: "Відкриті кімнати",
+      ctl_by: function (n) {
+        return "Керує " + n;
+      },
+      ctl_got: "Вам передали керування",
+      ctl_to: function (n) {
+        return "Тепер керує " + n;
+      },
+      ctl_all_on: "Тепер керують усі",
+      ctl_all_off: function (n) {
+        return "Тепер керує лише " + n;
+      },
+      ctl_away: function (n) {
+        return n + " перепідключається…";
+      },
+      ctl_host: "ведучий",
+      state_playing: "дивляться",
+      state_paused: "на паузі",
+      joined_room: function (n, c) {
+        return "Ви в кімнаті «" + n + "»" + (c ? " · " + c : "");
+      },
+      wait_tap: "Натисніть, щоб дивитися",
+      login_first: "Увійдіть в акаунт, щоб дивитися разом",
+      mode_all: "Керують усі",
+      viewers: function (n) {
+        return slavic(n, " глядач", " глядачі", " глядачів");
+      },
+    },
+    be: {
+      menu_title: "WatchTogether",
+      settings_title: "WatchTogether",
+      param_show_head: "Паказваць WatchTogether на галоўнай",
+      param_show_head_descr:
+        "Кнопка WatchTogether у верхняй панэлі галоўнага экрана.",
+      param_name: "Імя карыстальніка",
+      param_name_descr:
+        "Як вас будуць бачыць у пакоях. Калі ачысціць - будзе створана выпадковае імя.",
+      param_use_pwd: "Выкарыстоўваць пароль",
+      param_use_pwd_descr:
+        "Пытацца пароль пры стварэнні пакоя і падстаўляць у свае пакоі.",
+      param_pwd: "Пароль па змаўчанні",
+      param_pwd_descr: "Будзе выкарыстаны пры стварэнні пакояў з паролем.",
+      param_publish: "Паказваць пакой у спісе",
+      param_publish_descr:
+        "Выключыце, каб у ваш пакой можна было ўвайсці толькі па кодзе.",
+      param_relay: "Адрас рэле",
+      param_relay_descr: "WebSocket-рэле. Па змаўчанні " + DEFAULT_RELAY,
+      param_invite: "Адрас запрашэння",
+      param_invite_descr:
+        "Базавая спасылка для QR-кода. Па змаўчанні " + DEFAULT_INVITE,
+      head_title: "Глядзім разам",
+      room_word: "Пакой",
+      create_btn: "Стварыць пакой па спасылцы",
+      join_code_btn: "Увайсці па кодзе пакоя",
+      full_card_btn: "Глядзець разам з сябрамі",
+      settings_open_rooms: "Адкрыць спіс пакояў",
+      settings_open_rooms_descr:
+        "Паказвае спіс даступных пакояў і дазваляе стварыць свой",
+      empty_list: "Адкрытых пакояў няма",
+      searching: "Пошук пакояў...",
+      input_url: "Спасылка на паток (m3u8 / mp4)",
+      input_room_name: "Назва пакоя",
+      input_password: "Пароль пакоя",
+      input_join_password: "Увядзіце пароль пакоя",
+      input_room_code: "Код пакоя",
+      connecting: "Падключэнне...",
+      create_fail: "Не атрымалася стварыць пакой",
+      create_ok: function (n) {
+        return 'Пакой "' + n + '" створаны';
+      },
+      room_code: function (c) {
+        return "Код пакоя: " + c;
+      },
+      join_ok: function (n) {
+        return 'Вы ўвайшлі ў пакой "' + n + '"';
+      },
+      no_room: "Пакой не знойдзены або няправільны пароль",
+      no_stream: "У гэтым пакоі няма патоку",
+      kicked: "Вы ўвайшлі ў пакой з іншай прылады",
+      host_left: "Вядучы пакінуў пакой - прагляд завершаны",
+      net_err: "Памылка сеткі",
+      need_url: "Не зададзена спасылка на паток",
+      publish_needs_pwd: "Няма ў адкрытым спісе: доступ толькі па кодзе",
+      create_from_player: "Падзяліцца апошнім патокам",
+      pending_share:
+        "Запусціце прайграванне - пакой будзе створаны аўтаматычна",
+      label_owner: "Вядучы",
+      label_members: "Гледачоў",
+      badge_room: "Пакой",
+      badge_viewers: "Гледачоў",
+      notice_joined: function (n) {
+        return n + " далучыўся";
+      },
+      notice_left: function (n) {
+        return n + " пакінуў пакой";
+      },
+      notice_paused: function (n) {
+        return n + " паставіў паўзу";
+      },
+      notice_resumed: function (n) {
+        return n + " працягнуў прагляд";
+      },
+      notice_seeked: function (n) {
+        return n + " перамотаў";
+      },
+      notice_host_changed: function (n) {
+        return "Новы вядучы: " + n;
+      },
+      player_create_descr: "Стварыць пакой з гэтым патокам",
+      player_qr_descr: "Паказаць QR-код, каб запрасіць сяброў",
+      qr_title: "Далучыцца да пакоя",
+      qr_hint: "Навядзіце камеру тэлефона",
+      qr_copy: "Скапіяваць спасылку",
+      qr_share: "Падзяліцца",
+      qr_copied: "Спасылка скапіявана",
+      qr_copy_fail: "Не атрымалася скапіяваць спасылку",
+      already_in_room: function (n) {
+        return 'Вы ўжо ў пакоі "' + n + '"';
+      },
+      leave_btn: "Пакінуць пакой",
+      left_ok: "Вы пакінулі пакой",
+      notice_hold: "Паўза - чакаем, пакуль усе загрузяць буфер",
+      notice_go: "Усе гатовыя - працягваем",
+      wait_connect: "Падключаемся да пакоя…",
+      wait_host: "Чакаем вядучага…",
+      wait_video: "Загружаем відэа…",
+      wait_sync: "Даганяем астатніх…",
+      room_gone: "Пакой закрыты або не знойдзены",
+      create_title: "Новы пакой",
+      opt_public: "Адкрыты пакой",
+      opt_public_descr: "Яго ўбачаць усе ў спісе пакояў",
+      opt_all: "Кіруюць усе",
+      opt_all_descr:
+        "Паўза, перамотка і серыі ва ўсіх гледачоў. Выключана — кіруеце толькі вы",
+      create_go: "Стварыць пакой",
+      create_for: function (t) {
+        return "Стварыць пакой: " + t;
+      },
+      create_hint: "Уключыце фільм і націсніце «Глядзець разам» у плэеры",
+      public_rooms: "Адкрытыя пакоі",
+      ctl_by: function (n) {
+        return "Кіруе " + n;
+      },
+      ctl_got: "Вам перадалі кіраванне",
+      ctl_to: function (n) {
+        return "Цяпер кіруе " + n;
+      },
+      ctl_all_on: "Цяпер кіруюць усе",
+      ctl_all_off: function (n) {
+        return "Цяпер кіруе толькі " + n;
+      },
+      ctl_away: function (n) {
+        return n + " перападключаецца…";
+      },
+      ctl_host: "вядучы",
+      state_playing: "глядзяць",
+      state_paused: "на паўзе",
+      joined_room: function (n, c) {
+        return "Вы ў пакоі «" + n + "»" + (c ? " · " + c : "");
+      },
+      wait_tap: "Націсніце, каб глядзець",
+      login_first: "Увайдзіце ва ўліковы запіс, каб глядзець разам",
+      mode_all: "Кіруюць усе",
+      viewers: function (n) {
+        return slavic(n, " глядач", " гледачы", " гледачоў");
+      },
     },
     en: {
       menu_title: "WatchTogether",
@@ -388,16 +579,7 @@
       login_first: "Войдите в аккаунт, чтобы смотреть вместе",
       mode_all: "Управляют все",
       viewers: function (n) {
-        var d = n % 10;
-        var h = n % 100;
-        return (
-          n +
-          (d === 1 && h !== 11
-            ? " зритель"
-            : d >= 2 && d <= 4 && (h < 12 || h > 14)
-              ? " зрителя"
-              : " зрителей")
-        );
+        return slavic(n, " зритель", " зрителя", " зрителей");
       },
     },
   };
@@ -806,7 +988,7 @@
       function (value) {
         restoreController();
         done(value);
-      },
+      }
     );
   }
 
@@ -929,7 +1111,7 @@
       ROOM_PREFIX +
       sha256hex((roomId || "").toUpperCase() + "|" + (password || "")).substr(
         0,
-        24,
+        24
       )
     );
   }
@@ -1060,7 +1242,7 @@
         console.log(
           "[WatchTogether] ws close",
           self.channel,
-          self.closed ? "(by us)" : "(remote)",
+          self.closed ? "(by us)" : "(remote)"
         );
         self.uid = null;
         self.members = [];
@@ -1298,7 +1480,7 @@
       lastRoomSync.state,
       lastRoomSync.position,
       lastRoomSync.atServerTime,
-      true,
+      true
     );
     setTimeout(function () {
       isSystemSyncing = false;
@@ -1420,7 +1602,7 @@
       burstTimers.push(
         setTimeout(function () {
           if (room && room.alive()) roomSend({ t: "ping" });
-        }, n * PING_BURST_MS),
+        }, n * PING_BURST_MS)
       );
   }
 
@@ -1438,7 +1620,7 @@
         if (now - echoPending[key] > ECHO_TIMEOUT_MS) {
           console.log(
             "[WatchTogether]",
-            lplog("echo watchdog timeout - forcing reconnect"),
+            lplog("echo watchdog timeout - forcing reconnect")
           );
           echoPending = {};
           try {
@@ -1499,7 +1681,7 @@
           function () {
             if (lobbyHost && inRoom) lobbyHost.send({ t: "ad", r: ad });
           },
-          Math.floor(Math.random() * 350) + 50,
+          Math.floor(Math.random() * 350) + 50
         );
       },
     });
@@ -1721,7 +1903,7 @@
       if (r.title && r.title !== r.name) line2.push(safe(r.title));
       if (r.managed)
         line2.push(
-          safe(r.mode === "all" ? T.mode_all : T.ctl_by(r.controller || T.ctl_host)),
+          safe(r.mode === "all" ? T.mode_all : T.ctl_by(r.controller || T.ctl_host))
         );
       else if (r.owner) line2.push(T.label_owner + ": " + safe(r.owner));
       line2.push(T.viewers(r.members || 0));
@@ -1823,7 +2005,7 @@
 
     if (inRoom) {
       Lampa.Noty.show(
-        T.already_in_room(currentRoomName || currentRoomId || ""),
+        T.already_in_room(currentRoomName || currentRoomId || "")
       );
       return;
     }
@@ -1921,7 +2103,7 @@
     if ((inRoom || joining) && !playerIsOpen()) {
       console.log(
         "[WatchTogether]",
-        lplog("stale room detected (player closed) - leaving"),
+        lplog("stale room detected (player closed) - leaving")
       );
       leaveRoom(true);
       return true;
@@ -1952,8 +2134,8 @@
     if (!url || !currentRoomId || url.search(/[?&]room=/) !== -1) return url;
     var data = btoa(
       unescape(
-        encodeURIComponent(currentRoomId + ":" + (currentRoomPassword || "")),
-      ),
+        encodeURIComponent(currentRoomId + ":" + (currentRoomPassword || ""))
+      )
     );
     return (
       url +
@@ -2005,14 +2187,14 @@
     console.log(
       "[WatchTogether] android player: room",
       roomId,
-      "handed to player, no relay socket from lampa",
+      "handed to player, no relay socket from lampa"
     );
 
     closeSettings();
     playRoomStream(
       currentRoomMeta.url,
       currentRoomMeta.title || currentRoomName,
-      currentRoomMeta.poster,
+      currentRoomMeta.poster
     );
   }
 
@@ -2041,7 +2223,7 @@
         if (joinTimer) clearTimeout(joinTimer);
         joinTimer = setTimeout(
           failJoin,
-          opts.link ? JOIN_EMPTY_LINK_MS : JOIN_EMPTY_TIMEOUT_MS,
+          opts.link ? JOIN_EMPTY_LINK_MS : JOIN_EMPTY_TIMEOUT_MS
         );
       }
     });
@@ -2141,9 +2323,9 @@
       roomManaged
         ? T.joined_room(
             currentRoomName,
-            roomController === pid ? "" : roomMode === "all" ? T.mode_all : T.ctl_by(controllerLabel()),
+            roomController === pid ? "" : roomMode === "all" ? T.mode_all : T.ctl_by(controllerLabel())
           )
-        : T.join_ok(currentRoomName),
+        : T.join_ok(currentRoomName)
     );
 
     closeSettings();
@@ -2153,7 +2335,7 @@
       playRoomStream(
         currentRoomMeta.url,
         currentRoomMeta.title || currentRoomName,
-        currentRoomMeta.poster || "",
+        currentRoomMeta.poster || ""
       );
     });
   }
@@ -2234,7 +2416,7 @@
         askRoomPassword(seed, function () {
           createRoom(seed, false);
         });
-      },
+      }
     );
   }
 
@@ -2251,7 +2433,7 @@
       function (pwd) {
         seed.password = pwd || "";
         done();
-      },
+      }
     );
   }
 
@@ -2264,7 +2446,7 @@
 
     if (inRoom) {
       Lampa.Noty.show(
-        T.already_in_room(currentRoomName || currentRoomId || ""),
+        T.already_in_room(currentRoomName || currentRoomId || "")
       );
       return;
     }
@@ -2323,7 +2505,7 @@
       if (!seed.quiet)
         Lampa.Noty.show(
           [T.create_ok(currentRoomName), T.room_code(id)].join("<br>"),
-          { time: 8000 },
+          { time: 8000 }
         );
 
       var vid = getVideo();
@@ -2334,7 +2516,7 @@
         if (hostAlreadyPlaying)
           console.log(
             "[WatchTogether]",
-            lplog("player was expected open but is not - starting it"),
+            lplog("player was expected open but is not - starting it")
           );
 
         closeSettings();
@@ -2342,7 +2524,7 @@
         playRoomStream(
           currentRoomMeta.url,
           currentRoomMeta.title || currentRoomName,
-          currentRoomMeta.poster || "",
+          currentRoomMeta.poster || ""
         );
       }
     });
@@ -2467,7 +2649,7 @@
       console.log(
         "[WatchTogether] hello from",
         m.u,
-        reconnected ? "(reconnect)" : "(new)",
+        reconnected ? "(reconnect)" : "(new)"
       );
 
       // a managed room never stops for a newcomer: it catches up behind its waiting screen
@@ -2479,7 +2661,7 @@
           roomSend({ t: "me", n: getDisplayName() });
           if (iAmHost()) sendHostState();
         },
-        Math.floor(Math.random() * 250) + 50,
+        Math.floor(Math.random() * 250) + 50
       );
       updateRoomBadge();
       return;
@@ -2612,7 +2794,7 @@
           console.log(
             "[WatchTogether]",
             "act seek deferred, target",
-            target.toFixed(2),
+            target.toFixed(2)
           );
         }
       }
@@ -2659,7 +2841,7 @@
       Lampa.Noty.show(roomController === pid ? T.ctl_got : T.ctl_to(controllerLabel()));
     } else if (known && roomMode !== prevMode) {
       Lampa.Noty.show(
-        roomMode === "all" ? T.ctl_all_on : T.ctl_all_off(controllerLabel()),
+        roomMode === "all" ? T.ctl_all_on : T.ctl_all_off(controllerLabel())
       );
     } else if (why === "away" && roomController !== pid) {
       Lampa.Noty.show(T.ctl_away(controllerLabel()));
@@ -2803,8 +2985,8 @@
     try {
       return btoa(
         unescape(
-          encodeURIComponent(currentRoomId + ":" + (currentRoomPassword || "")),
-        ),
+          encodeURIComponent(currentRoomId + ":" + (currentRoomPassword || ""))
+        )
       );
     } catch (err) {
       return "";
@@ -2816,7 +2998,7 @@
       "[WatchTogether]",
       "start room stream via",
       playerLaunch,
-      url ? url.substr(0, 60) : "",
+      url ? url.substr(0, 60) : ""
     );
 
     if (Lampa.Player.runas) Lampa.Player.runas(playerLaunch);
@@ -2890,7 +3072,7 @@
       console.log(
         "[WatchTogether]",
         "hold: buffer stopped growing at",
-        ahead.toFixed(2) + "s - accepting",
+        ahead.toFixed(2) + "s - accepting"
       );
       return true;
     }
@@ -2902,7 +3084,7 @@
         "hold: nudging loader, ahead=" +
           ahead.toFixed(2) +
           " pos=" +
-          (vid.currentTime || 0).toFixed(2),
+          (vid.currentTime || 0).toFixed(2)
       );
       setExpectedSeek(holdPosition);
       vid.currentTime = holdPosition + 0.05;
@@ -3047,7 +3229,7 @@
     holdReadySent = true;
     console.log(
       "[WatchTogether]",
-      "hold: ready sent, ahead=" + bufferedAhead(vid, holdPosition).toFixed(2),
+      "hold: ready sent, ahead=" + bufferedAhead(vid, holdPosition).toFixed(2)
     );
   }
 
@@ -3099,7 +3281,7 @@
     if (Date.now() > pendingAct.until) {
       console.log(
         "[WatchTogether]",
-        "act seek given up after " + PENDING_ACT_MAX_MS + "ms",
+        "act seek given up after " + PENDING_ACT_MAX_MS + "ms"
       );
       pendingAct = null;
       return;
@@ -3109,7 +3291,7 @@
     if (lastUserActionTime > pendingAct.at) {
       console.log(
         "[WatchTogether]",
-        "act seek dropped, superseded by local action",
+        "act seek dropped, superseded by local action"
       );
       pendingAct = null;
       return;
@@ -3168,7 +3350,7 @@
       console.log(
         "[WatchTogether]",
         "seek ignored, position barely moved",
-        (vid.currentTime || 0).toFixed(2),
+        (vid.currentTime || 0).toFixed(2)
       );
       return;
     }
@@ -3183,7 +3365,7 @@
       console.log(
         "[WatchTogether]",
         "seek broadcast deferred at",
-        (vid.currentTime || 0).toFixed(2),
+        (vid.currentTime || 0).toFixed(2)
       );
       // debounce, not a periodic flush: a long scrub must end in ONE extra broadcast,
       // not one every SEEK_BROADCAST_MIN_MS - each of those costs everyone a hard seek
@@ -3326,7 +3508,7 @@
             "hard seek",
             vid.currentTime.toFixed(2),
             "->",
-            target.toFixed(2),
+            target.toFixed(2)
           );
           setExpectedSeek(target);
           vid.currentTime = target;
@@ -3334,7 +3516,7 @@
           console.log(
             "[WatchTogether]",
             "hard seek skipped (cooldown), drift",
-            absDiff.toFixed(2),
+            absDiff.toFixed(2)
           );
         }
       } else if (force && state === "paused" && absDiff > 0.05) {
@@ -3353,7 +3535,7 @@
         var raw = diff * SYNC_RATE_GAIN;
         var offset = Math.max(
           -SYNC_MAX_RATE_OFFSET,
-          Math.min(SYNC_MAX_RATE_OFFSET, raw),
+          Math.min(SYNC_MAX_RATE_OFFSET, raw)
         );
         var newRate = roomSpeed - offset;
         if (Math.abs(vid.playbackRate - newRate) > 0.005)
@@ -3403,7 +3585,7 @@
       else if (roomAliveAt && Date.now() - roomAliveAt > ROOM_ORPHAN_MS) {
         console.log(
           "[WatchTogether]",
-          lplog("room without player - auto leave"),
+          lplog("room without player - auto leave")
         );
         leaveRoom(true);
       }
@@ -3447,7 +3629,7 @@
       var expected = expectedPositionNow(
         targetInitialState.state,
         targetInitialState.position,
-        targetInitialState.atServerTime,
+        targetInitialState.atServerTime
       );
       if (Math.abs(vid.currentTime - expected) > 1) {
         setExpectedSeek(expected);
@@ -3489,7 +3671,7 @@
       console.log(
         "[WatchTogether]",
         "buffering start at",
-        (vid.currentTime || 0).toFixed(2),
+        (vid.currentTime || 0).toFixed(2)
       );
     });
     vid.addEventListener("canplay", function () {
@@ -3497,7 +3679,7 @@
         console.log(
           "[WatchTogether]",
           "buffering end at",
-          (vid.currentTime || 0).toFixed(2),
+          (vid.currentTime || 0).toFixed(2)
         );
       vid._lp_buffering = false;
     });
@@ -3506,7 +3688,7 @@
         console.log(
           "[WatchTogether]",
           "buffering end at",
-          (vid.currentTime || 0).toFixed(2),
+          (vid.currentTime || 0).toFixed(2)
         );
       vid._lp_buffering = false;
       leadSeekDone();
@@ -3515,7 +3697,7 @@
       console.log(
         "[WatchTogether]",
         "video error",
-        vid.error ? "code " + vid.error.code : "",
+        vid.error ? "code " + vid.error.code : ""
       );
     });
     vid.addEventListener("stalled", function () {
@@ -3564,7 +3746,7 @@
       if (holdActive) {
         console.log(
           "[WatchTogether]",
-          "user started playback during hold - releasing it",
+          "user started playback during hold - releasing it"
         );
         lastUserActionTime = Date.now();
 
@@ -3630,7 +3812,7 @@
           var expected = expectedPositionNow(
             targetInitialState.state,
             targetInitialState.position,
-            targetInitialState.atServerTime,
+            targetInitialState.atServerTime
           );
           if (Math.abs(vid.currentTime - expected) > 1) {
             setExpectedSeek(expected);
@@ -3645,7 +3827,7 @@
         console.log(
           "[WatchTogether]",
           "own seek settled at",
-          (vid.currentTime || 0).toFixed(2),
+          (vid.currentTime || 0).toFixed(2)
         );
         clearExpectedSeek();
         lastKnownPosition = vid.currentTime || 0;
@@ -3738,7 +3920,7 @@
         '<div class="watchtogether-room-badge" style="position:relative;display:inline-block;margin-left:15px;padding:4px 12px;background:rgba(255,255,255,0.15);border-radius:6px;font-size:0.85em;color:#fff;cursor:pointer;">' +
           '<span class="watchtogether-room-badge-text"></span>' +
           '<div class="watchtogether-debug-panel" style="display:none;position:absolute;top:100%;left:0;margin-top:6px;padding:8px 12px;background:rgba(0,0,0,0.9);border:1px solid rgba(255,255,255,0.25);border-radius:6px;z-index:9999;white-space:nowrap;font-family:monospace;font-size:0.85em;line-height:1.5;text-align:left;color:#fff;"></div>' +
-          "</div>",
+          "</div>"
       );
       badge.on("mouseenter", function () {
         var $p = $(this).find(".watchtogether-debug-panel");
@@ -3786,7 +3968,7 @@
           T.badge_viewers +
           ": <b>" +
           memberCount() +
-          "</b>",
+          "</b>"
       );
   }
 
@@ -4019,7 +4201,7 @@
             playRoomStream(
               currentRoomMeta.url,
               currentRoomMeta.title || currentRoomName,
-              currentRoomMeta.poster || "",
+              currentRoomMeta.poster || ""
             );
         }, 300);
       }
@@ -4142,7 +4324,7 @@
           },
           function () {
             done(legacyCopy(text));
-          },
+          }
         );
         return;
       }
@@ -4260,7 +4442,7 @@
         safe(link) +
         "</div>" +
         actions +
-        "</div>",
+        "</div>"
     );
 
     drawQr(body.find(".watchtogether-qr-code")[0], link);
@@ -4316,7 +4498,7 @@
 
     if (inRoom) {
       Lampa.Noty.show(
-        T.already_in_room(currentRoomName || currentRoomId || ""),
+        T.already_in_room(currentRoomName || currentRoomId || "")
       );
       return;
     }
@@ -4511,7 +4693,7 @@
         encodeURIComponent(token) +
         "&text=" +
         encodeURIComponent(text),
-      { credentials: "omit", cache: "no-store" },
+      { credentials: "omit", cache: "no-store" }
     )
       .then(function (r) {
         return r.json();
@@ -4543,7 +4725,7 @@
             function (err) {
               if (err && err.name === "AbortError") cb(true, "");
               else copy("");
-            },
+            }
           );
           return;
         }
@@ -4566,7 +4748,7 @@
               function (err) {
                 if (err && err.name === "AbortError") cb(true, "");
                 else copy(unlinked ? "Telegram не привязан. " : "");
-              },
+              }
             );
             return;
           }
@@ -4742,7 +4924,7 @@
       mark.append(img.attr("src", media.logo));
     } else
       mark.append(
-        $('<div class="media-loading__title"></div>').text(media.title || T.head_title),
+        $('<div class="media-loading__title"></div>').text(media.title || T.head_title)
       );
     return mark;
   }
@@ -4793,7 +4975,7 @@
           '<div class="media-loading__status"><div class="media-loading__row media-loading__row--main">' +
           '<span class="media-loading__speed"></span>' +
           "</div></div>" +
-          "</div></div>",
+          "</div></div>"
       );
       // the browser held the room's video back (no tap yet on this page): a tap starts it
       waitEl.on("click", function () {
@@ -5004,7 +5186,7 @@
         ", lang: " +
         _rawLang +
         ", name: " +
-        getDisplayName(),
-    ),
+        getDisplayName()
+    )
   );
 })();

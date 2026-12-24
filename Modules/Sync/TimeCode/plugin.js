@@ -1,6 +1,14 @@
 (function() {
   'use strict';
 
+  // The viewer's language: tools/i18n/i18n.js, on our page before any plugin. A Lampa without it reads the Russian text.
+  function T(s, v) {
+    if (window.MxT) return window.MxT.T(s, v);
+    s = s.split('##')[0];
+    for (var k in v) s = s.split('{' + k + '}').join(v[k]);
+    return s;
+  }
+
   var unic_id = Lampa.Storage.get('lampac_unic_id', '');
   if (!unic_id) {
     unic_id = Lampa.Utils.uid(8).toLowerCase();
@@ -324,10 +332,10 @@
         try {
           var name = String(filename || '').replace(/\.(mkv|mp4|avi|ts|m4v|webm)$/i, '');
           var m = name.match(/S(\d{1,2})\s*[._-]?\s*E(\d{1,3})/i);
-          if (m) return 'Сезон ' + parseInt(m[1], 10) + ' · Серия ' + parseInt(m[2], 10);
+          if (m) return T('Сезон {s} · Серия {e}', { s: parseInt(m[1], 10), e: parseInt(m[2], 10) });
           var e = name.match(/(?:^|[^\d])(\d{1,3})(?:[^\d]|$)/); // leading "02 ..." style
           var cleaned = name.replace(/[._]+/g, ' ').replace(/\s+/g, ' ').trim();
-          return cleaned || (e ? 'Серия ' + parseInt(e[1], 10) : String(filename || ''));
+          return cleaned || (e ? T('Серия {e}', { e: parseInt(e[1], 10) }) : String(filename || ''));
         } catch (er) { return String(filename || ''); }
       }
     }, {
@@ -703,6 +711,15 @@
   if (typeof Lampa === 'undefined' || !Lampa.Player || !Lampa.Player.listener) return;
 
   var localhost = '{localhost}';
+
+  // the viewer's language, as above: this half is a plugin of its own
+  function T(s, v) {
+    if (window.MxT) return window.MxT.T(s, v);
+    s = s.split('##')[0];
+    for (var k in v) s = s.split('{' + k + '}').join(v[k]);
+    return s;
+  }
+
   var segments = null;      // normalized { intro, recap, credits, preview } (each {start_sec,end_sec|null}|null) | null
   var fetchGen = 0;         // bumped on every start/destroy; identifies the episode a fetch belongs to
   var markersDrawn = false; // colored timeline markers drawn for the current play
@@ -715,10 +732,10 @@
   // Segment types (TheIntroDB canonical: intro / recap / credits / preview), display order, button label,
   // marker color, the name on the timeline. An older server answered `outro` for the credits — still read.
   var TYPES = [
-    { key: 'intro',   label: 'Пропустить интро',  color: '#3ea6ff', name: 'Заставка' },
-    { key: 'recap',   label: 'Пропустить нарезку', color: '#f5a623', name: 'Пересказ' },
-    { key: 'credits', label: 'Пропустить титры',   color: '#3ddc84', name: 'Титры' },
-    { key: 'preview', label: 'Пропустить превью',  color: '#b06fff', name: 'Превью' }
+    { key: 'intro',   label: T('Пропустить интро'),   set: T('Интро'),   color: '#3ea6ff', name: T('Заставка') },
+    { key: 'recap',   label: T('Пропустить нарезку'), set: T('Нарезка'), color: '#f5a623', name: T('Пересказ') },
+    { key: 'credits', label: T('Пропустить титры'),   set: T('Титры'),   color: '#3ddc84', name: T('Титры') },
+    { key: 'preview', label: T('Пропустить превью'),  set: T('Превью'),  color: '#b06fff', name: T('Превью') }
   ];
 
   // Per-type mode: 'button' (show the skip button, default) | 'auto' (skip automatically) | 'off'.
@@ -728,16 +745,16 @@
   function initSettings() {
     if (!Lampa.SettingsApi) return;
     try {
-      Lampa.SettingsApi.addComponent({ component: 'lampac_skip', name: 'Пропуск заставок и титров',
+      Lampa.SettingsApi.addComponent({ component: 'lampac_skip', name: T('Пропуск заставок и титров'),
         icon: '<svg viewBox="2 2 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.2v11.6l7.6-5.8zM12.6 6.2v11.6l7.6-5.8z"/></svg>' });
       TYPES.forEach(function(t) {
         Lampa.SettingsApi.addParam({
           component: 'lampac_skip',
           param: { name: 'lampac_seg_' + t.key, type: 'select',
-            values: { button: 'Показывать кнопку', auto: 'Пропускать автоматически', off: 'Не показывать' },
+            values: { button: T('Показывать кнопку'), auto: T('Пропускать автоматически'), off: T('Не показывать') },
             "default": 'button' },
-          field: { name: t.label.replace('Пропустить ', '').replace(/^./, function(c){return c.toUpperCase();}),
-            description: 'Что делать с этим сегментом' }
+          field: { name: t.set,
+            description: T('Что делать с этим сегментом') }
         });
       });
     } catch (e) {}
@@ -833,10 +850,10 @@
           } catch (be) {}
         }
       }
-      // Fallback 3: our Russian pretty title "Сезон 9 · Серия 2".
+      // Fallback 3: our own title, "Сезон 9 · Серия 2" in any of the languages it is written in.
       if (!season || !episode) {
         var tt = String(pd.title || '');
-        var ms = tt.match(/Сезон\s*(\d{1,2})/i), me = tt.match(/Сери[яю]\s*(\d{1,3})/i);
+        var ms = tt.match(/(?:Сезон|Season)\s*(\d{1,2})/i), me = tt.match(/(?:Сери[яю]|Серія|Серыя|Episode)\s*(\d{1,3})/i);
         if (ms && !season) season = parseInt(ms[1], 10);
         if (me && !episode) episode = parseInt(me[1], 10);
       }

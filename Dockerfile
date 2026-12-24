@@ -15,6 +15,7 @@ RUN npm ci --no-audit --no-fund --prefix player-ui \
 COPY tools/player-ui player-ui
 COPY tools/movixio-desk movixio-desk
 COPY tools/movixio-ui movixio-ui
+COPY tools/i18n i18n
 RUN npm run build --prefix player-ui \
     && npm run build --prefix movixio-desk \
     && node movixio-ui/build.mjs \
@@ -46,6 +47,7 @@ RUN TREE="$(sed -n 's/.*tree = "\([0-9a-f]\{40\}\)".*/\1/p' ModInit.cs)" \
     && printf '[]' > plugins_black_list.json \
     && printf '%s' "$TREE" > tree
 COPY tools/movixio-brand movixio-brand
+COPY tools/i18n i18n
 COPY tools/player-ui/pwa player-ui/pwa
 RUN node movixio-brand/apply.mjs /out --strict
 

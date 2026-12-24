@@ -4,6 +4,8 @@
 // and the plugins hooked into the player go on as they are; the app decodes what the WebView can't (HEVC and HDR,
 // AC3/E-AC3/DTS/TrueHD sound, every track of an MKV) and gives the small window (picture-in-picture).
 
+import { intl, T } from '../i18n';
+
 declare const Lampa: any;
 
 const W = window as any;
@@ -92,7 +94,7 @@ const LANG3: Record<string, string> = {
 
 let names: any = null;
 
-/** "rus" / "ru" / "ru-RU" -> "Русский"; an unknown code stays as it is; "und" is no language. */
+/** "rus" / "ru" / "ru-RU" -> "Русский" (in the viewer's language); an unknown code stays as it is; "und" is no language. */
 function langName(code: string): string {
   const raw = String(code || '').trim();
   if (!raw || /^(und|unk|mis|zxx|mul)$/i.test(raw)) return '';
@@ -105,7 +107,7 @@ function langName(code: string): string {
       if (s && s !== key) return s;
     } catch (e) { /* no Lang */ }
     try {
-      if (!names && (Intl as any).DisplayNames) names = new (Intl as any).DisplayNames(['ru'], { type: 'language' });
+      if (!names && (Intl as any).DisplayNames) names = new (Intl as any).DisplayNames(intl(), { type: 'language' });
       const s = names && names.of(c);
       if (s && s !== c) return s.charAt(0).toUpperCase() + s.slice(1);
     } catch (e) { /* old WebView */ }
@@ -364,7 +366,7 @@ function make(): any {
       selected: info.on,
       __mx: info,
     };
-    if (!tr.language && !tr.label) tr.name = 'Дорожка ' + (n + 1);
+    if (!tr.language && !tr.label) tr.name = T('Дорожка {n}', { n: n + 1 });
     Object.defineProperty(tr, 'enabled', {
       configurable: true,
       enumerable: true,
@@ -627,10 +629,10 @@ export function initNativeVideo() {
     try {
       Lampa.SettingsApi.addParam({
         component: 'player',
-        param: { name: SETTING, type: 'select', values: { native: 'Приложение (HDR)', web: 'Браузер' }, default: 'native' },
+        param: { name: SETTING, type: 'select', values: { native: T('Приложение (HDR)'), web: T('Браузер') }, default: 'native' },
         field: {
-          name: 'Видео в приложении',
-          description: 'Приложение — картинку рисует Android: HDR, Dolby и DTS звук, все дорожки MKV, картинка в картинке. Браузер — как раньше',
+          name: T('Видео в приложении'),
+          description: T('Приложение — картинку рисует Android: HDR, Dolby и DTS звук, все дорожки MKV, картинка в картинке. Браузер — как раньше'),
         },
       });
     } catch (e) { /* settings api missing */ }

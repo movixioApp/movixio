@@ -73,22 +73,21 @@ html body.mxu.mxu-phone .head__actions {
   margin-left: auto;
 }
 
-/* the canvas keeps two buttons: the account and «вместе» (the film's page: «на ТВ»); the rest is in the tab bar and
-   «Ещё»; the bell shows while something is new */
+/* the canvas keeps two buttons: the account and «вместе»; the rest is in the tab bar and «Ещё»; the bell shows while
+   something is new. «На ТВ», which the canvas has on a film's page, needs Lampa's own server between the devices: we do
+   not use it (it would see who watches what), its window would search for ever */
 html body.mxu.mxu-phone .head__actions > .head__action {
   display: none !important;
 }
 
 html body.mxu.mxu-phone:not(.mxu-full) .head__actions > .head__action.open--localaccount,
 html body.mxu.mxu-phone.mxu-main .head__actions > .head__action[title="WatchTogether"],
-html body.mxu.mxu-phone .head__actions > .head__action.notice--icon.active,
-html body.mxu.mxu-phone.mxu-full .head__actions > .head__action.open--broadcast:not([style*="none"]) {
+html body.mxu.mxu-phone .head__actions > .head__action.notice--icon.active {
   display: flex !important;
 }
 
-/* the canvas's order: «вместе» (on a film: «на ТВ»), then the profile */
-html body.mxu.mxu-phone .head__actions > .head__action[title="WatchTogether"],
-html body.mxu.mxu-phone .head__actions > .head__action.open--broadcast {
+/* the canvas's order: «вместе», then the profile */
+html body.mxu.mxu-phone .head__actions > .head__action[title="WatchTogether"] {
   order: 1;
 }
 
@@ -150,7 +149,7 @@ body.mxu.mxu-phone .items-line__more {
 }
 
 body.mxu.mxu-phone .items-line__more::before {
-  content: "Все";
+  content: var(--mxu-w-all, "Все"); /* the words in the styles: cssWords() puts them in the viewer's language */
   font-size: 14px;
   line-height: 20px;
   font-weight: 500;
@@ -206,7 +205,7 @@ body.mxu.mxu-phone.search--open .navigation-bar.mx-tabbar {
 }
 
 /* the keyboard is up (a phone's browser shrinks the page): the bar steps aside */
-body.mxu.mxu-phone .navigation-bar.mxu-kb {
+html body.mxu.mxu-phone .navigation-bar.mxu-tabbar.mxu-kb {
   display: none !important;
 }
 
@@ -282,6 +281,18 @@ body.mxu.mxu-phone .mxd-tab__label {
   white-space: nowrap;
 }
 
+/* longer words of other languages («Завантаження»): the tabs share the free space, not the whole width */
+@media (max-width: 480px) {
+  html:not([lang="ru"]) body.mxu.mxu-phone.orientation--portrait .navigation-bar .navigation-bar__body.mxu-tabs,
+  html:not([lang="ru"]) body.mxu.mxu-phone.orientation--portrait .navigation-bar .navigation-bar__body.mxd-tabs {
+    grid-template-columns: repeat(5, auto);
+  }
+
+  html:not([lang="ru"]) body.mxu.mxu-phone .full-start-new__buttons > .full-start__button:not(.button--play) {
+    flex: 1 1 auto;
+  }
+}
+
 /* the open tab: a soft red pill */
 body.mxu.mxu-phone .mxu-tab.is-on,
 body.mxu.mxu-phone .mxd-tab.is-on {
@@ -318,7 +329,10 @@ body.mxu.mxu-phone .mxd-tab:not(:nth-child(3)) .mxd-tab__ico > svg {
 body.mxu.mxu-phone .mxd-tab:not(:nth-child(3)) .mxd-tab__ico::before {
   content: "";
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
   background: currentColor;
   -webkit-mask: var(--mxu-tab-ico) center / contain no-repeat;
   mask: var(--mxu-tab-ico) center / contain no-repeat;
@@ -352,16 +366,34 @@ body.mxu.mxu-phone .activity--active .scroll:not(.scroll--horizontal) > .scroll_
 
 /* the main page and a film's start under the header: their page is the whole screen's height, not less the
    header's (Lampa's sizing) */
-body.mxu.mxu-phone.orientation--portrait.mxu-main .activity--active .scroll.layer--wheight,
-body.mxu.mxu-phone.orientation--portrait.mxu-full .activity--active .scroll.layer--wheight {
+body.mxu.mxu-phone.mxu-main .activity--active .scroll.layer--wheight,
+body.mxu.mxu-phone.mxu-full .activity--active .scroll.layer--wheight {
   height: 100vh !important;
   height: 100dvh !important;
+}
+
+/* the other pages begin 18px under the header's top half, not under it, and ended as much above the screen's end */
+body.mxu.mxu-phone:not(.mxu-main):not(.mxu-full) .activity--active .scroll.layer--wheight:not(.scroll--horizontal) {
+  box-sizing: content-box;
+  padding-bottom: 18px;
+}
+
+/* a row goes sideways only: a finger that crossed «Топ-10» pushed it up by its numbers' height and cut the posters */
+body.mxu.mxu-phone .scroll--horizontal {
+  overflow-y: hidden;
 }
 
 /* the hero and a film's picture start at the screen's top edge (Lampa pads its page by 1.5em) */
 body.mxu.mxu-phone.mxu-main .activity--active .scroll:not(.scroll--horizontal) > .scroll__content,
 body.mxu.mxu-phone.mxu-full .activity--active .scroll:not(.scroll--horizontal) > .scroll__content {
   padding-top: 0 !important;
+}
+
+/* «Назад» to a page that is ready: a cut. The one that goes (it stands after the open one) has lost its page's classes by
+   then: it jumped down by the header's height and faded out there */
+body.mxu.mxu-phone .activity--active:not(.activity--load),
+body.mxu.mxu-phone .activity--active:not(.activity--load) ~ .activity:not(.activity--active) {
+  transition: none;
 }
 
 /* no fading at the page's edges: the header and the bar are glass over it */
@@ -685,36 +717,43 @@ body.mxu.mxu-phone .settings.mxu-folder .settings__title {
   display: none !important;
 }
 
+/* as every page's header: a round arrow and the name after it (centred, a long name ran into «‹ Настройки») */
 .mxu-sethead__back {
-  position: relative;
-  z-index: 1;
+  flex: 0 0 40px;
   display: flex;
   align-items: center;
-  gap: 2px;
-  height: 44px;
-  margin: 0;
-  padding: 0 10px 0 2px;
-  border: 0;
-  border-radius: 12px;
-  background: none;
-  color: var(--mxu-accent);
-  font: 16px var(--mxu-text-font);
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin: 0 0 0 12px;
+  padding: 0;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 20px;
+  background: rgba(20, 18, 26, 0.45);
+  color: var(--mxu-text);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
 .mxu-sethead__back > svg {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
+}
+
+/* where it leads: for a screen reader */
+.mxu-sethead__back > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .mxu-sethead__title {
-  position: absolute;
-  left: 50%;
-  top: 11px;
-  max-width: 52%;
-  margin: 0;
-  transform: translateX(-50%);
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0 20px 0 14px;
   font-size: 17px;
   line-height: 22px;
   font-weight: 600;
@@ -744,6 +783,8 @@ body.mxu.mxu-phone .settings.mxu-folder .settings-param {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
+  /* without a line under the name the name stands level with the value, not above it */
+  grid-template-rows: 1fr auto;
   align-items: center;
   column-gap: 10px;
   min-height: 52px;
@@ -963,6 +1004,25 @@ body.mxu.mxu-phone .selectbox__head::before {
   background: #4a4656;
 }
 
+/* a phone on its side: the head gives its height to the list */
+@media screen and (min-width: 481px) and (max-height: 430px) {
+  body.mxu.mxu-phone .selectbox__content {
+    max-height: 94vh !important;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+
+  body.mxu.mxu-phone .selectbox__head {
+    margin: 0 0 4px;
+    padding-top: 9px !important;
+  }
+
+  body.mxu.mxu-phone .selectbox .mxu-sheet-x {
+    flex-basis: 36px;
+    width: 36px;
+    height: 36px;
+  }
+}
+
 body.mxu.mxu-phone .selectbox__title {
   flex: 1 1 auto;
   min-width: 0;
@@ -1012,6 +1072,16 @@ body.mxu.mxu-phone .selectbox__body > .scroll {
   background: var(--mxu-s3);
 }
 
+@media screen and (min-width: 481px) and (max-height: 430px) {
+  body.mxu.mxu-phone .selectbox__body > .scroll {
+    max-height: calc(94vh - 63px);
+  }
+
+  body.mxu.mxu-phone .selectbox__body > .scroll > .scroll__content {
+    padding: 8px 0;
+  }
+}
+
 body.mxu.mxu-phone .selectbox-item {
   position: relative;
   display: flex;
@@ -1042,6 +1112,16 @@ body.mxu.mxu-phone .selectbox-item.focus,
 body.mxu.mxu-phone .selectbox-item.hover {
   background: none;
   color: var(--mxu-text);
+}
+
+/* a line with a picture (a source, a trailer): the words beside its middle, not under it */
+body.mxu.mxu-phone .selectbox-item--icon {
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+body.mxu.mxu-phone .selectbox-item--icon > .selectbox-item__icon + div {
+  min-width: 0;
 }
 
 body.mxu.mxu-phone .selectbox-item:active {
@@ -1093,7 +1173,10 @@ body.mxu.mxu-phone .selectbox-item.focus:not(.selectbox-item--checked) .selectbo
 /* our own sheet (downloads where there are none) */
 .mxu-sheet {
   position: fixed;
-  inset: 0;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
   z-index: 60;
   display: flex;
   flex-direction: column;
@@ -1267,6 +1350,18 @@ body.mxu.mxu-phone .search-source {
   cursor: pointer;
 }
 
+body.mxu.mxu-phone .search .search-looking {
+  padding: 0;
+}
+
+body.mxu.mxu-phone .search .search-looking__text {
+  max-width: none;
+  margin: 0;
+  padding: 28px 20px;
+  font: 500 15px / 1.45 var(--mxu-text-font);
+  color: var(--mxu-soft);
+}
+
 body.mxu.mxu-phone .search__history .scroll,
 body.mxu.mxu-phone .search__history .scroll__content {
   overflow: visible !important;
@@ -1365,11 +1460,27 @@ body.mxu.mxu-phone.mxu-full .wrap__content {
   padding-top: 0 !important;
 }
 
-body.mxu.mxu-phone .full-start-new__left {
+/* «Облегчённая версия»: from 767 px on Lampa stands its side menu beside the page, which then went past the edge of the
+   screen (a tablet, a phone that lies); the menu here is the tab bar */
+body.mxu.mxu-phone.light--version .wrap__left {
   position: relative;
+  width: 15em;
+  margin-left: -15em;
 }
 
-body.mxu.mxu-phone .full-start-new.mxu-has-backdrop .full-start-new__poster {
+body.mxu.mxu-phone.light--version.menu--open .wrap__left,
+body.mxu.mxu-phone.light--version.menu--open .wrap__content {
+  transform: translate3d(15em, 0, 0);
+}
+
+/* the page's picture stands here: Lampa's «Показывать постер» off took it away from 767 px on */
+body.mxu.mxu-phone .full-start-new__left {
+  position: relative;
+  display: block;
+}
+
+/* the frame is this size from the first moment, with a picture in it or not: nothing under it moves */
+body.mxu.mxu-phone .full-start-new__poster {
   position: relative;
   height: 390px;
   padding-bottom: 0 !important;
@@ -1378,21 +1489,44 @@ body.mxu.mxu-phone .full-start-new.mxu-has-backdrop .full-start-new__poster {
   overflow: hidden;
 }
 
-body.mxu.mxu-phone .full-start-new.mxu-has-backdrop .full-start-new__img {
+/* Lampa slides its picture up into place: ours only fades in, where it stays */
+body.mxu.mxu-phone .full-start-new .mxu-ft-light,
+body.mxu.mxu-phone .full-start-new .full-start-new__img {
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
   width: 100% !important;
-  height: 100% !important;
+  height: calc(100% - 3px) !important;
   object-fit: cover;
   object-position: 50% 35%;
   border-radius: 0;
+  opacity: 0;
+  transform: none;
+  transition: opacity 0.4s var(--mxu-ease);
 }
 
-body.mxu.mxu-phone .full-start-new.mxu-has-backdrop .full-start-new__poster::after {
+body.mxu.mxu-phone .full-start-new .mxu-ft-light.is-loaded,
+body.mxu.mxu-phone .full-start-new.mxu-has-backdrop .full-start-new__img {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.mxu.mxu-phone .full-start-new .mxu-ft-light,
+  body.mxu.mxu-phone .full-start-new .full-start-new__img {
+    transition: none;
+  }
+}
+
+body.mxu.mxu-phone .full-start-new__poster::after {
   content: "";
   position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, rgba(9, 8, 13, 0.55) 0%, rgba(9, 8, 13, 0) 22%, rgba(9, 8, 13, 0) 52%, rgba(9, 8, 13, 0.85) 82%, #09080d 100%);
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(180deg, rgba(9, 8, 13, 0.55) 0%, rgba(9, 8, 13, 0) 22%, rgba(9, 8, 13, 0) 52%, rgba(9, 8, 13, 0.85) 82%, #09080d calc(100% - 4px));
   pointer-events: none;
 }
 
@@ -1410,6 +1544,7 @@ body.mxu.mxu-phone .full-start-new__right {
   background: linear-gradient(180deg, rgba(9, 8, 13, 0) 0, #09080d 68px) !important;
 }
 
+body.mxu.mxu-phone .full-start-new.mxu-by-poster .mxu-ft-light,
 body.mxu.mxu-phone .full-start-new.mxu-by-poster .full-start-new__img {
   object-position: 50% 18%;
 }
@@ -1478,6 +1613,12 @@ body.mxu.mxu-phone .full-start__rate > div:first-child {
   font-weight: 700;
 }
 
+/* whose rating it is */
+body.mxu.mxu-phone .full-start__rate > div:not(:first-child) {
+  padding: 0;
+  font-size: 10.5px;
+}
+
 body.mxu.mxu-phone .full-start__rate.rate--tmdb::before {
   content: "★";
   color: var(--mxu-accent);
@@ -1494,6 +1635,22 @@ body.mxu.mxu-phone .mxu-chip--line {
   font-size: 14px;
   line-height: 20px;
   color: var(--mxu-text-2);
+  overflow: hidden;
+}
+
+/* the dot stands before a fact, out of sight at the beginning of a line: it hung at the end of the first one */
+.mxu-fact {
+  display: inline-block;
+  margin: 0 .52em 0 -.8em;
+  vertical-align: top;
+}
+
+.mxu-fact::before {
+  content: "·";
+  display: inline-block;
+  width: .8em;
+  text-align: center;
+  vertical-align: top;
 }
 
 /* «Смотреть» across the page, then round buttons with words, sharing the line */
@@ -1576,7 +1733,8 @@ body.mxu.mxu-phone .full-start-new__buttons > .full-start__button.button--play::
 }
 
 /* the canvas's order: Моё, Скачать, Трейлер, then Lampa's «Ещё» */
-body.mxu.mxu-phone .full-start-new__buttons > .button--book {
+body.mxu.mxu-phone .full-start-new__buttons > .button--book,
+body.mxu.mxu-phone .full-start-new__buttons > .mxu-ghost-1 {
   order: 1;
 }
 
@@ -1588,7 +1746,8 @@ body.mxu.mxu-phone .full-start-new__buttons > .mxu-trailer {
   order: 3;
 }
 
-body.mxu.mxu-phone .full-start-new__buttons > .button--options {
+body.mxu.mxu-phone .full-start-new__buttons > .button--options,
+body.mxu.mxu-phone .full-start-new__buttons > .mxu-ghost-4 {
   order: 4;
 }
 
@@ -1599,11 +1758,11 @@ body.mxu.mxu-phone .full-start-new__buttons > .button--options > span {
 }
 
 body.mxu.mxu-phone .full-start-new__buttons > .button--book::after {
-  content: "Моё";
+  content: var(--mxu-w-mine, "Моё");
 }
 
 body.mxu.mxu-phone .full-start-new__buttons > .button--options::after {
-  content: "Ещё";
+  content: var(--mxu-w-more, "Ещё");
 }
 
 /* Lampa pads the description block by 1em (≈16px); the page grid is 20px. */
@@ -1612,8 +1771,540 @@ body.mxu.mxu-phone .full-descr {
   padding-right: 20px;
 }
 
+/* the whole text: Lampa cuts it at 41% of the screen's height and fades it out, with no way to the rest */
 body.mxu.mxu-phone .full-descr__text {
+  max-height: none;
+  -webkit-mask-image: none;
+  mask-image: none;
   font-size: 16px;
   line-height: 24px;
   color: #dcd8e3;
+}
+
+/* ------------------------------------------------------------------ one left edge, clear of the header */
+
+/* the header is 60px, Lampa's page starts 42px down and pads itself by 16: the first row lay right under the glass */
+body.mxu.mxu-phone:not(.mxu-main):not(.mxu-full) .activity--active .scroll:not(.scroll--horizontal) > .scroll__content {
+  padding-top: 32px;
+}
+
+/* the rows' titles stand at 20px, their cards stood at 16 */
+body.mxu.mxu-phone .activity .items-line .scroll--horizontal > .scroll__content,
+body.mxu.mxu-phone .search__results .items-line .scroll--horizontal > .scroll__content {
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+body.mxu.mxu-phone .activity .mapping--grid {
+  padding-left: 14.7px;
+  padding-right: 14.7px;
+}
+
+body.mxu.mxu-phone .search__sources + .search__results {
+  padding-top: 10px;
+}
+
+/* ------------------------------------------------------------------ a card's marks: inside the picture, one size */
+
+body.mxu.mxu-phone .card__quality,
+body.mxu.mxu-phone .card__type {
+  top: auto;
+  right: auto;
+  bottom: auto;
+  left: auto;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 10px;
+  line-height: 18px;
+  background: rgba(9, 8, 13, 0.72);
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-phone .card__type {
+  top: 6px;
+  right: 6px;
+}
+
+body.mxu.mxu-phone .card__quality {
+  left: 6px;
+  bottom: 6px;
+}
+
+body.mxu.mxu-phone .card__quality > div {
+  font-size: inherit;
+}
+
+body.mxu.mxu-phone .card__vote {
+  right: 6px;
+  bottom: 6px;
+  padding: 0 7px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* a wide card has its text at the foot */
+body.mxu.mxu-phone .card--wide .card__quality {
+  top: 10px;
+  bottom: auto;
+  left: 10px;
+}
+
+/* three lines of a name are three whole lines; a word longer than a line goes on in the next one */
+body.mxu.mxu-phone .card__title {
+  max-height: 54px;
+  overflow-wrap: anywhere;
+  -webkit-hyphens: auto;
+  hyphens: auto;
+}
+
+/* «1 / 258» beside a long name of a list */
+body.mxu.mxu-phone .head__navigator {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* the actors' photos on their way: Lampa's white discs */
+body.mxu.mxu-phone .full-person__photo {
+  background-color: var(--mxu-s2);
+}
+
+/* ------------------------------------------------------------------ Lampa's own bits in the canvas's look */
+
+/* black buttons on a black page: «Обновить» of an empty list, «Смотреть» of the feed, the filter's */
+body.mxu.mxu-phone .simple-button:not(.focus) {
+  background-color: rgba(255, 255, 255, 0.09);
+}
+
+body.mxu.mxu-phone .simple-button {
+  border-radius: 12px;
+}
+
+body.mxu.mxu-phone .empty__footer {
+  align-items: center;
+}
+
+body.mxu.mxu-phone .empty__footer .simple-button {
+  height: 46px;
+  padding: 0 26px;
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* «Жанр 3»: a pill, not a white square in a black one */
+body.mxu.mxu-phone .tag-count {
+  padding: 0 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.08);
+  line-height: 32px;
+}
+
+body.mxu.mxu-phone .tag-count__name {
+  padding: 0;
+  font-size: 13px;
+}
+
+body.mxu.mxu-phone .tag-count__count {
+  margin-left: 6px;
+  padding: 0;
+  background: none;
+  color: var(--mxu-text-3);
+  font-size: 13px;
+}
+
+/* a release's name breaks between the words */
+/* a message: over the tab bar, not on it */
+body.mxu.mxu-phone .noty {
+  left: 12px;
+  right: 12px;
+  bottom: calc(94px + env(safe-area-inset-bottom, 0px));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  background: #24212d;
+  color: var(--mxu-text);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+body.mxu.mxu-phone .noty__body {
+  padding: 13px 16px;
+}
+
+body.mxu.mxu-phone .noty__text {
+  font: 500 14px/20px var(--mxu-text-font);
+}
+
+/* ------------------------------------------------------------------ a film on its way */
+
+body.mxu.mxu-phone .media-loading {
+  font-size: 15px;
+}
+
+body.mxu.mxu-phone .media-loading__mark-background {
+  margin: 0 -14vw;
+}
+
+body.mxu.mxu-phone .media-loading__title {
+  font-size: 26px;
+}
+
+body.mxu.mxu-phone .media-loading__logo {
+  max-width: 72vw;
+  max-height: 120px;
+}
+
+@media screen and (max-height: 480px) {
+  body.mxu.mxu-phone .media-loading__logo {
+    max-width: 300px;
+    max-height: 84px;
+  }
+}
+
+/* ------------------------------------------------------------------ windows: text one can read, a button to leave */
+
+body.mxu.mxu-phone .modal__title {
+  font-size: 22px;
+  line-height: 28px;
+}
+
+body.mxu.mxu-phone .modal__footer {
+  margin-top: 18px;
+}
+
+body.mxu.mxu-phone .modal__button {
+  height: 48px;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  font: 600 15px/20px var(--mxu-text-font);
+}
+
+/* ------------------------------------------------------------------ the title page */
+
+/* the letters' marks (Й, Ё) stand above the line the title is cut at; Lampa cuts a long name after two lines */
+body.mxu.mxu-phone .full-start-new__title {
+  padding-top: 0.2em;
+  margin-top: -0.2em;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+
+/* «● 1080p» on «Смотреть»: the row's rule for a button's word is not for it */
+body.mxu.mxu-phone .full-start-new__buttons > .full-start__button.button--play > .mxa-chip {
+  display: inline-flex !important;
+  background: rgba(9, 8, 13, 0.08);
+  padding: 0 9px;
+  font: 700 12px/22px var(--mxu-text-font);
+}
+
+/* player-ui's downloads page: the grid's edge, the whole width; the header has its name already */
+body.mxu.mxu-phone .mxd-page {
+  max-width: none;
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+body.mxu.mxu-phone .mxd-page .mxd-hero {
+  margin-left: -20px;
+  margin-right: -20px;
+}
+
+body.mxu.mxu-phone .mxd-page__head > .mxd-h1 {
+  display: none;
+}
+
+/* the torrent server's light stood on the name's first letter */
+body.mxu.mxu-phone .settings.mxu-folder .settings-param__status {
+  left: 4px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+}
+
+/* a wide card («В высоком качестве») is 364px: on a 360px phone its end was off the screen */
+body.mxu.mxu-phone .card--wide {
+  width: min(34.3em, calc(100vw - 40px));
+}
+
+/* a long description fades out: the facts under it stood right on its last line */
+body.mxu.mxu-phone .full-descr__text {
+  margin-bottom: 14px;
+}
+
+/* ------------------------------------------------------------------ a phone held sideways */
+
+/* Lampa puts its bar on the right and lays the pages out beside it. The header's glass covered the bar's top; the bar
+   is over it now, drawn as the one below the pages is. */
+body.mxu.mxu-phone.orientation--landscape .navigation-bar.mxu-tabbar,
+body.mxu.mxu-phone.orientation--landscape .navigation-bar.mx-tabbar {
+  display: flex !important;
+  align-items: stretch;
+  z-index: 16;
+  top: 0;
+  bottom: 0;
+  left: auto;
+  right: 0;
+  width: auto;
+  box-sizing: border-box;
+  padding: 12px max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) 4px;
+}
+
+body.mxu.mxu-phone.orientation--landscape.settings--open .navigation-bar {
+  z-index: 30;
+}
+
+body.mxu.mxu-phone.orientation--landscape.search--open .navigation-bar.mxu-tabbar,
+body.mxu.mxu-phone.orientation--landscape.search--open .navigation-bar.mx-tabbar {
+  z-index: 51;
+}
+
+body.mxu.mxu-phone.orientation--landscape .navigation-bar .navigation-bar__body.mxu-tabs,
+body.mxu.mxu-phone.orientation--landscape .navigation-bar .navigation-bar__body.mxd-tabs {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  align-items: stretch;
+  justify-items: stretch;
+  gap: 2px;
+  width: 74px;
+  margin: 0;
+  padding: 6px;
+  box-sizing: border-box;
+  border-radius: 26px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(26, 24, 33, 0.82) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+  backdrop-filter: blur(24px) saturate(1.5);
+}
+
+/* the header ends where the bar begins */
+body.mxu.mxu-phone.orientation--landscape .head .head__body {
+  padding-right: calc(98px + env(safe-area-inset-right, 0px)) !important;
+}
+
+/* the sections stand in the header's line: a phone's browser leaves some 300px of height. The header is over them and
+   takes only what is pressed in it */
+body.mxu.mxu-phone.orientation--landscape .mxu-cats {
+  top: calc(var(--mxu-head-h, 60px) - 50px);
+  left: 150px;
+  right: 108px;
+  gap: 2px;
+  padding: 0 24px 0 0;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+}
+
+body.mxu.mxu-phone.orientation--landscape:has(.head .notice--icon.active) .mxu-cats {
+  right: 158px;
+}
+
+body.mxu.mxu-phone.orientation--landscape .mxu-cat {
+  padding: 0 10px;
+  font-size: 14px;
+}
+
+body.mxu.mxu-phone.orientation--landscape .mxu-cat.is-on {
+  padding: 0 14px;
+}
+
+body.mxu.mxu-phone.orientation--landscape.mxu-main .head,
+body.mxu.mxu-phone.orientation--landscape.mxu-main .head .head__body,
+body.mxu.mxu-phone.orientation--landscape.mxu-main .head .head__actions {
+  pointer-events: none;
+}
+
+body.mxu.mxu-phone.orientation--landscape.mxu-main .head .mxu-logo,
+body.mxu.mxu-phone.orientation--landscape.mxu-main .head .head__action {
+  pointer-events: auto;
+}
+
+/* nothing but the room's colour beside the page, where the bar stands */
+body.mxu.mxu-phone.orientation--landscape .background,
+body.mxu.mxu-phone.orientation--landscape .full-start__background {
+  display: none;
+}
+
+/* the title beside a list of releases: a long country's name stays in its column */
+body.mxu.mxu-phone.orientation--landscape .explorer-card__head-create {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+/* no bar under the page: its end needs no room for one */
+body.mxu.mxu-phone.orientation--landscape .activity--active .scroll:not(.scroll--horizontal) > .scroll__content > .scroll__body {
+  padding-bottom: 32px;
+}
+
+body.mxu.mxu-phone.orientation--landscape .noty {
+  left: 12px;
+  right: 102px;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+}
+
+/* the banner: one screen of it, the words on the left, both buttons in sight */
+body.mxu.mxu-phone.orientation--landscape .mxu-hero {
+  height: calc(100vh - 34px);
+  height: calc(100dvh - 34px);
+  min-height: 300px;
+}
+
+body.mxu.mxu-phone.orientation--landscape .mxu-slide__img {
+  object-position: 50% 24%;
+}
+
+body.mxu.mxu-phone.orientation--landscape .mxu-slide__shade {
+  background:
+    linear-gradient(270deg, #09080d 0, rgba(9, 8, 13, 0) 90px),
+    linear-gradient(90deg, rgba(9, 8, 13, 0.88) 0%, rgba(9, 8, 13, 0.5) 40%, rgba(9, 8, 13, 0) 72%),
+    linear-gradient(180deg, rgba(9, 8, 13, 0.6) 0%, rgba(9, 8, 13, 0) 30%, rgba(9, 8, 13, 0) 56%, #09080d calc(100% - 4px));
+}
+
+body.mxu.mxu-phone.orientation--landscape .mxu-slide__body {
+  right: auto;
+  width: min(430px, 62%);
+  bottom: 40px;
+  gap: 9px;
+}
+
+body.mxu.mxu-phone.orientation--landscape .mxu-slide__title {
+  font-size: 34px;
+  -webkit-line-clamp: 2;
+}
+
+body.mxu.mxu-phone.orientation--landscape .mxu-slide__title.is-long {
+  font-size: 28px;
+}
+
+body.mxu.mxu-phone.orientation--landscape .mxu-slide__title.is-longer {
+  font-size: 23px;
+}
+
+body.mxu.mxu-phone.orientation--landscape .mxu-slide__actions {
+  width: min(360px, 100%);
+}
+
+body.mxu.mxu-phone.orientation--landscape .mxu-dots {
+  left: 20px;
+  justify-content: flex-start;
+  bottom: 18px;
+}
+
+/* a title's page: the picture behind the whole first screen, the words over its left side (Lampa stands them in two
+   columns there: a slice of the picture beside a block of its own) */
+body.mxu.mxu-phone.orientation--landscape .full-start-new {
+  position: relative;
+  padding: 0 0 20px;
+}
+
+body.mxu.mxu-phone.orientation--landscape .full-start-new__body {
+  display: block;
+}
+
+body.mxu.mxu-phone.orientation--landscape .full-start-new__left {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100%;
+  margin: 0;
+}
+
+body.mxu.mxu-phone.orientation--landscape .full-start-new__poster {
+  height: 100%;
+}
+
+body.mxu.mxu-phone.orientation--landscape .full-start-new .mxu-ft-light,
+body.mxu.mxu-phone.orientation--landscape .full-start-new .full-start-new__img {
+  object-position: 50% 28%;
+}
+
+body.mxu.mxu-phone.orientation--landscape .full-start-new__poster::after {
+  background:
+    linear-gradient(270deg, #09080d 0, rgba(9, 8, 13, 0) 90px),
+    linear-gradient(90deg, rgba(9, 8, 13, 0.92) 0%, rgba(9, 8, 13, 0.6) 42%, rgba(9, 8, 13, 0.1) 78%),
+    linear-gradient(180deg, rgba(9, 8, 13, 0.55) 0%, rgba(9, 8, 13, 0) 30%, rgba(9, 8, 13, 0) 50%, #09080d calc(100% - 4px));
+}
+
+body.mxu.mxu-phone.orientation--landscape .full-start-new__right {
+  width: min(600px, calc(100% - 20px));
+  margin: 0;
+  padding: 76px 0 0 20px !important;
+  background: none !important;
+}
+
+body.mxu.mxu-phone.orientation--landscape .full-start-new__title,
+body.mxu.mxu-phone.orientation--landscape .mxu-fsub {
+  max-width: 480px;
+}
+
+body.mxu.mxu-phone.orientation--landscape .full-start-new__title {
+  font-size: 34px;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+/* one line of buttons: with «Смотреть» across the page the rest was under the screen's end */
+body.mxu.mxu-phone.orientation--landscape .full-start-new__buttons {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+body.mxu.mxu-phone.orientation--landscape .full-start-new__buttons > .full-start__button {
+  flex: 0 0 60px;
+}
+
+body.mxu.mxu-phone.orientation--landscape .full-start-new__buttons > .full-start__button.button--play {
+  flex: 0 1 260px;
+  min-width: 190px;
+  height: 48px;
+}
+
+/* the search stands beside the bar as the pages do */
+body.mxu.mxu-phone.orientation--landscape .search .head-backward {
+  padding-top: 10px;
+}
+
+body.mxu.mxu-phone.orientation--landscape .search__body {
+  padding: 8px calc(98px + max(12px, env(safe-area-inset-right, 0px))) 32px 20px;
+}
+
+/* an empty page: a small picture, so that its words are on the screen */
+body.mxu.mxu-phone.orientation--landscape .empty__img,
+body.mxu.mxu-phone.orientation--landscape .empty__icon svg,
+body.mxu.mxu-phone.orientation--landscape .empty__icon img {
+  height: 76px !important;
+  margin-bottom: 14px;
+}
+
+body.mxu.mxu-phone.orientation--landscape .empty__title {
+  font-size: 22px;
+}
+
+body.mxu.mxu-phone.orientation--landscape .empty__descr {
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+body.mxu.mxu-phone.orientation--landscape .empty__footer {
+  margin-top: 14px;
+}
+
+body.mxu.mxu-phone.orientation--landscape .full-start-new__title.mxu-long {
+  font-size: 28px;
+}
+
+body.mxu.mxu-phone.orientation--landscape .full-start-new__title.mxu-longer {
+  font-size: 23px;
 }

@@ -1,0 +1,40 @@
+// The viewer's language: tools/i18n/i18n.js, where the Russian text itself is the key. Our own page has it before any
+// plugin; on somebody else's Lampa it comes with this one, and its tables from the server this plugin came from.
+
+import '../../i18n/i18n.js';
+import { AT_HOME, FROM } from './home';
+
+type Vars = Record<string, string | number>;
+
+interface I18n {
+  T(text: string, vars?: Vars): string;
+  Tn(n: number, forms: string, vars?: Vars): string;
+  N(text: string): string;
+  num(value: number, digits?: number): string;
+  day(date: Date, how?: { year?: number; week?: number }): string;
+  intl(): string[];
+  base(url: string): void;
+  want(): void;
+}
+
+const own = (window as unknown as { MxT: I18n }).MxT;
+
+if (!AT_HOME && FROM) {
+  own.base(FROM + '/lampa-main/plugins/movixio-ui/lang/');
+  own.want();
+}
+
+export const T = own.T;
+export const Tn = own.Tn;
+export const N = own.N;
+export const num = own.num;
+export const day = own.day;
+export const intl = own.intl;
+
+export const EPISODES = N('{n} серия|{n} серии|{n} серий');
+
+/** «1 сезон, 2 серия», or the half that is known. */
+export function placeText(season: number, episode: number): string {
+  if (season && episode) return T('{s} сезон, {e} серия', { s: season, e: episode });
+  return season ? T('{n} сезон', { n: season }) : episode ? T('{e} серия', { e: episode }) : '';
+}

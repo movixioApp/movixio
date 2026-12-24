@@ -60,6 +60,8 @@ jobs:
       - run: npm ci --prefix tools/player-ui && npm run build --prefix tools/player-ui
       - run: npm ci --prefix tools/movixio-desk && npm run build --prefix tools/movixio-desk
       - run: node tools/movixio-ui/build.mjs
+      # перевод: тексты интерфейса есть на всех языках, которые мы ведём сами
+      - run: node tools/i18n/test.mjs && node tools/i18n/check.mjs
 
   server:
     name: Сервер

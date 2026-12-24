@@ -6,9 +6,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import {
   active, command, getDl, isWebDl, localUrl, overall, saveSettings, useDl, type DlGroup, type DlItem,
 } from './native';
+import { placeText, T, Tn } from '../i18n';
 import { pickQuality } from './quality';
+import { useDlMode } from './server';
 import { Btn, IcoBack, IcoDownload, IcoOffline, IcoPause, IcoPhone, IcoPlay, IcoTrash, IcoWifi, openSheet, Ring, StateIcon } from './ui';
-import { bytes, dateText, episodesText, fromDevice, minutes, plural, QUALITY, speed, stateText, titleOf, yearOf } from './util';
+import { bytes, dateText, episodesText, fromDevice, minutes, presetNote, qualityTitle, speed, stateText, titleOf, yearOf } from './util';
 
 declare const Lampa: any;
 
@@ -22,13 +24,13 @@ function playData(it: DlItem, g?: DlGroup) {
   try { timeline = it.hash ? Lampa.Timeline.view(it.hash) : undefined; } catch (e) { timeline = undefined; }
   return {
     url: localUrl(it.file || ''),
-    title: it.kind === 'episode' ? it.title + ' / ' + it.season + ' сезон, ' + it.episode + ' серия' : it.title,
+    title: it.kind === 'episode' ? it.title + ' / ' + placeText(it.season || 0, it.episode || 0) : it.title,
     card,
     season: it.season,
     episode: it.episode,
     timeline,
     thumbnail: it.still ? localUrl(it.still) : '',
-    subtitles: (it.subtitles || []).map((s) => ({ label: s.label || 'Субтитры', url: localUrl(s.url) })),
+    subtitles: (it.subtitles || []).map((s) => ({ label: s.label || T('Субтитры'), url: localUrl(s.url) })),
     movixio_local: true,
   };
 }
@@ -51,7 +53,7 @@ export function playDownloaded(it: DlItem) {
 
 /** replace: instead of the screen on top (an offline start, where Lampa's start page cannot load). */
 export function openDownloads(group?: string, replace?: boolean) {
-  const a = { url: '', title: 'Загрузки', component: COMPONENT, group: group || '', page: 1 };
+  const a = { url: '', title: T('Загрузки'), component: COMPONENT, group: group || '', page: 1 };
   try {
     if (replace && Lampa.Activity.active()) Lampa.Activity.replace(a);
     else Lampa.Activity.push(a);
@@ -83,7 +85,7 @@ function Offline() {
   return (
     <div className="mxd-offline">
       <IcoOffline />
-      <span>Нет подключения к интернету. Скачанное смотрится без сети.</span>
+      <span>{T('Нет подключения к интернету. Скачанное смотрится без сети.')}</span>
     </div>
   );
 }
@@ -97,7 +99,7 @@ function Storage() {
     <div className="mxd-storage">
       <div className="mxd-storage__text">
         <IcoPhone />
-        <span>Загрузки: <b>{bytes(used)}</b>{total ? ' · свободно ' + bytes(free) + ' из ' + bytes(total) : ''}</span>
+        <span>{T('Загрузки')}: <b>{bytes(used)}</b>{total ? ' · ' + T('свободно {a} из {b}', { a: bytes(free), b: bytes(total) }) : ''}</span>
       </div>
       {total > 0 && (
         <div className="mxd-storage__bar">
@@ -110,13 +112,13 @@ function Storage() {
 }
 
 function itemLabel(it: DlItem): string {
-  return it.kind === 'episode' ? it.season + ' сезон, ' + it.episode + ' серия' + (it.name ? ' · ' + it.name : '') : it.title;
+  return it.kind === 'episode' ? placeText(it.season || 0, it.episode || 0) + (it.name ? ' · ' + it.name : '') : it.title;
 }
 
 function statusLine(it: DlItem): string {
   const base = stateText(it);
   if (it.state === 'downloading' && it.speed) return base + ' · ' + speed(it.speed);
-  if (it.state === 'server' && it.server && it.server.eta) return base + ' · ещё ' + minutes(it.server.eta);
+  if (it.state === 'server' && it.server && it.server.eta) return base + ' · ' + T('ещё {time}', { time: minutes(it.server.eta) });
   return base;
 }
 
@@ -125,12 +127,12 @@ function itemActions(it: DlItem) {
     <div className="mxd-actions">
       <div className="mxd-actions__title">{itemLabel(it)}</div>
       <div className="mxd-actions__note">{statusLine(it)}</div>
-      {it.state === 'done' && <Btn className="mxd-actions__btn" onPress={() => { close(); playDownloaded(it); }}><IcoPlay />Смотреть</Btn>}
-      {active(it) && <Btn className="mxd-actions__btn" onPress={() => { close(); command('pause', [it.id]); }}><IcoPause />Приостановить</Btn>}
-      {it.state === 'paused' && <Btn className="mxd-actions__btn" onPress={() => { close(); command('resume', [it.id]); }}><IcoDownload />Продолжить</Btn>}
-      {(it.state === 'error' || it.state === 'space') && <Btn className="mxd-actions__btn" onPress={() => { close(); command('retry', [it.id]); }}><IcoDownload />Повторить</Btn>}
+      {it.state === 'done' && <Btn className="mxd-actions__btn" onPress={() => { close(); playDownloaded(it); }}><IcoPlay />{T('Смотреть')}</Btn>}
+      {active(it) && <Btn className="mxd-actions__btn" onPress={() => { close(); command('pause', [it.id]); }}><IcoPause />{T('Приостановить')}</Btn>}
+      {it.state === 'paused' && <Btn className="mxd-actions__btn" onPress={() => { close(); command('resume', [it.id]); }}><IcoDownload />{T('Продолжить')}</Btn>}
+      {(it.state === 'error' || it.state === 'space') && <Btn className="mxd-actions__btn" onPress={() => { close(); command('retry', [it.id]); }}><IcoDownload />{T('Повторить')}</Btn>}
       <Btn className="mxd-actions__btn is-danger" onPress={() => { close(); command('delete', [it.id]); }}>
-        <IcoTrash />{it.state === 'done' ? 'Удалить ' + fromDevice() : 'Отменить загрузку'}
+        <IcoTrash />{it.state === 'done' ? T('Удалить {from}', { from: fromDevice() }) : T('Отменить загрузку')}
       </Btn>
     </div>
   ));
@@ -140,9 +142,9 @@ function confirmDelete(title: string, ids: string[]) {
   openSheet((close) => (
     <div className="mxd-actions">
       <div className="mxd-actions__title">{title}</div>
-      <div className="mxd-actions__note">Файлы удалятся {fromDevice()}. Смотреть онлайн можно как раньше.</div>
-      <Btn className="mxd-actions__btn is-danger" onPress={() => { close(); command('delete', ids); }}><IcoTrash />Удалить</Btn>
-      <Btn className="mxd-actions__btn is-quiet" onPress={close}>Отмена</Btn>
+      <div className="mxd-actions__note">{T('Файлы удалятся {from}. Смотреть онлайн можно как раньше.', { from: fromDevice() })}</div>
+      <Btn className="mxd-actions__btn is-danger" onPress={() => { close(); command('delete', ids); }}><IcoTrash />{T('Удалить')}</Btn>
+      <Btn className="mxd-actions__btn is-quiet" onPress={close}>{T('Отмена')}</Btn>
     </div>
   ));
 }
@@ -173,14 +175,14 @@ function TitleRow({ t, onOpen }: { t: Title; onOpen(): void }) {
   const size = t.items.reduce((a, x) => a + (x.state === 'done' ? x.size || 0 : 0), 0);
   const seasons = new Set(t.items.map((x) => x.season));
   const meta = tv
-    ? ['Сериал', seasons.size > 1 ? seasons.size + ' ' + plural(seasons.size, 'сезон', 'сезона', 'сезонов') : '', episodesText(t.items.length)]
-    : ['Фильм', yearOf(t.g && t.g.card)];
+    ? [T('Сериал'), seasons.size > 1 ? Tn(seasons.size, '{n} сезон|{n} сезона|{n} сезонов') : '', episodesText(t.items.length)]
+    : [T('Фильм'), yearOf(t.g && t.g.card)];
   let status = '';
   if (work.length) {
     const p = t.items.reduce((a, x) => a + (x.state === 'done' ? 1 : overall(x)), 0) / t.items.length;
-    status = (tv ? 'Скачано ' + done.length + ' из ' + t.items.length + ' · ' : 'Скачивается · ') + Math.round(p * 100) + '%';
-  } else if (t.items.some((x) => x.state === 'error' || x.state === 'space')) status = 'Есть ошибки';
-  else if (t.items.some((x) => x.state === 'paused')) status = 'Пауза';
+    status = (tv ? T('Скачано {a} из {b}', { a: done.length, b: t.items.length }) : T('Скачивается')) + ' · ' + Math.round(p * 100) + '%';
+  } else if (t.items.some((x) => x.state === 'error' || x.state === 'space')) status = T('Есть ошибки');
+  else if (t.items.some((x) => x.state === 'paused')) status = T('На паузе');
   else if (done.length === t.items.length) status = bytes(size);
   return (
     <Btn className="mxd-title" onPress={onOpen}>
@@ -197,17 +199,21 @@ function TitleRow({ t, onOpen }: { t: Title; onOpen(): void }) {
 
 function Settings() {
   const s = useDl();
+  const encode = useDlMode() === 'encode';
   const q = s.settings.quality;
+  if (!encode && isWebDl()) return null; // nothing to set there
   return (
     <div className="mxd-settings">
-      <div className="mxd-h2">Настройки загрузок</div>
-      <Btn className="mxd-setting" onPress={() => { pickQuality(0, true); }}>
-        <span className="mxd-setting__name">Качество</span>
-        <span className="mxd-setting__value">{q ? QUALITY[q].title + ', ' + QUALITY[q].note : 'Спрашивать'}</span>
-      </Btn>
+      <div className="mxd-h2">{T('Настройки загрузок')}</div>
+      {encode && (
+        <Btn className="mxd-setting" onPress={() => { pickQuality(0, true); }}>
+          <span className="mxd-setting__name">{T('Качество')}</span>
+          <span className="mxd-setting__value">{q ? qualityTitle(q) + ', ' + presetNote(q) : T('Спрашивать')}</span>
+        </Btn>
+      )}
       {!isWebDl() && (
         <Btn className="mxd-setting" onPress={() => saveSettings({ wifiOnly: !s.settings.wifiOnly })}>
-          <span className="mxd-setting__name"><IcoWifi />Только по Wi‑Fi</span>
+          <span className="mxd-setting__name"><IcoWifi />{T('Только по Wi‑Fi')}</span>
           <span className={'mxd-switch' + (s.settings.wifiOnly ? ' is-on' : '')} />
         </Btn>
       )}
@@ -222,20 +228,23 @@ function KeepOpen({ items }: { items: DlItem[] }) {
     <div className="mxd-hint mxd-hint--web">
       <IcoPhone />
       <span>
-        {'Загрузка идёт, пока приложение открыто: ' + ('wakeLock' in navigator ? 'экран не гаснет до её конца.' : 'не блокируйте экран до её конца.') +
-          ' Если свернуть приложение, она продолжится при следующем открытии.'}
+        {T('wakeLock' in navigator
+          ? 'Загрузка идёт, пока приложение открыто: экран не гаснет до её конца. Если свернуть приложение, она продолжится при следующем открытии.'
+          : 'Загрузка идёт, пока приложение открыто: не блокируйте экран до её конца. Если свернуть приложение, она продолжится при следующем открытии.')}
       </span>
     </div>
   );
 }
 
 function Empty() {
+  const encode = useDlMode() === 'encode';
   return (
     <div className="mxd-empty">
       <div className="mxd-empty__ico"><IcoDownload /></div>
-      <div className="mxd-empty__title">Здесь будет то, что вы скачаете</div>
+      <div className="mxd-empty__title">{T('Здесь будет то, что вы скачаете')}</div>
       <div className="mxd-empty__text">
-        Откройте фильм или сериал и нажмите «Скачать»: раздача, сезон, качество. Скачанное смотрится без интернета.
+        {T(encode ? 'Откройте фильм или сериал и нажмите «Скачать»: раздача, сезон, качество. Скачанное смотрится без интернета.'
+          : 'Откройте фильм или сериал и нажмите «Скачать»: останется выбрать раздачу. Скачанное смотрится без интернета.')}
       </div>
     </div>
   );
@@ -250,17 +259,17 @@ function ListView({ onOpen }: { onOpen(group: string): void }) {
     <div className="mxd-page">
       {!s.online && <Offline />}
       <div className="mxd-page__head">
-        <div className="mxd-h1">Загрузки</div>
+        <div className="mxd-h1">{T('Загрузки')}</div>
         {(working.length > 0 || paused.length > 0) && (
           <Btn className="mxd-chip" onPress={() => command(working.length ? 'pauseAll' : 'resumeAll')}>
-            {working.length ? <><IcoPause />Пауза</> : <><IcoDownload />Продолжить</>}
+            {working.length ? <><IcoPause />{T('Пауза')}</> : <><IcoDownload />{T('Продолжить')}</>}
           </Btn>
         )}
       </div>
       <Storage />
       <KeepOpen items={s.items} />
       {s.settings.wifiOnly && s.items.some((x) => x.state === 'wifi') && (
-        <div className="mxd-hint"><IcoWifi />Загрузка продолжится после подключения к Wi‑Fi.</div>
+        <div className="mxd-hint"><IcoWifi />{T('Загрузка продолжится после подключения к Wi‑Fi.')}</div>
       )}
       {list.length ? list.map((t) => <TitleRow key={t.group} t={t} onOpen={() => onOpen(t.group)} />) : <Empty />}
       <Settings />
@@ -280,11 +289,11 @@ function EpisodeRow({ it }: { it: DlItem }) {
       <Btn className="mxd-ep__main" onPress={() => (it.state === 'done' ? playDownloaded(it) : itemActions(it))}>
         <div className="mxd-ep__still">
           <Img src={it.still} className="mxd-ep__img" />
-          {it.runtime ? <span className="mxd-ep__time">{it.runtime} мин</span> : null}
+          {it.runtime ? <span className="mxd-ep__time">{T('{m} мин', { m: it.runtime })}</span> : null}
           {pct > 0 && <span className="mxd-ep__watched"><span style={{ width: pct + '%' }} /></span>}
         </div>
         <div className="mxd-ep__body">
-          <div className="mxd-ep__name">{it.episode}. {it.name || 'Серия ' + it.episode}</div>
+          <div className="mxd-ep__name">{it.episode}. {it.name || T('Серия {n}', { n: it.episode || 0 })}</div>
           <div className="mxd-ep__meta">
             {[dateText(it.airDate), it.state === 'done' && it.size ? bytes(it.size) : ''].filter(Boolean).join(' · ')}
           </div>
@@ -292,7 +301,7 @@ function EpisodeRow({ it }: { it: DlItem }) {
           {it.state !== 'done' && (active(it) || it.state === 'paused') && <Bar value={overall(it)} />}
         </div>
       </Btn>
-      <Btn className="mxd-ep__state" label="Действия" onPress={() => itemActions(it)}><StateIcon item={it} /></Btn>
+      <Btn className="mxd-ep__state" label={T('Действия')} onPress={() => itemActions(it)}><StateIcon item={it} /></Btn>
       {it.overview && <div className="mxd-ep__overview">{it.overview}</div>}
     </div>
   );
@@ -323,10 +332,10 @@ function nextEpisode(items: DlItem[]): { it: DlItem; resume: boolean } | null {
 function ContinueButton({ items }: { items: DlItem[] }) {
   const n = nextEpisode(items);
   if (!n) return null;
-  const what = n.it.season + ' сезон, ' + n.it.episode + ' серия';
+  const what = placeText(n.it.season || 0, n.it.episode || 0);
   return (
     <div className="mxd-film">
-      <Btn className="mxd-play" onPress={() => playDownloaded(n.it)}><IcoPlay />{n.resume ? 'Продолжить · ' + what : what}</Btn>
+      <Btn className="mxd-play" onPress={() => playDownloaded(n.it)}><IcoPlay />{n.resume ? T('Продолжить') + ' · ' + what : what}</Btn>
     </div>
   );
 }
@@ -348,7 +357,7 @@ function GroupView({ group }: { group: string }) {
   const size = eps.reduce((a, x) => a + (x.state === 'done' ? x.size || 0 : 0), 0);
   const film = !tv ? items[0] : null;
   const genres = Array.isArray(card.genres) ? card.genres.map((x: any) => x.name).slice(0, 2).join(', ') : '';
-  const meta = [yearOf(card), tv ? 'сериал' : 'фильм', genres, card.vote_average ? '★ ' + Number(card.vote_average).toFixed(1) : '']
+  const meta = [yearOf(card), tv ? T('сериал') : T('фильм'), genres, card.vote_average ? '★ ' + Number(card.vote_average).toFixed(1) : '']
     .filter(Boolean).join(' · ');
   return (
     <div className="mxd-page mxd-page--title">
@@ -364,9 +373,9 @@ function GroupView({ group }: { group: string }) {
       {film && (
         <div className="mxd-film">
           {film.state === 'done'
-            ? <Btn className="mxd-play" onPress={() => playDownloaded(film)}><IcoPlay />Смотреть</Btn>
+            ? <Btn className="mxd-play" onPress={() => playDownloaded(film)}><IcoPlay />{T('Смотреть')}</Btn>
             : <Btn className="mxd-play is-wait" onPress={() => itemActions(film)}><StateIcon item={film} />{statusLine(film)}</Btn>}
-          <Btn className="mxd-round" label="Удалить" onPress={() => confirmDelete('Удалить «' + film.title + '»?', [film.id])}><IcoTrash /></Btn>
+          <Btn className="mxd-round" label={T('Удалить')} onPress={() => confirmDelete(T('Удалить «{name}»?', { name: film.title }), [film.id])}><IcoTrash /></Btn>
         </div>
       )}
       {tv && <ContinueButton items={items} />}
@@ -377,16 +386,16 @@ function GroupView({ group }: { group: string }) {
           {seasons.length > 1 && (
             <div className="mxd-chips">
               {seasons.map((n) => (
-                <Btn key={n} className={'mxd-chip' + (n === cur ? ' is-on' : '')} onPress={() => setSeason(n)}>{n} сезон</Btn>
+                <Btn key={n} className={'mxd-chip' + (n === cur ? ' is-on' : '')} onPress={() => setSeason(n)}>{placeText(n, 0)}</Btn>
               ))}
             </div>
           )}
           <div className="mxd-season-head">
             <div>
-              <div className="mxd-h2">{(sMeta && sMeta.name) || cur + ' сезон'}</div>
+              <div className="mxd-h2">{(sMeta && sMeta.name) || placeText(cur, 0)}</div>
               <div className="mxd-season-head__note">{episodesText(eps.length) + (size ? ' · ' + bytes(size) : '')}</div>
             </div>
-            <Btn className="mxd-round" label="Удалить сезон" onPress={() => confirmDelete('Удалить ' + cur + ' сезон ' + fromDevice() + '?', eps.map((x) => x.id))}><IcoTrash /></Btn>
+            <Btn className="mxd-round" label={T('Удалить сезон')} onPress={() => confirmDelete(T('Удалить {n} сезон {from}?', { n: cur, from: fromDevice() }), eps.map((x) => x.id))}><IcoTrash /></Btn>
           </div>
           {sMeta && sMeta.overview && <div className="mxd-overview mxd-overview--season">{sMeta.overview}</div>}
           <div className="mxd-eps">{eps.map((it) => <EpisodeRow key={it.id} it={it} />)}</div>

@@ -13,6 +13,8 @@
 // A browser cannot download in the background: the work goes on while the app is open (the screen is kept on while
 // there is work, where the browser allows it) and on from where it stopped when it is opened again.
 
+import { newAbort } from '../../abort';
+import { num as inWords, placeText, T } from '../../i18n';
 import { authToken } from '../native';
 import { del, dropFile, get, keys, openDb, put } from './db';
 
@@ -378,7 +380,7 @@ function api(path: string): string {
 }
 
 async function call(method: string, path: string, body?: any, ms = 30000): Promise<Response> {
-  const ctrl = new AbortController();
+  const ctrl = newAbort();
   const t = setTimeout(() => ctrl.abort(), ms);
   try {
     return await fetch(api(path), {
@@ -399,6 +401,16 @@ function jobTitle(it: Item): string {
   return it.kind === 'episode' && it.season ? it.title + ' S' + p(it.season) + 'E' + p(it.episode) : it.title;
 }
 
+let ac3: boolean | null = null;
+
+/** This browser plays Dolby Digital from an MP4 (Safari does, Chrome and Firefox do not). */
+function playsAc3(): boolean {
+  if (ac3 === null) {
+    try { ac3 = !!document.createElement('video').canPlayType('audio/mp4; codecs="ac-3"'); } catch (e) { ac3 = false; }
+  }
+  return ac3;
+}
+
 async function submit(it: Item) {
   const body: any = { quality: it.quality, key: it.serverKey || it.key, title: jobTitle(it), client: S.client };
   const token = authToken() || S.token;
@@ -413,12 +425,13 @@ async function submit(it: Item) {
   if (it.headers) body.headers = it.headers;
   if (it.callHeaders) body.callHeaders = it.callHeaders;
   if (typeof it.audio === 'number' && it.audio >= 0) body.audio = it.audio;
+  if (it.quality === 'src' && !playsAc3()) body.aac = true; // "as in the source" would be silent here
   try {
     const r = await call('POST', '/dl/api/jobs', body);
     if (r.status === 200) applyView(it, await r.json());
     else if (r.status === 429) backoff(it, 60000); // the server has enough of ours in work
-    else if (r.status === 400) fail(it, 'источник не дал ссылку на видео');
-    else if (r.status === 401) fail(it, 'войдите в аккаунт, чтобы скачивать');
+    else if (r.status === 400) fail(it, T('источник не дал ссылку на видео'));
+    else if (r.status === 401) fail(it, T('войдите в аккаунт, чтобы скачивать'));
     else backoff(it);
   } catch (e) {
     backoff(it); // no network, or not our JSON (a proxy's error page)
@@ -438,14 +451,16 @@ async function poll(it: Item) {
 }
 
 function humanError(e: string): string {
-  if (/rch/.test(e)) return 'этот источник нельзя скачать, выберите другой';
-  if (/live stream/.test(e)) return 'это прямой эфир, его нельзя скачать';
-  if (/no link|has no link|did not return/.test(e)) return 'источник не дал ссылку на серию';
-  if (/HTTP 4(03|04|10)/.test(e)) return 'источник больше не отдаёт видео, выберите другой';
-  if (/cancelled/.test(e)) return 'отменено на сервере';
-  if (/нет места/.test(e)) return e.replace(/^на сервере нет места под файл/, 'на сервере нет места под такой файл');
-  if (/TorrServer/.test(e)) return 'торрент не отдаёт файл: мало раздающих, попробуйте позже';
-  return 'сервер не смог подготовить файл';
+  if (/rch/.test(e)) return T('этот источник нельзя скачать, выберите другой');
+  if (/live stream/.test(e)) return T('это прямой эфир, его нельзя скачать');
+  if (/no link|has no link|did not return/.test(e)) return T('источник не дал ссылку на серию');
+  if (/HTTP 4(03|04|10)/.test(e)) return T('источник больше не отдаёт видео, выберите другой');
+  if (/cancelled/.test(e)) return T('отменено на сервере');
+  const full = /^на сервере нет места под файл ~([\d.]+) ГБ/.exec(e);
+  if (full) return T('на сервере нет места под такой файл (~{size})', { size: T('{n} ГБ', { n: inWords(+full[1], 1) }) });
+  if (/нет места/.test(e)) return T('на сервере нет места');
+  if (/TorrServer/.test(e)) return T('торрент не отдаёт файл: мало раздающих, попробуйте позже');
+  return T('сервер не смог подготовить файл');
 }
 
 function applyView(it: Item, v: any) {
@@ -574,7 +589,7 @@ function schedule(list: Item[]) {
 }
 
 function startPiece(it: Item, n: number) {
-  const f: Flight = { id: it.id, n, gen: genOf(it.id), ctrl: new AbortController(), last: Date.now(), got: 0 };
+  const f: Flight = { id: it.id, n, gen: genOf(it.id), ctrl: newAbort(), last: Date.now(), got: 0 };
   const key = fk(it.id, n);
   flights.set(key, f);
   pieceTask(it, f)
@@ -692,8 +707,8 @@ async function maybeFinish(it: Item) {
 
 function note(it: Item) {
   try {
-    const what = it.kind === 'episode' && it.season ? it.title + ' · ' + it.season + ' сезон, ' + it.episode + ' серия' : it.title;
-    W.Lampa.Noty.show('Скачано: ' + what);
+    const what = it.kind === 'episode' && it.season ? it.title + ' · ' + placeText(it.season, it.episode || 0) : it.title;
+    W.Lampa.Noty.show(T('Скачано: {what}', { what }));
   } catch (e) { /* no Lampa UI */ }
 }
 
@@ -713,7 +728,7 @@ function usedImages(): string[] {
 }
 
 async function fetchAsset(link: string, name: string): Promise<boolean> {
-  const ctrl = new AbortController();
+  const ctrl = newAbort();
   const t = setTimeout(() => ctrl.abort(), 30000);
   try {
     const r = await fetch(abs(link), { credentials: 'same-origin', signal: ctrl.signal });

@@ -58,6 +58,26 @@
 
   // ------------------------------------------------------------------ small things
 
+  // The viewer's language: tools/i18n/i18n.js, on our page before any plugin. A Lampa without it reads the Russian text.
+  function T(s, v) {
+    if (window.MxT) return window.MxT.T(s, v);
+    s = s.split('##')[0];
+    for (var k in v) s = s.split('{' + k + '}').join(v[k]);
+    return s;
+  }
+
+  function Tn(n, s) {
+    if (window.MxT) return window.MxT.Tn(n, s);
+    var a = n % 10, b = n % 100;
+    return T(s.split('|')[a === 1 && b !== 11 ? 0 : a > 1 && a < 5 && (b < 12 || b > 14) ? 1 : 2], { n: n });
+  }
+
+  function N(s) { return s; } // a text kept in a list: only marked here, T() reads it where it is shown
+
+  function num(n) {
+    return window.MxT ? window.MxT.num(n) : String(n).replace('.', ',');
+  }
+
   function safe(fn) {
     return function () {
       try {
@@ -144,7 +164,7 @@
     if (typeof sapi.addComponent === 'function') {
       sapi.addComponent({
         component: 'mx_auto',
-        name: 'Автопоиск',
+        name: T('Автопоиск'),
         icon: '<svg viewBox="2 2 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7.3"/><path d="m20.5 20.5-4.2-4.2"/><path d="m9.4 8.2 4.3 2.8-4.3 2.8z" fill="currentColor"/></svg>'
       });
     }
@@ -153,8 +173,8 @@
       component: component,
       param: { name: 'mx_auto_on', type: 'trigger', 'default': true },
       field: {
-        name: 'Автопоиск видео',
-        description: '«Смотреть» сразу включает лучшую раздачу, качество меняется в плеере. Удерживайте «Смотреть», чтобы выбрать раздачу вручную. Выключено — всё как раньше.'
+        name: T('Автопоиск видео'),
+        description: T('«Смотреть» сразу включает лучшую раздачу, качество меняется в плеере. Удерживайте «Смотреть», чтобы выбрать раздачу вручную. Выключено — всё как раньше.')
       },
       onChange: safe(function () {
         stopPage();
@@ -163,15 +183,15 @@
     });
     sapi.addParam({
       component: component,
-      param: { name: 'mx_auto_voice', type: 'select', values: { rus: 'Русская', orig: 'Оригинальная', any: 'Любая' }, 'default': 'rus' },
-      field: { name: 'Озвучка', description: 'Какую озвучку автопоиск ищет в первую очередь' }
+      param: { name: 'mx_auto_voice', type: 'select', values: { rus: T('Русская'), orig: T('Оригинальная'), any: T('Любая') }, 'default': 'rus' },
+      field: { name: T('Озвучка'), description: T('Какую озвучку автопоиск ищет в первую очередь') }
     });
     sapi.addParam({
       component: component,
       param: { name: 'mx_auto_episodes', type: 'trigger', 'default': true },
       field: {
-        name: 'Автопоиск в списке серий',
-        description: 'В плеере в «Сериях» — все сезоны и серии. Серию, которой нет в текущей раздаче, автопоиск найдёт и включит сам. Выключено — только серии текущей раздачи.'
+        name: T('Автопоиск в списке серий'),
+        description: T('В плеере в «Сериях» — все сезоны и серии. Серию, которой нет в текущей раздаче, автопоиск найдёт и включит сам. Выключено — только серии текущей раздачи.')
       }
     });
   }
@@ -479,7 +499,7 @@
 
   function take(p, v) {
     if (!v || !v.state) {
-      p.view = { state: 'error', step: 'Сервер автопоиска не ответил' };
+      p.view = { state: 'error', step: T('Сервер автопоиска не ответил') };
     } else {
       if (v.key) p.key = v.key;
       p.view = v;
@@ -520,7 +540,7 @@
     }
     chip.setAttribute('data-state', state);
     chip.textContent = state === 'ready' ? chipText(v.pick) : '';
-    chip.setAttribute('aria-label', state === 'ready' ? 'Готово: ' + v.pick.label : 'Автопоиск ищет раздачу');
+    chip.setAttribute('aria-label', state === 'ready' ? T('Готово: {label}', { label: v.pick.label }) : T('Автопоиск ищет раздачу'));
   }
 
   // ------------------------------------------------------------------ «Смотреть»
@@ -607,7 +627,7 @@
   // ------------------------------------------------------------------ the wait window
 
   function epText(ep) {
-    return ep ? ep.s + ' сезон, ' + ep.e + ' серия' : '';
+    return ep ? T('{s} сезон, {e} серия', ep) : '';
   }
 
   function waitHtml(kicker, card, ep, detail) {
@@ -629,29 +649,66 @@
       if (Lampa.Utils && typeof Lampa.Utils.isTouchDevice === 'function' && Lampa.Utils.isTouchDevice()) how = 'touch';
       else if (Lampa.Storage.field('navigation_type') === 'mouse') how = 'mouse';
     } catch (e) { /* the remote's words */ }
-    if (how === 'touch') return 'Удерживайте «Смотреть» — выбрать раздачу вручную';
-    if (how === 'mouse') return 'Правый клик по «Смотреть» — выбрать раздачу вручную';
-    return 'Назад — отменить · удерживайте ОК на «Смотреть» — выбрать вручную';
+    if (how === 'touch') return T('Удерживайте «Смотреть» — выбрать раздачу вручную');
+    if (how === 'mouse') return T('Правый клик по «Смотреть» — выбрать раздачу вручную');
+    return T('Назад — отменить · удерживайте ОК на «Смотреть» — выбрать вручную');
+  }
+
+  // The server says what it is doing in Russian: one search serves viewers of every language. Its sentences are put into
+  // the viewer's here (Engine/Planner.cs); one we do not know is shown as it came.
+  var STEPS = [N('Ищем раздачи'), N('Ищем другую раздачу'), N('Автопоиск не удался'), N('Подходящих раздач нет'), N('Раздач не нашлось'),
+    N('Раздачи не отвечают'), N('Готово'), N('Серии нет в найденных раздачах'), N('Слишком часто'), N('Нет карточки'), N('Нет названия')];
+
+  function serverText(s) {
+    var m;
+    if (!s || STEPS.indexOf(s) >= 0) return T(s || '');
+    if ((m = /^Нашли (\d+) \S+ · проверяем лучшую$/.exec(s))) {
+      return Tn(+m[1], 'Нашли {n} раздачу · проверяем лучшую|Нашли {n} раздачи · проверяем лучшую|Нашли {n} раздач · проверяем лучшую');
+    }
+    if ((m = /^Ищем (\d+) серию$/.exec(s))) return T('Ищем {e} серию', { e: m[1] });
+    if ((m = /^Проверяем (.+?)(?: · (\d+) сид\S*)?$/.exec(s))) {
+      return T('Проверяем {label}', { label: m[1] }) + (m[2] ? ' · ' + seedersText(+m[2]) : '');
+    }
+    return s;
+  }
+
+  function seedersText(n) {
+    return Tn(n, '{n} сид|{n} сида|{n} сидов');
+  }
+
+  // a release's voice, as the server names it (Engine/Ranker.cs)
+  var VOICES = [N('Дубляж'), N('Многоголосый'), N('Двухголосый'), N('Авторский'), N('Оригинал'), N('Украинский')];
+
+  function voiceText(s) {
+    return VOICES.indexOf(s) >= 0 ? T(s) : s;
+  }
+
+  /** The server's line about a release («Дубляж · 18 ГБ») in the viewer's words. */
+  function noteText(s) {
+    return String(s || '').split(' · ').map(function (part) {
+      var m = /^([\d,]+) (ГБ|МБ)$/.exec(part);
+      return m ? T(m[2] === 'ГБ' ? '{n} ГБ' : '{n} МБ', { n: num(m[1].replace(',', '.')) }) : voiceText(part);
+    }).join(' · ');
   }
 
   function stepText(v) {
-    if (!v) return 'Связываемся с сервером…';
-    if (v.state === 'search') return 'Ищем раздачи на трекерах…';
-    if (v.state === 'probe') return v.step || 'Проверяем раздачу…';
-    return v.step || '';
+    if (!v) return T('Связываемся с сервером…');
+    if (v.state === 'search') return T('Ищем раздачи на трекерах…');
+    if (v.state === 'probe') return serverText(v.step) || T('Проверяем раздачу…');
+    return serverText(v.step);
   }
 
   function wait(card, p, btn, retries, kicker) {
     closeWait();
     var w = { token: Math.random(), card: card, btn: btn, began: Date.now(), timer: 0 };
     waiting = w;
-    var box = $(waitHtml(kicker || 'Автопоиск', card, p.ep, stepText(p.view)));
+    var box = $(waitHtml(kicker || T('Автопоиск'), card, p.ep, stepText(p.view)));
     Lampa.Modal.open({
       title: '',
       html: box,
       size: 'medium',
       mask: true,
-      buttons: [{ name: 'Выбрать вручную', onSelect: safe(function () {
+      buttons: [{ name: T('Выбрать вручную'), onSelect: safe(function () {
         // a second OK right after «Смотреть» (an impatient remote) is not a choice
         if (waiting !== w || Date.now() - w.began < 900) return;
         closeWait();
@@ -672,11 +729,11 @@
     var tick = safe(function () {
       if (waiting !== w) return;
       var s = Math.round((Date.now() - w.began) / 1000);
-      status.text(s > 0 ? s + ' с' : '');
+      status.text(s > 0 ? T('{n} с##секунды', { n: s }) : '');
       if (Date.now() - w.began > WAIT_MAX) {
         closeWait();
         Lampa.Controller.toggle('content');
-        manual(btn, 'Автопоиск не успел найти раздачу — выберите вручную');
+        manual(btn, T('Автопоиск не успел найти раздачу — выберите вручную'));
       }
     });
     w.timer = setInterval(tick, 1000);
@@ -690,7 +747,7 @@
       if (working(v)) return;
       closeWait();
       Lampa.Controller.toggle('content');
-      manual(btn, (v && v.step ? v.step + ' — ' : '') + 'выберите вручную');
+      manual(btn, v && v.step ? T('{why} — выберите вручную', { why: serverText(v.step) }) : T('Выберите вручную'));
     });
     // the person waits: the server checks right away (joins the job the page started)
     if (p.timer) clearTimeout(p.timer);
@@ -712,24 +769,16 @@
   // ------------------------------------------------------------------ opening the release
 
   function streamLine(s) {
-    var bits = [s.label, s.voice, sizeText(s.size)];
-    if (s.seeders > 0) bits.push(s.seeders + ' ' + plural(s.seeders, 'сид', 'сида', 'сидов'));
+    var bits = [s.label, voiceText(s.voice), sizeText(s.size)];
+    if (s.seeders > 0) bits.push(seedersText(s.seeders));
     return bits.filter(Boolean).join(' · ');
   }
 
   function sizeText(b) {
     if (!(b > 0)) return '';
     var gb = b / 1073741824;
-    if (gb >= 1) return (gb >= 10 ? Math.round(gb) : Math.round(gb * 10) / 10).toString().replace('.', ',') + ' ГБ';
-    return Math.max(1, Math.round(b / 1048576)) + ' МБ';
-  }
-
-  function plural(n, one, few, many) {
-    var m10 = n % 10;
-    var m100 = n % 100;
-    if (m10 === 1 && m100 !== 11) return one;
-    if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few;
-    return many;
+    if (gb >= 1) return T('{n} ГБ', { n: num(gb >= 10 ? Math.round(gb) : Math.round(gb * 10) / 10) });
+    return T('{n} МБ', { n: Math.max(1, Math.round(b / 1048576)) });
   }
 
   function launch(card, p, v, stream, retries) {
@@ -772,7 +821,7 @@
     var box = document.querySelector('.modal .modal-loading');
     if (!box) return false;
     var wrap = document.createElement('div');
-    wrap.innerHTML = waitHtml('Автопоиск · включаем', card, run.ep, streamLine(stream));
+    wrap.innerHTML = waitHtml(T('Автопоиск · включаем'), card, run.ep, streamLine(stream));
     var wait = wrap.firstChild;
     box.appendChild(wait);
     box.classList.add('mxa-has-wait');
@@ -806,7 +855,7 @@
       if (gone()) return;
       if (!run || run.token !== token) return stopWatch();
       var s = Math.round((Date.now() - began) / 1000);
-      status.textContent = s < 25 ? 'Получаем список файлов… ' + s + ' с' : 'Раздача отвечает медленно… ' + s + ' с';
+      status.textContent = T(s < 25 ? 'Получаем список файлов… {n} с' : 'Раздача отвечает медленно… {n} с', { n: s });
     }), 1000);
     return true;
   }
@@ -841,19 +890,19 @@
       if (!p.ep) p.ep = r.ep;
       p.view = null;
       renderChip();
-      Lampa.Noty.show(last ? 'Раздача не открылась. Удерживайте «Смотреть», чтобы выбрать другую вручную' :
-        nohash ? 'Раздача не ответила — включаем следующую' : 'Раздача не отдала список файлов — включаем следующую');
+      Lampa.Noty.show(last ? T('Раздача не открылась. Удерживайте «Смотреть», чтобы выбрать другую вручную') :
+        nohash ? T('Раздача не ответила — включаем следующую') : T('Раздача не отдала список файлов — включаем следующую'));
       // the server drops it either way: the next «Смотреть» does not open the same dead release
       api('fail', { key: r.key, hash: r.stream.hash, e: r.ep ? r.ep.e : '' }, function (v) {
         if (page !== p) return;
         take(p, v);
         if (last) return follow(p);
         if (fits(v, isSerial(r.card) ? p.ep : null) && v.pick.hash !== r.stream.hash) return launch(r.card, p, v, v.pick, r.retries + 1);
-        if (working(v)) return wait(r.card, p, playButton(), r.retries + 1, 'Автопоиск · следующая раздача');
+        if (working(v)) return wait(r.card, p, playButton(), r.retries + 1, T('Автопоиск · следующая раздача'));
         Lampa.Controller.toggle('content');
-        manual(playButton(), 'Других подходящих раздач нет — выберите вручную');
+        manual(playButton(), T('Других подходящих раздач нет — выберите вручную'));
       }, function () {
-        Lampa.Noty.show('Сервер автопоиска не ответил');
+        Lampa.Noty.show(T('Сервер автопоиска не ответил'));
       }, 10000);
     }), 0);
   }
@@ -895,7 +944,7 @@
       var open = !!document.querySelector('.modal .torrent-files');
       finish();
       if (!item || !open) {
-        if (open) Lampa.Noty.show(r.ep ? 'Серии ' + r.ep.e + ' в раздаче не нашлось — выберите в списке' : 'Выберите файл в списке');
+        if (open) Lampa.Noty.show(r.ep ? T('Серии {e} в раздаче не нашлось — выберите в списке', { e: r.ep.e }) : T('Выберите файл в списке'));
         return;
       }
       // the list stays behind the player: «Назад» there goes to the card (onPlayerClose)
@@ -1019,7 +1068,7 @@
     s.ep = ep;
     s.hash = hash;
     s.base = data.quality && typeof data.quality === 'object' && !Array.isArray(data.quality) ? data.quality : null;
-    var now = entry(s, byHash(s.view, hash) || { hash: hash, label: 'Сейчас', tier: '' });
+    var now = entry(s, byHash(s.view, hash) || { hash: hash, label: T('Сейчас'), tier: '' });
     now.url = data.url;
     now.gst = !!data.url_orig && data.url !== data.url_orig;
     now.raw = data.url_orig || data.url;
@@ -1101,7 +1150,7 @@
         switchTo(hash, it || inst, done);
       });
     }
-    inst.label = stream.note || '';
+    inst.label = noteText(stream.note);
     inst.tier = stream.tier || '';
     return inst;
   }
@@ -1116,7 +1165,7 @@
 
   function uniq(map, name, stream) {
     if (!map[name]) return name;
-    var alt = name + ' · ' + (stream.voice || stream.tracker || '2');
+    var alt = name + ' · ' + (voiceText(stream.voice) || stream.tracker || '2');
     if (!map[alt]) return alt;
     for (var i = 2; i < 9; i++) if (!map[name + ' (' + i + ')']) return name + ' (' + i + ')';
     return name + ' ' + stream.hash.slice(0, 6);
@@ -1149,12 +1198,12 @@
       seen[st.hash] = true;
       var inst = entry(s, st);
       if (st.hash === s.hash && listed) return; // abr's «Оригинал» already is this one
-      map[uniq(map, st.label || 'Видео', st)] = inst;
+      map[uniq(map, st.label || T('Видео'), st)] = inst;
       if (st.hash !== s.hash) shown++;
     });
     if (playing && !seen[s.hash] && !listed) {
-      var st0 = byHash(s.view, s.hash) || { hash: s.hash, label: 'Сейчас', note: playing.label };
-      map[uniq(map, st0.label || 'Сейчас', st0)] = playing;
+      var st0 = byHash(s.view, s.hash) || { hash: s.hash, label: T('Сейчас'), note: playing.label };
+      map[uniq(map, st0.label || T('Сейчас'), st0)] = playing;
     }
     if (!shown && !s.base) return;
     Lampa.PlayerPanel.quality(map, cur);
@@ -1171,12 +1220,12 @@
   function filesOf(hash, n, ok, fail) {
     torrents({ action: 'get', hash: hash }, safe(function (json) {
       if (json && json.file_stats && json.file_stats.length) return ok(json.file_stats);
-      if (n >= 30) return fail('нет списка файлов');
+      if (n >= 30) return fail(T('нет списка файлов'));
       setTimeout(safe(function () {
         filesOf(hash, n + 1, ok, fail);
       }), 700);
     }), safe(function () {
-      if (n >= 30) return fail('TorrServer не ответил');
+      if (n >= 30) return fail(T('TorrServer не ответил'));
       setTimeout(safe(function () {
         filesOf(hash, n + 1, ok, fail);
       }), 900);
@@ -1260,7 +1309,7 @@
       var auto = false;
       var armed = !!voiceKind && Date.now() < voiceKind.until; // the file auto-search pressed
       try {
-        auto = !!(params && params.title === 'Выберите аудиодорожку' && params.items && params.items.length > 1 && on() && (armed || Date.now() - manualAt > MANUAL_HOLD));
+        auto = !!(params && params.id === 'gst_audio' && params.items && params.items.length > 1 && on() && (armed || Date.now() - manualAt > MANUAL_HOLD));
       } catch (e) { /* asked as before */ }
       if (!auto) return show.apply(this, arguments);
       var kind = armed ? voiceKind.kind : '';
@@ -1322,10 +1371,10 @@
       if (inst.raw) named(inst, hash);
       return done(inst.url);
     }
-    if (!stream || !stream.magnet) return Lampa.Noty.show('Эта раздача больше недоступна');
+    if (!stream || !stream.magnet) return Lampa.Noty.show(T('Эта раздача больше недоступна'));
     var card = s.card;
     var ep = isSerial(card) ? s.ep : null;
-    Lampa.Noty.show('Включаем ' + (stream.label || 'другое качество') + '…');
+    Lampa.Noty.show(T('Включаем {label}…', { label: stream.label || T('другое качество') }));
     Lampa.Torserver.hash({
       title: stream.title || titleOf(card),
       link: stream.magnet,
@@ -1336,7 +1385,7 @@
       filesOf(got, 0, safe(function (files) {
         if (session !== s) return;
         var f = fileFor(stream, files, ep);
-        if (!f) return Lampa.Noty.show(ep ? 'В этой раздаче нет серии ' + ep.e : 'В этой раздаче нет видео');
+        if (!f) return Lampa.Noty.show(ep ? T('В этой раздаче нет серии {e}', { e: ep.e }) : T('В этой раздаче нет видео'));
         var raw = Lampa.Torserver.stream(f.path, got, f.id).replace('&preload', '&play');
         // the server read this release's tracks (ffprobe): the voice of the setting, not just the first track
         var audio = voiceIndex(stream.audio, card, stream.voice);
@@ -1353,11 +1402,11 @@
         // after Lampa took the link (its current item is found by it): the next episodes from this release
         if (ep) follows(stream, got, files, out.gst, audio);
       }), safe(function (why) {
-        Lampa.Noty.show('Раздача не открылась: ' + why);
+        Lampa.Noty.show(T('Раздача не открылась: {why}', { why: why }));
         api('fail', { key: s.key, hash: hash, e: ep ? ep.e : '' });
       }));
     }), safe(function () {
-      Lampa.Noty.show('TorrServer не смог добавить эту раздачу');
+      Lampa.Noty.show(T('TorrServer не смог добавить эту раздачу'));
       api('fail', { key: s.key, hash: hash, e: ep ? ep.e : '' });
     }));
   }
@@ -1428,7 +1477,7 @@
     var tries = 0;
     var opened = false;
     var go = safe(function () {
-      if (++tries > 40) return Lampa.Noty.show('Не удалось включить ' + epText(ep) + ' — выберите её на странице сериала');
+      if (++tries > 40) return Lampa.Noty.show(T('Не удалось включить {ep} — выберите её на странице сериала', { ep: epText(ep) }));
       // the files of a release chosen by hand: closed the way its «Назад» does (Lampa lets the release go)
       var c = Lampa.Controller.enabled();
       if (c && c.name === 'modal' && document.querySelector('.modal .torrent-files')) {
@@ -1474,6 +1523,9 @@
       '.modal-loading.mxa-has-wait{height:auto;background:none!important}' +
       'body.mxa-auto .modal .torrent-files,body.mxa-auto .modal .modal__title{visibility:hidden}' +
       'body.mxu-tv .mxa-wait{font-size:1.35em}' +
+      'body.true--mobile .mxa-wait{font-size:14px}' +
+      '@media (min-width:481px){.modal.mxa-modal,.modal.mxa-modal-open{display:flex;align-items:center}' +
+      '.modal.mxa-modal .modal__content,.modal.mxa-modal-open .modal__content{width:100%}}' +
       'body.mxa-voice .selectbox{opacity:0!important}' +
       '@media (prefers-reduced-motion:reduce){.mxa-wait__bar>span{animation:none;width:100%;opacity:.5}.mxa-chip[data-state=work]::before{animation:none}}';
     var el = document.createElement('style');

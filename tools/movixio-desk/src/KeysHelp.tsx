@@ -8,26 +8,27 @@ import { AnimatePresence, motion } from 'motion/react';
 import { bridge, useActivate, useEvent, useMotionLevel } from './bridge';
 import { EASE } from './Popover';
 import { Close } from './icons';
+import { T } from './i18n';
 
 type Row = [keys: string[], what: string];
 
 const SITE: Row[] = [
-  [['/'], 'Поиск'],
-  [['←', '↑', '→', '↓'], 'Ходить по экрану'],
-  [['Enter'], 'Открыть'],
-  [['Esc', 'Backspace'], 'Назад'],
-  [['Колёсико'], 'Листать страницу'],
-  [['Правая кнопка', 'Enter (держать)'], 'Действия: закладки, «Моё», отметить серию просмотренной'],
-  [['?'], 'Эта подсказка'],
+  [['/'], T('Поиск')],
+  [['←', '↑', '→', '↓'], T('Ходить по экрану')],
+  [['Enter'], T('Открыть')],
+  [['Esc', 'Backspace'], T('Назад')],
+  [[T('Колёсико')], T('Листать страницу')],
+  [[T('Правая кнопка'), T('Enter (держать)')], T('Действия: закладки, «Моё», отметить серию просмотренной')],
+  [['?'], T('Эта подсказка')],
 ];
 
 const PLAYER: Row[] = [
-  [['Пробел', 'Enter'], 'Пауза и продолжение'],
-  [['←', '→'], 'На 10 секунд назад и вперёд'],
-  [['↑', '↓'], 'Громкость'],
-  [['M'], 'Без звука'],
-  [['F'], 'Во весь экран'],
-  [['Esc', 'Backspace'], 'Закрыть плеер'],
+  [[T('Пробел'), 'Enter'], T('Пауза и продолжение')],
+  [['←', '→'], T('На 10 секунд назад и вперёд')],
+  [['↑', '↓'], T('Громкость')],
+  [['M'], T('Без звука')],
+  [['F'], T('Во весь экран')],
+  [['Esc', 'Backspace'], T('Закрыть плеер')],
 ];
 
 let opener: ((on?: boolean) => void) | null = null;
@@ -47,7 +48,7 @@ function Rows({ title, rows }: { title: string; rows: Row[] }) {
             <dt>
               {keys.map((k, i) => (
                 <span key={k}>
-                  {i > 0 && <i className="mvx-keys__or">{keys.length > 2 ? '' : 'или'}</i>}
+                  {i > 0 && <i className="mvx-keys__or">{keys.length > 2 ? '' : T('или')}</i>}
                   <kbd>{k}</kbd>
                 </span>
               ))}
@@ -89,20 +90,20 @@ function Panel({ onClose }: { onClose: () => void }) {
         className="mvx-keys__panel"
         role="dialog"
         aria-modal="true"
-        aria-label="Клавиши"
+        aria-label={T('Клавиши')}
         initial={level === 'full' ? { opacity: 0, transform: 'translateY(10px) scale(0.98)' } : { opacity: 0 }}
         animate={{ opacity: 1, transform: 'translateY(0px) scale(1)', transition: { duration: 0.22 * d, ease: EASE } }}
         exit={level === 'full' ? { opacity: 0, transform: 'translateY(6px) scale(0.98)', transition: { duration: 0.14 * d } } : { opacity: 0, transition: { duration: 0.12 * d } }}
       >
         <div className="mvx-keys__head">
-          <h2 className="mvx-keys__title">Клавиши</h2>
-          <div ref={x} className="mvx-keys__close selector" role="button" aria-label="Закрыть" title="Закрыть (Esc)">
+          <h2 className="mvx-keys__title">{T('Клавиши')}</h2>
+          <div ref={x} className="mvx-keys__close selector" role="button" aria-label={T('Закрыть')} title={T('Закрыть (Esc)')}>
             <Close />
           </div>
         </div>
         <div className="mvx-keys__cols">
-          <Rows title="На сайте" rows={SITE} />
-          <Rows title="В плеере" rows={PLAYER} />
+          <Rows title={T('На сайте')} rows={SITE} />
+          <Rows title={T('В плеере')} rows={PLAYER} />
         </div>
       </motion.div>
     </motion.div>

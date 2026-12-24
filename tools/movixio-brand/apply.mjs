@@ -76,6 +76,32 @@ if (!app.includes('data-mx')) {
   const failed = /Template\.elem\('div', \{\s*text: vpn\.code\(\)\.toUpperCase\(\)\s*\}\), Template\.elem\('br'\), (Template\.elem\('div', \{\s*text: )load_src\.split\('\?'\)\[0\]/;
   if (failed.test(app)) app = app.replace(failed, "$1_this2.data.title || _this2.data.name || ''");
   else unknown.push('подпись карточки без постера');
+  // Lampa shows itself after its plugins, or in 5 s without them: on a slow network that was a page without our look
+  // and our rows. The start page's cover (start/boot.js) is over it all this time.
+  const hurry = /setTimeout\(showApp, 5000\)/;
+  if (hurry.test(app)) app = app.replace(hurry, 'setTimeout(showApp, 30000)');
+  else unknown.push('запуск без дополнений через 5 с');
+  // every plugin is asked for a second time, for the copy that is used without a network: after the first screen, not
+  // in front of its data
+  const twice = /updatePluginDB\(original\[u\], u\);/;
+  if (twice.test(app)) app = app.replace(twice, 'setTimeout(updatePluginDB, 15000, original[u], u);');
+  else unknown.push('вторая загрузка дополнений');
+  // dash.js (650 kB to read and compile) is for .mpd addresses only: it comes with the first of them, not at every start
+  const libs = /'dash\/dash\.js', (?='qrcode\/qrcode\.js')/;
+  const mpd = /if \(\/\\\.mpd\/\.test\(src\) && typeof dashjs !== 'undefined'\) \{\s*DashStream\.create\(src, _video, \{\s*load: (load\$\d+)\s*\}\);\s*\}/;
+  if (libs.test(app) && mpd.test(app)) {
+    app = app.replace(libs, '').replace(mpd, (all, load) => `if (/\\.mpd/.test(src)) {
+      // a player that was closed or got another film meanwhile has another <video>
+      var dash_video = _video;
+      var dash_start = function dash_start() {
+        if (_video !== dash_video || dash_video.isConnected === false) return;
+        if (typeof dashjs !== 'undefined') DashStream.create(src, _video, { load: ${load} });
+        else ${load}(src);
+      };
+      if (typeof dashjs !== 'undefined') dash_start();
+      else Lampa.Utils.putScriptAsync(['./vender/dash/dash.js'], dash_start);
+    }`);
+  } else unknown.push('загрузка dash.js');
   write('app.min.js', app);
 }
 
@@ -87,12 +113,22 @@ const recoloured = css.replace(/#(?:1d1f20|262829|353535|3e3e3e|404040)\b/gi, c 
 if (recoloured !== css) write('css/app.css', recoloured);
 
 // ---------------------------------------------------------------- the start page
+const INIT = '<script src="/lampainit.js"></script>';
 let html = read('index.html');
 if (!html.includes('id="mx-brand"')) {
   const css = readFileSync(join(here, 'start', 'brand.css'), 'utf8').replace(/\/\*[\s\S]*?\*\/\s*/g, '').replace(/\n/g, '');
+  const script = (...path) => readFileSync(join(here, ...path), 'utf8').replace(/\/\*[\s\S]*?\*\/\s*/g, '').replace(/^\s*(\/\/.*)?\r?\n/gm, '').replace(/^\s+/gm, '').trim();
+  // the cover's handler, and the texts' language: both before every other script of the page
+  const boot = script('start', 'boot.js') + '\n' + script('..', 'i18n', 'i18n.js');
+  const cover = readFileSync(join(here, 'start', 'welcome.html'), 'utf8').trim().replace('/*boot.js*/', () => boot);
   const about = 'Фильмы и сериалы в одном месте: в браузере, на телефоне и на телевизоре.';
   html = once(html, /<title>[^<]*<\/title>/i, '<title>Movixio</title>', 'title');
-  html = once(html, /<div class="welcome"><\/div>/i, readFileSync(join(here, 'start', 'welcome.html'), 'utf8').trim(), 'welcome');
+  html = once(html, /<div class="welcome"><\/div>/i, cover, 'welcome');
+  // the server's settings and plugins (/lampainit.js) before Lampa's code, not in a race with it
+  if (html.includes(INIT)) {
+    html = html.replace(INIT, '');
+    html = once(html, /<script>\s*var lampa_url\b/, INIT + '\n    <script>\n        var lampa_url', 'lampainit.js');
+  }
   html = once(html, /<\/head>/i, `<style id="mx-brand">${css}</style></head>`, 'style');
   html = html.replace(/(<meta name="description" content=")[^"]*/i, '$1' + about)
     .replace(/(<meta property="og:title" content=")[^"]*/i, '$1Movixio')

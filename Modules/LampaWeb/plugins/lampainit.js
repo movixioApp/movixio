@@ -3,6 +3,16 @@
 
   window.lampac_version = { major: 0, minor: 0 };
 
+  // The viewer's language: tools/i18n/i18n.js, on our page before any script. Without it: the Russian text.
+  function T(s, v) {
+    if (window.MxT) return window.MxT.T(s, v);
+    s = s.split('##')[0];
+    for (var k in v) s = s.split('{' + k + '}').join(v[k]);
+    return s;
+  }
+
+  function N(s) { return s; } // a text kept in a list: only marked here, T() reads it where it is shown
+
   // The MovixioBot app on a TV box whose WebView passes for a phone (a touchscreen feature, a phone's user agent):
   // Lampa takes it for a phone and lays out the touch version. The app knows it is a TV (MovixioNative.info().tv),
   // so the agent Lampa reads says so too, before Lampa looks: its TV layout and remote navigation from the start.
@@ -10,6 +20,7 @@
   (function () {
     try {
       var n = window.MovixioNative, ua = navigator.userAgent;
+      if (localStorage.getItem('mx_device') === 'touch') return; // the viewer's own word, below
       if (!n || typeof n.info !== 'function' || /android tv|googletv|google tv|smarttv|smart tv|mibox|mitv/i.test(ua)) return;
       var info = JSON.parse(n.info() || '{}');
       if (!info || info.tv !== true) return;
@@ -18,6 +29,83 @@
         localStorage.setItem('lampac_tvbox', '1');
         if (localStorage.getItem('navigation_type') === 'touch') localStorage.setItem('navigation_type', 'controll');
         if (localStorage.getItem('is_true_mobile') === 'true') localStorage.setItem('is_true_mobile', 'false');
+      }
+    } catch (e) {}
+  })();
+
+  // ── What this device is ──
+  // Decided once, here, before Lampa starts, and told to everything: window.MxDevice.kind is 'tv', 'phone', 'tablet' or
+  // 'pc', MxDevice.touch is a finger's device (a phone and a tablet have one look, laid out for the window's size). Lampa
+  // goes by it through its own switches, the look (movixio-ui), the player and the downloads (player-ui) read it.
+  //   a TV      the app knows (above), the agent says so, an Android has no touch screen, or it claims one and has a
+  //             TV's screen: 16:9 and wide from the start (tablets are 16:10, 5:3, 3:2, 4:3);
+  //   a phone   an iPhone; an Android that says "Mobile" and is small;
+  //   a tablet  an iPad (it asks for a computer's site: a Mac with a touch screen, which no Mac has), any other Android with a
+  //             touch screen, and a Linux held by fingers alone: an Android tablet that asks for a computer's site (Chrome
+  //             and Samsung Internet do so by themselves on large ones);
+  //   'pc'      the rest, a Windows laptop with a touch screen too.
+  // A wrong guess is put right by Lampa's own «Тип навигации»: «Пульт» makes an Android a TV, «Сенсорный» a box a tablet,
+  // «Мышь» a Linux tablet a computer; and by ours, «Тип устройства» (movixio-ui): "mx_device" is 'pc', 'tv' or 'touch' (a
+  // phone or a tablet, by the window), "mx_device_on" what this device was then (a backup of another device's settings
+  // brings its own along: it does not count here). A new choice is on trial ("mx_device_try" holds the one before it)
+  // until the viewer says it may stay: a page opened again without that word goes back, so a look one cannot use does
+  // not stay. MxDevice.auto is what we would have said, MxDevice.can what may be chosen here. "mx_phone" tells our "is_true_mobile" from the viewer's own (and from one that came
+  // with a backup of another device).
+  (function () {
+    try {
+      var ua = navigator.userAgent, s = window.screen, nav = localStorage.getItem('navigation_type'), app = null;
+      try { app = JSON.parse(window.MovixioNative.info()).tv; } catch (e) { /* not the app */ }
+      var is = function (q) { return !!window.matchMedia && window.matchMedia(q).matches; };
+      var points = navigator.maxTouchPoints || navigator.msMaxTouchPoints || 0;
+      var touch = 'ontouchstart' in window && points > 0 && points !== 256; // as Lampa has it
+      var turned = Math.abs(s.orientation ? s.orientation.angle : window.orientation || 0) % 180 === 90;
+      var side = Math.min(s.width, s.height);
+      var tvScreen = (turned ? s.height > s.width : s.width > s.height) && Math.abs(Math.max(s.width, s.height) / side - 16 / 9) < 0.01;
+      var kind = 'pc';
+
+      if (app === true || /android tv|google ?tv|smart-?tv|smart tv|mibox|mitv|tizen|web0s|webos/i.test(ua)) kind = 'tv';
+      else if (/iphone|ipod/i.test(ua)) kind = 'phone';
+      else if (/ipad/i.test(ua)) kind = window.innerWidth === 1920 && window.innerHeight === 1080 ? 'tv' : 'tablet'; // 'tv': Lampa's app for Apple TV
+      else if (/macintosh/i.test(ua)) kind = touch && points > 1 ? 'tablet' : 'pc';
+      else if (/android/i.test(ua)) {
+        var small = /mobile/i.test(ua) && side < 600;
+        if (!touch || (nav === 'controll' && !small) || (tvScreen && app !== false && nav !== 'touch')) kind = 'tv';
+        else kind = small ? 'phone' : 'tablet';
+        // Lampa's TV layout and remote navigation: it reads the agent
+        if (kind === 'tv' && touch) Object.defineProperty(navigator, 'userAgent', { configurable: true, get: function () { return ua + ' Android TV'; } });
+      } else if (/x11|cros/i.test(ua) && touch && nav !== 'mouse' && is('(pointer: coarse)') && !is('(any-hover: hover)')) kind = 'tablet';
+
+      var auto = kind, can = (kind === 'pc' ? ['pc'] : []).concat('tv', kind === 'pc' || touch ? 'touch' : []);
+      var want = localStorage.getItem('mx_device'), before = localStorage.getItem('mx_device_try');
+      if (before && before.charAt(0) === '!') {
+        want = before.slice(1);
+        if (can.indexOf(want) >= 0) localStorage.setItem('mx_device', want);
+        else localStorage.removeItem('mx_device');
+        localStorage.removeItem('mx_device_try');
+      } else if (before) localStorage.setItem('mx_device_try', '!' + before);
+      if (want && (can.indexOf(want) < 0 || localStorage.getItem('mx_device_on') !== auto)) {
+        localStorage.removeItem('mx_device');
+        want = '';
+      }
+      if (want) {
+        kind = want !== 'touch' ? want : auto === 'phone' || auto === 'tablet' ? auto : Math.min(window.innerWidth, window.innerHeight) < 600 ? 'phone' : 'tablet';
+        // a computer as a TV: "SmartTV" and not "Android TV", there is no Android's player behind it
+        if (kind === 'tv' && auto !== 'tv') Object.defineProperty(navigator, 'userAgent', { configurable: true, get: function () { return ua + (/android/i.test(ua) ? ' Android TV' : ' SmartTV'); } });
+        else if (kind !== 'tv' && navigator.userAgent !== ua) delete navigator.userAgent;
+      }
+
+      window.MxDevice = { kind: kind, touch: kind === 'phone' || kind === 'tablet', auto: auto, can: can };
+
+      // A finger's device keeps its layout whichever way it is held. Lampa takes a wide screen for a TV's and asks again on
+      // every turn: a site opened (or turned) sideways lost its bottom tabs and got a remote's navigation.
+      if (kind === 'tablet' || (kind === 'phone' && (want || (nav !== 'controll' && nav !== 'mouse')))) {
+        if (localStorage.getItem('is_true_mobile') !== 'true') {
+          localStorage.setItem('is_true_mobile', 'true');
+          localStorage.setItem('mx_phone', '1');
+        }
+      } else if (localStorage.getItem('mx_phone')) {
+        localStorage.removeItem('mx_phone');
+        if (nav !== 'touch') localStorage.setItem('is_true_mobile', 'false');
       }
     } catch (e) {}
   })();
@@ -174,14 +262,16 @@
   // ("Cannot read properties of undefined (reading 'id')"). Pure noise for the viewer. We wrap
   // Lampa.Noty.show and swallow ONLY the error-dump toasts (identified by the "Stack:" trace, or the
   // "Message:"+"In:" pair), leaving every normal notification intact; suppressed ones still hit the console.
+  // The site's own plugins join without «Плагин успешно подключен» for each (quietAdds: how many are on the way).
+  var quietAdds = 0;
   (function() {
     function isErrorDump(s) {
       if (typeof s !== 'string') return false;
       return /(^|>)\s*Stack:\s/i.test(s) ||
              (/(^|>)\s*Message:/i.test(s) && /(^|>)\s*In:\s*https?:/i.test(s));
     }
-    var tries = 0;
-    var t = setInterval(function() {
+    var tries = 0, t = null;
+    function wrap() {
       tries++;
       try {
         if (window.Lampa && Lampa.Noty && typeof Lampa.Noty.show === 'function' && !Lampa.Noty.__errFilter) {
@@ -192,6 +282,13 @@
                 try { console.warn('[lampac] suppressed error noty:', String(text).replace(/<br\s*\/?>/gi, ' ').slice(0, 300)); } catch (e) {}
                 return;
               }
+              if (quietAdds > 0 && text === Lampa.Lang.translate('plugins_add_success')) {
+                quietAdds--;
+                return;
+              }
+              // the start page asks for the look again itself, and says so when it does not come
+              if (window.MxBoot && String(text).indexOf(Lampa.Lang.translate('plugins_no_loaded')) === 0 &&
+                  /\([^,()]*\/movixio-ui\.js[^,()]*\)$/.test(text)) return;
             } catch (e) {}
             return orig.apply(this, arguments);
           };
@@ -199,7 +296,9 @@
         }
       } catch (e) {}
       if ((window.Lampa && Lampa.Noty && Lampa.Noty.__errFilter) || tries > 120) clearInterval(t);
-    }, 250);
+    }
+    t = setInterval(wrap, 250);
+    wrap();
   })();
 
   // ===== Персональные рекомендации "Это вам понравится" (клиентский content-based, НОЛЬ нагрузки на сервер) =====
@@ -212,12 +311,13 @@
     var KEY = '4ef0d7355d9ffb5151e987764708ce96';   // публичный tmdb-ключ клиента Lampa
     var recs = null;                                 // null=ещё не строили, []=пусто, [..]=готово
     var building = false;
-    var rows = { similar: [], genre: [], genreTitle: 'Любимый жанр' };   // доп. ленты внизу главной
+    var rows = { similar: [], genre: [], genreTitle: '' };   // доп. ленты внизу главной
     var buildGen = 0;                                // токен поколения сборки (защита от гонки тихого LLM-апдейта)
 
     function ready() {
       return window.Lampa && Lampa.ContentRows && Lampa.ContentRows.add && Lampa.Favorite && Lampa.Favorite.get
-        && Lampa.Storage && Lampa.Reguest && Lampa.Activity;
+        && Lampa.Storage && Lampa.Reguest && Lampa.Activity
+        && localStorage.getItem('language') !== null;   // a TV may still be asking for it, and the rows' names are in it
     }
     function method(c) { return c && c.name ? 'tv' : 'movie'; }
     function keyOf(c) { return c ? (c.id + '_' + method(c)) : ''; }
@@ -303,13 +403,13 @@
       else if (_w && (Date.now() - _w.last > 15000)) engFlush(true);
     }
 
-    function tmdb(path, cb) {
+    function tmdb(path, cb, fail) {
       try {
         // page=1 явно: так ключ кеша совпадает с тем, что греет FeedWarmer, и зеркало TMDB не путает списки с карточкой
         var url = '{localhost}/tmdb/api/3/' + path + (path.indexOf('?') >= 0 ? '&' : '?') + 'api_key=' + KEY + '&language=' + lang() + (/[?&]page=/.test(path) ? '' : '&page=1');
         var net = new Lampa.Reguest();
         net.timeout = 10000;
-        net.silent(url, function (j) { cb(j && j.results ? j.results : []); }, function () { cb([]); });
+        net.silent(url, function (j) { cb(j && j.results ? j.results : []); }, function () { cb([]); if (fail) fail(); });
       } catch (e) { cb([]); }
     }
 
@@ -368,6 +468,7 @@
     }
 
     // --- AI path (Netflix-style LLM reasoning): send taste FACTS to the LLM, get title suggestions ---
+    // i18n-off: the model reads it, not the viewer
     function facts() {
       function fav(t) { try { return (Lampa.Favorite.get({ type: t }) || []).filter(Boolean); } catch (e) { return []; } }
       function nm(list, n) { return list.slice(0, n).map(function (c) { var y = c.release_date || c.first_air_date; return (c.title || c.name || '') + (y ? ' (' + String(y).slice(0, 4) + ')' : ''); }).filter(function (s) { return s && s.trim(); }); }
@@ -384,6 +485,7 @@
       var abandoned = arr.filter(function (e) { return e && !e.fin && (e.p || 0) > 0 && e.p < 25; }).sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); }).slice(0, 8).map(tn).filter(function (s) { return s.trim(); });
       return { watched: nm(fav('history'), 20), liked: nm(fav('like'), 15), disliked: nm(fav('thrown'), 10), rewatched: rewatched, finished: finished, abandoned: abandoned, searched: searchHistory().slice(0, 15) };
     }
+    // i18n-on
     function parseTitles(text) {
       if (!text) return null;
       try {
@@ -422,6 +524,7 @@
       var f = facts();
       if (!f.watched.length && !f.liked.length && !f.rewatched.length && !f.finished.length && !f.searched.length) { cb(null); return; }
       var listStr = cands.map(function (c, i) { var y = c.release_date || c.first_air_date; return (i + 1) + '. ' + (c.title || c.name || '') + (y ? ' (' + String(y).slice(0, 4) + ')' : ''); }).join('\n');
+      // i18n-off: the model reads it, not the viewer
       var prompt = 'Профиль вкуса зрителя. Смотрел: ' + f.watched.join(', ') + '. '
         + (f.rewatched.length ? 'ПЕРЕСМАТРИВАЛ (сильнейший сигнал вкуса): ' + f.rewatched.join(', ') + '. ' : '')
         + (f.finished.length ? 'Досматривает до конца (заходит): ' + f.finished.join(', ') + '. ' : '')
@@ -432,6 +535,7 @@
         + '\n\nСПИСОК кандидатов (все реальные, уже подобраны под него):\n' + listStr
         + '\n\nВыбери ИЗ ЭТОГО списка и отсортируй лучшие 18 под его вкус (по убыванию релевантности; ориентируйся на пересмотры/досмотры/поиск; добавь немного разнообразия). '
         + 'Ответь СТРОГО JSON-массивом НОМЕРОВ из списка, без пояснений и любого текста: [3,17,1,22,...].';
+      // i18n-on
       var body = JSON.stringify({ model: 'catgpt-browser', messages: [{ role: 'user', content: prompt }], max_tokens: 400 });
       try {
         var xhr = new XMLHttpRequest();
@@ -459,7 +563,7 @@
     }
 
     // ===== доп. тематические ленты вниз главной =====
-    var GENRE_RU = { 16: 'Мультфильмы', 28: 'Боевики', 12: 'Приключения', 35: 'Комедии', 80: 'Криминал', 99: 'Документальное', 18: 'Драмы', 10751: 'Семейное', 14: 'Фэнтези', 36: 'Историческое', 27: 'Ужасы', 10402: 'Музыкальные', 9648: 'Детективы', 10749: 'Мелодрамы', 878: 'Фантастика', 10770: 'ТВ-фильмы', 53: 'Триллеры', 10752: 'Военные', 37: 'Вестерны', 10759: 'Боевики', 10762: 'Детские', 10764: 'Реалити', 10765: 'Фантастика и фэнтези', 10766: 'Мыльные оперы', 10767: 'Ток-шоу', 10768: 'Военные' };
+    var GENRE_RU = { 16: N('Мультфильмы'), 28: N('Боевики'), 12: N('Приключения'), 35: N('Комедии'), 80: N('Криминал'), 99: N('Документальное'), 18: N('Драмы'), 10751: N('Семейное'), 14: N('Фэнтези'), 36: N('Историческое'), 27: N('Ужасы'), 10402: N('Музыкальные'), 9648: N('Детективы'), 10749: N('Мелодрамы'), 878: N('Фантастика'), 10770: N('ТВ-фильмы'), 53: N('Триллеры'), 10752: N('Военные'), 37: N('Вестерны'), 10759: N('Боевики'), 10762: N('Детские'), 10764: N('Реалити'), 10765: N('Фантастика и фэнтези'), 10766: N('Мыльные оперы'), 10767: N('Ток-шоу'), 10768: N('Военные') };
     function rankPool(pool, p, n) {
       return Object.keys(pool).map(function (k) { return pool[k]; })
         .map(function (c) { return { c: c, s: score(c, p) }; })
@@ -482,7 +586,7 @@
       (function () {
         rows.genre = []; rows.genreDone = false;
         if (!p.top.length) { rows.genreDone = true; return; }
-        var gid = p.top[0]; rows.genreTitle = (GENRE_RU[gid] || 'Любимый жанр') + ' для вас';
+        var gid = p.top[0]; rows.genreTitle = GENRE_RU[gid] ? T('{genre} для вас', { genre: T(GENRE_RU[gid]) }) : '';
         var pool = {}, pend = 2, done = false;
         function coll(r) { (r || []).forEach(function (c) { if (c && c.id && c.poster_path && !p.watched[keyOf(c)]) pool[keyOf(c)] = c; }); }
         function fin() { pend--; if (pend > 0 || done) return; done = true; rows.genre = rankPool(pool, p, 20); rows.genreDone = true; }
@@ -495,7 +599,14 @@
     function build(done) {
       if (building) return; building = true;
       var p = profile();
-      if (!p.top.length && !p.seeds.length) { building = false; recs = []; done([]); return; }
+      if (!p.top.length && !p.seeds.length) {
+        // новый зритель: подбирать не из чего. Отвечают сразу все три ряда: два из них молчали, и главная целиком
+        // ждала их свои 3 секунды
+        building = false; recs = [];
+        rows.similar = []; rows.similarDone = true;
+        rows.genre = []; rows.genreDone = true;
+        done([]); return;
+      }
       buildExtra(p);                              // доп. ленты (похожее + любимый жанр) параллельно
       getCandidates(p, function (cands) {         // 1) реальный шорт-лист из каталога (content-based) — быстро
         if (!cands.length) { recs = []; building = false; done([]); return; }
@@ -557,10 +668,10 @@
     function rebuild(notify) {
       recs = null; building = false;
       // подбор идёт до 10 секунд: сразу видно, что пункт меню сработал
-      if (notify) try { Lampa.Noty.show('Подбираем рекомендации…'); } catch (e) {}
+      if (notify) try { Lampa.Noty.show(T('Подбираем рекомендации…')); } catch (e) {}
       build(function (list) {
         if (notify && list && list.length) refresh();       // показывать нечего -> главную не трогаем
-        try { if (notify && Lampa.Noty) Lampa.Noty.show((list && list.length) ? 'Рекомендации обновлены, они на главной' : 'Пока мало данных: посмотрите пару фильмов или сериалов'); } catch (e) {}
+        try { if (notify && Lampa.Noty) Lampa.Noty.show((list && list.length) ? T('Рекомендации обновлены, они на главной') : T('Пока мало данных: посмотрите пару фильмов или сериалов')); } catch (e) {}
       });
     }
 
@@ -574,7 +685,7 @@
         if (!list || !list.length || list.find('.lampac-recommend-refresh').length) return;
         var item = $('<li class="menu__item selector lampac-recommend-refresh">' +
           '<div class="menu__ico"><svg width="24" height="24" viewBox="2 2 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M19.6 9A8.3 8.3 0 1 0 20.3 12.4"/><path d="M20 4.6V9h-4.4"/></svg></div>' +
-          '<div class="menu__text">Обновить рекомендации</div></li>');
+          '<div class="menu__text">' + T('Обновить рекомендации') + '</div></li>');
         item.on('hover:enter', function () { rebuild(true); });
         list.append(item);
       } catch (e) {}
@@ -592,36 +703,36 @@
 
       Lampa.ContentRows.add({
         name: 'lampac_recommend',
-        title: 'Это вам понравится',
+        title: T('Это вам понравится'),
         index: 2,
         screen: ['main'],
         call: function (params, screen) {
           if (recs === null) build(function () {});                       // строим (тихо) и ждём ниже
           if (recs !== null && !recs.length) return;                      // пусто -> ряд пропускаем
-          return asyncRow(function () { return recs !== null; }, function () { return recs; }, 'Это вам понравится', 3000);
+          return asyncRow(function () { return recs !== null; }, function () { return recs; }, T('Это вам понравится'), 3000);
         }
       });
 
       // Доп. лента: item-item collaborative ("кто смотрел это — смотрит и…") через TMDB /recommendations.
       Lampa.ContentRows.add({
         name: 'lampac_recommend_similar',
-        title: 'Похоже на просмотренное',
+        title: T('Похоже на просмотренное'),
         index: 3,
         screen: ['main'],
         call: function () {
           if (rows.similarDone && !(rows.similar && rows.similar.length)) return;
-          return asyncRow(function () { return !!rows.similarDone; }, function () { return rows.similar; }, 'Похоже на просмотренное', 3000);
+          return asyncRow(function () { return !!rows.similarDone; }, function () { return rows.similar; }, T('Похоже на просмотренное'), 3000);
         }
       });
       // Доп. лента по любимому жанру ("Мультфильмы для вас" и т.п.) — заголовок динамический.
       Lampa.ContentRows.add({
         name: 'lampac_recommend_genre',
-        title: 'Любимый жанр',
+        title: T('Любимый жанр'),
         index: 4,
         screen: ['main'],
         call: function () {
           if (rows.genreDone && !(rows.genre && rows.genre.length)) return;
-          return asyncRow(function () { return !!rows.genreDone; }, function () { return rows.genre; }, function () { return rows.genreTitle || 'Любимый жанр'; }, 3000);
+          return asyncRow(function () { return !!rows.genreDone; }, function () { return rows.genre; }, function () { return rows.genreTitle || T('Любимый жанр'); }, 3000);
         }
       });
 
@@ -630,14 +741,17 @@
       // (1мс из кеша), при первом показе ряда; после загрузки refresh() перерисовывает главную. Пустой фид ->
       // ряд скрыт. Порядок: сразу после рядов рекомендаций (index 5+).
       var feedRows = {};
-      function addFeedRow(name, title, key, path, index) {
+      function addFeedRow(name, title, key, path, index, own) {
         try {
           Lampa.ContentRows.add({
             name: name, title: title, index: index, screen: ['main'],
             call: function () {
+              // `own`: главная самой Lampa из TMDB (все языки, кроме русского) уже показывает этот ряд
+              if (own && Lampa.Storage.field('source') === 'tmdb') return;
               if (feedRows[key] === undefined) {             // ещё не грузили -> запускаем один раз
                 feedRows[key] = null;                         // помечаем "в процессе"
-                tmdb(path, function (r) { feedRows[key] = (r && r.length) ? r : []; });
+                tmdb(path, function (r) { feedRows[key] = (r && r.length) ? r : []; },
+                  function () { setTimeout(function () { feedRows[key] = undefined; }, 1000); }); // сбой сети: следующая главная спросит снова
               }
               if (feedRows[key] && !feedRows[key].length) return;   // пустой фид -> ряд скрыт
               return asyncRow(function () { return !!feedRows[key]; }, function () { return feedRows[key]; }, title, 5000);
@@ -645,13 +759,13 @@
           });
         } catch (e) {}
       }
-      addFeedRow('lampac_trend_day',   'Сегодня в тренде', 'trend_day',  'trending/movie/day', 5);
-      addFeedRow('lampac_now_cinema',  'Сейчас в кино',    'now_cinema', 'movie/now_playing',  6);
-      addFeedRow('lampac_now_watch',   'Сейчас смотрят',   'now_watch',  'movie/popular',      7);
+      addFeedRow('lampac_trend_day',   T('Сегодня в тренде'), 'trend_day',  'trending/movie/day', 5, true);
+      addFeedRow('lampac_now_cinema',  T('Сейчас в кино'),    'now_cinema', 'movie/now_playing',  6, true);
+      addFeedRow('lampac_now_watch',   T('Сейчас смотрят'),   'now_watch',  'movie/popular',      7, true);
       // Тематические подборки (жанры) — стартовый набор; расширяется добавлением строк addFeedRow(...discover/movie?with_genres=..)
-      addFeedRow('lampac_theme_horror','Ужасы',            'th_horror',  'discover/movie?with_genres=27&sort_by=popularity.desc',  8);
-      addFeedRow('lampac_theme_scifi', 'Фантастика',       'th_scifi',   'discover/movie?with_genres=878&sort_by=popularity.desc', 9);
-      addFeedRow('lampac_theme_crime', 'Криминал',         'th_crime',   'discover/movie?with_genres=80&sort_by=popularity.desc',  10);
+      addFeedRow('lampac_theme_horror',T('Ужасы'),            'th_horror',  'discover/movie?with_genres=27&sort_by=popularity.desc',  8);
+      addFeedRow('lampac_theme_scifi', T('Фантастика'),       'th_scifi',   'discover/movie?with_genres=878&sort_by=popularity.desc', 9);
+      addFeedRow('lampac_theme_crime', T('Криминал'),         'th_crime',   'discover/movie?with_genres=80&sort_by=popularity.desc',  10);
 
       // Pre-build ~4s after load (history is populated by then) so the row is ready on the first home paint.
       setTimeout(function () { if (recs === null) build(function () {}); }, 4000);
@@ -676,8 +790,15 @@
   // заваливаем relay) + dwell-таймер (быстрый скролл ничего не грузит). Всё обёрнуто — не может ничего сломать.
   (function() {
     function ready() { return window.Lampa && Lampa.Api && Lampa.Api.full && window.IntersectionObserver && window.MutationObserver; }
+    // Телевизор с видом Movixio: данные карточки, на которой стоит пульт, загружает movixio-ui (src/ahead.js), и
+    // страница открывается сразу по карточке. Все карточки на экране разом — десятки запросов: для приставки это много.
+    function tvAhead() {
+      try { return Lampa.Platform.tv() && window.__movixio_ui && !/ off$/.test(window.__movixio_ui); } catch (e) { return false; }
+    }
     function install() {
       if (!ready() || window.__lampac_prefetch) return false;
+      try { if (Lampa.Platform.tv() && !window.appready) return false; } catch (e) {} // вид подключается до готовности приложения
+      if (tvAhead()) return true;
       window.__lampac_prefetch = true;
       var done = {}, timers = {}, queue = [], busy = 0, MAX = 2;
       function methodOf(d) { return (d.media_type === 'tv' || d.name || d.first_air_date || d.number_of_seasons) ? 'tv' : 'movie'; }
@@ -899,125 +1020,241 @@
     return false;
   }
 
-  function cleanupFamilyDuplicates(plugins) {
-    if (typeof Lampa.Plugins.remove !== 'function')
-      return plugins;
-
-    var byBase = {};
-    plugins.forEach(function (p) {
-      var base = pluginBaseName(p.url);
-      if (!base) return;
-      if (!byBase[base]) byBase[base] = [];
-      byBase[base].push(p);
-    });
-
-    var changed = false;
-    Object.keys(byBase).forEach(function (base) {
-      var group = byBase[base];
-      var hasTokenized = group.some(function (p) { return /\/js\//.test(p.url); });
-      if (!hasTokenized) return;
-      group.forEach(function (p) {
-        if (/\/js\//.test(p.url)) return;
-        if (!/\.js(\?|$)/.test(p.url)) return;
-        Lampa.Plugins.remove(p.url);
-        changed = true;
-      });
-    });
-
-    if (changed)
-      Lampa.Plugins.save();
-
-    return Lampa.Plugins.get();
+  function hostOf(url) {
+    var m = String(url || '').match(/^https?:\/\/([^\/?#]+)/i);
+    return m ? m[1].toLowerCase() : '';
   }
 
-  // Our own plugins (author lampac/movixio) come from the server this client is on. One installed from another of
-  // our servers that this one does not offer is dropped: a site that moved to a server of its own kept giving out
-  // its custom plugins from the old address, some of which the new server has no use for (abr without a GPU).
-  // This server's own copy is installed below. running: the families still running in this page from the old
-  // address (their replacement comes with the next start, a plugin never runs twice in one page).
-  function dropForeignOwn(plugins, offered) {
-    var running = {};
-    if (typeof Lampa.Plugins.remove !== 'function')
-      return { plugins: plugins, running: running };
+  // the plugins this site gives out
+  var offered = {initiale};
 
-    var hostOf = function (url) {
-      var m = String(url || '').match(/^https?:\/\/([^\/?#]+)/i);
-      return m ? m[1].toLowerCase() : '';
-    };
+  // the settings a new viewer starts with
+  var defaults = {
+    source: 'cub',
+    video_quality_default: '2160',
+    full_btn_priority: '{full_btn_priority_hash}',
+    proxy_tmdb: '{country}' == 'RU',
+    poster_size: 'w300',
+    parser_use: 'true',
+    jackett_url: '{jachost}',
+    jackett_key: '1',
+    parser_torrent_type: 'jackett'
+  };
+
+  // What has to change in a viewer's list of plugins (nothing is changed here):
+  //   drop: a plugin under its plain address when the viewer has the same one with a token; and our own (author
+  //         lampac/movixio) that came from another of our servers and that this one does not offer: a site that moved
+  //         to a server of its own kept giving out plugins from the old address;
+  //   add:  what the site offers and the list has not got. Every start: a backup restored from the cloud replaces
+  //         the whole list.
+  function planPlugins(list) {
     var here = hostOf('{localhost}');
     var urls = offered.map(function (p) { return p.url; });
-    var loaded = [], failed = [];
+    var tokenized = {};
+    list.forEach(function (p) {
+      if (/\/js\//.test(p.url)) tokenized[pluginBaseName(p.url)] = true;
+    });
+
+    var drop = list.filter(function (p) {
+      if (tokenized[pluginBaseName(p.url)] && !/\/js\//.test(p.url) && /\.js(\?|$)/.test(p.url)) return true;
+      var host = hostOf(p.url);
+      return !!host && !!here && host !== here && urls.indexOf(p.url) < 0 && (p.author === 'lampac' || p.author === 'movixio');
+    });
+    var result = list.filter(function (p) { return drop.indexOf(p) < 0; });
+    var add = offered.filter(function (p) {
+      if (shouldSkipPlugin(p, result)) return false;
+      result.push(p);
+      return true;
+    });
+    return { drop: drop, add: add, list: result };
+  }
+
+  // ── The viewer's language ──
+  // A new viewer on a TV is asked: Lampa's own first screen is the choice of a language, it comes when none is stored.
+  // A phone and a computer have said theirs already: the browser's languages in their order, the first one Lampa speaks.
+  // Later it is changed in the interface's settings, everywhere (Lampa loads the page again then).
+  var LANGS = ['ru', 'en', 'uk', 'be', 'zh', 'pt', 'bg', 'he', 'cs', 'ro', 'fr', 'pl', 'lt', 'es']; // Lampa's own
+  // what a browser calls some of them, and languages whose readers are more at home in Russian than in English
+  var AKIN = { ua: 'uk', by: 'be', iw: 'he', mo: 'ro', kk: 'ru', ky: 'ru', uz: 'ru', tg: 'ru', tk: 'ru', tt: 'ru', ba: 'ru', cv: 'ru', hy: 'ru', az: 'ru' };
+
+  function browserLang() {
+    var list = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || navigator.userLanguage || 'ru'];
+    for (var i = 0; i < list.length; i++) {
+      var code = String(list[i]).toLowerCase().split(/[-_]/)[0];
+      if (LANGS.indexOf(code) >= 0) return code;
+      if (AKIN[code]) return AKIN[code];
+    }
+    return 'en';
+  }
+
+  // The catalogue of films has next to nothing in Belarusian (one popular series in twenty, the rest in their own
+  // letters): the names and texts are the Russian ones there.
+  function catalogue(lang) { return lang === 'be' ? 'ru' : lang; }
+
+  // After a TV's choice Lampa runs already and keeps what it has read or written in its memory: through its own door.
+  function keep(ls, name, value) {
+    if (window.Lampa && Lampa.Storage && Lampa.Storage.set) Lampa.Storage.set(name, value, true);
+    ls.setItem(name, value);
+  }
+
+  // The language is known (at the start, or a TV's viewer has just chosen it). CUB's lists come in Russian whatever is
+  // asked: every other language takes them from TMDB, which has titles and texts in it. The list is changed only where
+  // it was ours ("mx_lang" is the language it was taken for, "mx_source" says the change was not the viewer's own).
+  function speak(ls, first) {
+    var lang = ls.getItem('language');
+    var before = ls.getItem('mx_lang');
+    var source = ls.getItem('source');
+    if (first || (before && before !== lang)) {
+      var russian = catalogue(lang) === 'ru';
+      if (!russian && (first || source === 'cub' || source === null)) {
+        keep(ls, 'source', 'tmdb');
+        ls.setItem('mx_source', '1');
+      } else if (russian && (first || (source === 'tmdb' && ls.getItem('mx_source')))) {
+        keep(ls, 'source', 'cub');
+        ls.removeItem('mx_source');
+      }
+      if (ls.getItem('tmdb_lang') === lang) keep(ls, 'tmdb_lang', catalogue(lang));
+    }
+    if (before !== lang) ls.setItem('mx_lang', lang);
+    document.documentElement.lang = lang;
+    if (window.MxT) window.MxT.want(lang);
+  }
+
+  // Lampa's choice is on the screen: the remote starts on the TV's own language; the answer is Lampa's to store.
+  function awaitChoice(ls) {
+    var mine = browserLang();
+    var put = false;
+    var wait = setInterval(function () {
+      try {
+        if (ls.getItem('language') !== null) {
+          clearInterval(wait);
+          return speak(ls, true);
+        }
+        var item = !put && window.Lampa && Lampa.Controller && document.querySelector('.lang [data-code="' + mine + '"]');
+        if (item && Lampa.Controller.enabled().name === 'language') {
+          put = true;
+          Lampa.Controller.collectionFocus(item, $('.lang .scroll'));
+        }
+      } catch (e) {
+        clearInterval(wait);
+      }
+    }, 50);
+  }
+
+  // ── Before Lampa reads them: the site's plugins and a new viewer's settings ──
+  // Lampa loads the plugins of its list first and draws itself after them. The site's own used to join the list when
+  // Lampa was already on the screen, so a first visit showed Lampa's look and only then Movixio over it. Now a first
+  // start is the same as any other one. The start page's cover (window.MxBoot) waits for the look; it is told here
+  // when there is none to wait for.
+  var fresh = false;
+
+  function seed() {
+    var ls = window.localStorage;
+    try {
+      if (ls.getItem('language') === null && !(window.MxDevice && window.MxDevice.kind === 'tv')) {
+        var mine = browserLang();
+        ls.setItem('language', mine);
+        if (ls.getItem('tmdb_lang') === null) ls.setItem('tmdb_lang', catalogue(mine));
+      }
+
+      // «Shots» opens with an introduction (once a month) that a step back leaves as a black layer over the page for good
+      ls.setItem('shots_present_watched', String(Date.now()));
+
+      var raw = ls.getItem('plugins');
+      var first = raw === null && ls.getItem('lampac_initiale') === null;
+      // no list, but not a new viewer: it is in Lampa's reserve (localStorage was full), start() completes it
+      if (raw === null && !first) return;
+
+      var list = JSON.parse(raw || '[]');
+      if (!Array.isArray(list)) return;
+      list = list.filter(Boolean).map(function (p) { return typeof p === 'string' ? { url: p, status: 1 } : p; });
+      var plan = planPlugins(list);
+      if (plan.drop.length || plan.add.length) ls.setItem('plugins', JSON.stringify(plan.list));
+
+      if (first) {
+        for (var name in defaults) ls.setItem(name, String(defaults[name]));
+        ls.setItem('lampac_initiale', 'true');
+        fresh = true;
+      }
+
+      var look = plan.list.filter(function (p) { return pluginBaseName(p.url) === 'movixio-ui'; })[0];
+      if (window.MxBoot && !(look && look.status == 1)) window.MxBoot.plain();
+    } catch (e) {
+      // no storage, a full one, a broken list: Lampa starts as it can, start() completes what is missing
+      try { console.warn('lampainit', 'seed', e && e.message); } catch (x) {}
+    }
+  }
+
+  // On a page where Lampa had started before this script: the same through Lampa itself.
+  function completePlugins() {
+    var plan = planPlugins(Lampa.Plugins.get());
+    var loaded = [], failed = [], coming = [];
     try {
       loaded = Lampa.Plugins.loaded() || [];
       failed = Lampa.Plugins.errors() || [];
+      coming = Lampa.Plugins.awaits() || [];
     } catch (e) { }
 
-    var changed = false;
-    plugins.forEach(function (p) {
-      var host = hostOf(p && p.url);
-      if (!host || !here || host === here || urls.indexOf(p.url) >= 0) return;
-      if (p.author !== 'lampac' && p.author !== 'movixio') return;
+    // a plugin never runs twice in one page: the replacement of a running one comes with the next start
+    var running = {};
+    plan.drop.forEach(function (p) {
+      if (typeof Lampa.Plugins.remove !== 'function') return;
       Lampa.Plugins.remove(p); // by reference: Lampa's remove drops this very object from its list
-      changed = true;
-      if (loaded.indexOf(p.url) >= 0 && failed.indexOf(p.url) < 0)
-        running[pluginBaseName(p.url)] = true;
+      if (loaded.indexOf(p.url) >= 0 && failed.indexOf(p.url) < 0) running[pluginBaseName(p.url)] = true;
     });
 
-    if (!changed)
-      return { plugins: plugins, running: running };
-
-    Lampa.Plugins.save();
-    return { plugins: Lampa.Plugins.get(), running: running };
+    plan.list.forEach(function (p) {
+      var url = p.url;
+      if (offered.every(function (o) { return o.url !== url; })) return;
+      if (running[pluginBaseName(url)]) return;
+      var added = plan.add.indexOf(p) >= 0;
+      if (!added && (p.status != 1 || !Lampa.Plugins.push || loaded.concat(failed, coming).indexOf(url) >= 0)) return;
+      quietAdds++;
+      if (added) Lampa.Plugins.add(p); // loads it too
+      else Lampa.Plugins.push(p);
+    });
   }
+
+  // Android in a browser (a phone, a tablet, a TV box): Lampa answers a press on a torrent's file with «install the
+  // Lampa APK». Here the site's own player opens it. Lampa's check is «not the app, and Torserver.gstWork() is false»:
+  // it hears «yes» for the length of the press only, whoever else asks (stream addresses, statistics) gets the truth.
+  function allowAndroidBrowser() {
+    var ts = Lampa.Torserver, pressed = false;
+    if (!ts || typeof ts.gstWork !== 'function' || !/android/i.test(navigator.userAgent) || Lampa.Platform.is('android')) return;
+    var gstWork = ts.gstWork;
+    ts.gstWork = function () { return pressed || gstWork.apply(this, arguments); };
+    Lampa.Listener.follow('torrent_file', function (e) {
+      try {
+        if (!e || e.type !== 'render' || !e.item || !e.item[0]) return;
+        e.item.on('hover:enter', function () {
+          pressed = true;
+          setTimeout(function () { pressed = false; }, 0);
+        });
+        var list = $._data(e.item[0], 'events')['hover:enter'];
+        list.unshift(list.pop()); // before Lampa's own handler
+      } catch (x) { }
+    });
+  }
+
+  seed();
+  try {
+    if (localStorage.getItem('language') === null) awaitChoice(localStorage);
+    else speak(localStorage, fresh);
+  } catch (e) { } // a browser that keeps nothing
 
   function start() {
     {deny}
 
     if (lampainit_invc) lampainit_invc.appready();
-    var first_initiale = !Lampa.Storage.get('lampac_initiale', 'false');
+    var first_initiale = fresh || !Lampa.Storage.get('lampac_initiale', 'false');
 
-    if (first_initiale) {
+    if (first_initiale && !fresh) {
       Lampa.Storage.set('lampac_initiale', 'true');
-      Lampa.Storage.set('source', 'cub');
-      Lampa.Storage.set('video_quality_default', '2160');
-      Lampa.Storage.set('full_btn_priority', '{full_btn_priority_hash}');
-      Lampa.Storage.set('proxy_tmdb', '{country}' == 'RU');
-      Lampa.Storage.set('poster_size', 'w300');
-
-      Lampa.Storage.set('parser_use', 'true');
-      Lampa.Storage.set('jackett_url', '{jachost}');
-      Lampa.Storage.set('jackett_key', '1');
-      Lampa.Storage.set('parser_torrent_type', 'jackett');
+      for (var name in defaults) Lampa.Storage.set(name, defaults[name]);
     }
 
-    // А плагины — каждый запуск: восстановление бэкапа из облака перезаписывает список целиком,
-    // и раньше флаг запрещал переустановку, то есть сервер исчезал для клиента навсегда.
-    // Добавляется только отсутствующее, так что повторный проход ничего не дублирует.
-    var plugins = Lampa.Plugins.get();
-    plugins = cleanupFamilyDuplicates(plugins);
-
-    var plugins_add = {initiale};
-
-    var moved = dropForeignOwn(plugins, plugins_add);
-    plugins = moved.plugins;
-
-    var plugins_push = [];
-
-    plugins_add.forEach(function(plugin) {
-      if (shouldSkipPlugin(plugin, plugins) || moved.running[pluginBaseName(plugin.url)])
-        return;
-
-      Lampa.Plugins.add(plugin);
-      Lampa.Plugins.save();
-
-      // Lampa.Plugins.add loads it itself when it can (it is in loaded() then): never load a plugin twice
-      var loading = false;
-      try { loading = Lampa.Plugins.loaded().indexOf(plugin.url) >= 0; } catch (e) { }
-      if (!loading) plugins_push.push(plugin.url);
-      plugins.push(plugin);
-    });
-
-    if (plugins_push.length) Lampa.Utils.putScript(plugins_push, function() {}, function() {}, function() {}, true);
+    completePlugins();
+    try { allowAndroidBrowser(); } catch (e) { }
 
     // Default to the BUILT-IN player ('inner'). Run ONCE per client via our OWN flag (not lampac_initiale),
     // so it also migrates already-set-up TVs where the platform default was an external player (tizen/android/

@@ -181,7 +181,9 @@ function levelNow(): 'full' | 'soft' | 'off' {
 }
 
 /** Lampa's keys press our element with a native «hover:enter»; the mouse clicks it (and Lampa may turn the click into
- *  a «hover:enter» too): one action either way. */
+ *  a «hover:enter» too, a moment later): one action either way. The hold ends some time after the action, not after the
+ *  press: on a slow computer the settings took longer to open than the hold, and Lampa's echo of the same click closed
+ *  them and opened them again, or shut the menu it had just opened. */
 export function useActivate<T extends HTMLElement>(fn: (el: T) => void) {
   const ref = useRef<T | null>(null);
   const fnRef = useRef(fn);
@@ -189,16 +191,19 @@ export function useActivate<T extends HTMLElement>(fn: (el: T) => void) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    let at = 0;
+    let held = false;
     const run = (e: Event) => {
-      const now = Date.now();
       if (e.type === 'click') {
         e.preventDefault();
         e.stopPropagation();
       }
-      if (now - at < 400) return;
-      at = now;
-      fnRef.current(el);
+      if (held) return;
+      held = true;
+      try {
+        fnRef.current(el);
+      } finally {
+        setTimeout(() => { held = false; }, 400);
+      }
     };
     el.addEventListener('hover:enter', run);
     el.addEventListener('click', run);

@@ -99,10 +99,16 @@ body.mxu.mxu-tv.mxu-pc.mxu-desk .mxu-rail-mark__w {
   opacity: 1;
 }
 
+/* the keys' drawer: the top bar's wordmark stands over it, one is enough */
+body.mxu.mxu-desk .mxu-rail-mark {
+  visibility: hidden;
+}
+
 /* ------------------------------------------------------------------ the pages under the top bar */
 
 /* a page's own list: from the window's top (the top bar floats over it), its first row under the bar */
-body.mxu.mxu-desk .activity__body > div > .scroll > .scroll__content {
+body.mxu.mxu-desk .activity__body > div > .scroll > .scroll__content,
+body.mxu.mxu-desk .mxu-ghost > .scroll > .scroll__content {
   padding-top: calc(var(--mvx-top-h) + 12px) !important;
   padding-bottom: 48px !important;
 }
@@ -137,7 +143,10 @@ body.mxu.mxu-desk .activity__body > div:not(.mxu-ft-page) > .scroll {
 body.mxu.mxu-desk .activity__body > div:not(.mxu-ft-page) > .scroll.mvx-glide::after {
   content: '';
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
   z-index: 5;
 }
 
@@ -145,9 +154,14 @@ body.mxu.mxu-desk .mvx-hero-host:empty {
   height: min(72vh, 760px);
 }
 
-/* the rows over the hero's fade */
-body.mxu.mxu-desk .mvx-hero-host ~ .items-line,
-body.mxu.mxu-desk .mvx-hero-host ~ * {
+/* no titles for it came (deskHero): the rows go up under the top bar */
+body.mxu.mxu-desk .mvx-hero-host.is-gone {
+  display: none;
+}
+
+/* the rows over the hero's fade (as the list's children: «~ *» after the hero had the whole page styled anew for each row
+   that came) */
+body.mxu.mxu-desk .mvx-hero-list > :not(.mvx-hero-host) {
   position: relative;
   z-index: 1;
 }
@@ -166,7 +180,7 @@ body.mxu.mxu-desk .items-line {
 
 body.mxu.mxu-desk .items-line__head {
   padding: 0 var(--mvx-pad) !important;
-  margin-bottom: 12px;
+  margin-bottom: clamp(12px, 1vw, 20px); /* the ring of the keys' focus grows with the posters and must not touch the name */
 }
 
 body.mxu.mxu-desk .items-line__title {
@@ -193,35 +207,6 @@ body.mxu.mxu-desk .card .card__view {
 /* the picture takes its frame's corners (Lampa's own are 1.3em: its frame showed at the corners) */
 body.mxu.mxu-desk .card .card__img {
   border-radius: inherit;
-}
-
-/* a poster still coming: a quiet plate (no sweep: a page holds hundreds of them), then the picture fades in */
-body.mxu.mxu-desk .card:not(.card--loaded) .card__img {
-  background-color: rgba(255, 255, 255, 0.06) !important;
-}
-
-body.mxu.mxu-desk .card.card--loaded .card__img {
-  animation: mvx-img-in 280ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-
-@keyframes mvx-img-in {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
-}
-
-body.mxu.mxu-desk.mvx-motion-off .card.card--loaded .card__img {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  body.mxu.mxu-desk .card.card--loaded .card__img {
-    animation: none;
-  }
 }
 
 body.mxu.mxu-desk .card:not(.mxu-wide) .card__title {
@@ -374,6 +359,7 @@ body.mxu.mxu-desk .items-line .card--wide {
 
 body.mxu.mxu-desk .card--wide .card__promo {
   padding: 48px 16px 14px !important;
+  border-radius: 0 0 12px 12px;
 }
 
 /* the words sit at the still's bottom: its marks go up to the top corners */
@@ -390,7 +376,12 @@ body.mxu.mxu-desk .card--wide .card__quality {
 }
 
 body.mxu.mxu-desk .card--wide .card__type {
-  top: 34px !important;
+  top: 10px !important;
+  left: 10px !important;
+}
+
+body.mxu.mxu-desk .card--wide .card__view:has(.card__quality) .card__type {
+  top: 38px !important;
 }
 
 body.mxu.mxu-desk .card--wide .card__promo-title {
@@ -480,7 +471,10 @@ body.mxu.mxu-desk .mxd-activity.mvx-head-plain {
 
 body.mxu.mxu-desk .mxd-activity .mxd-root {
   position: relative;
-  inset: auto;
+  left: auto;
+  top: auto;
+  right: auto;
+  bottom: auto;
   flex: 1;
   min-height: 0;
   font-size: 16px;
@@ -519,6 +513,49 @@ body.mxu.mxu-desk .mxu-ft-back svg {
   height: 18px;
 }
 
+/* the page on its way up: the description and the buttons pass where the pill stands, so it steps aside. Once the tabs
+   stay under the bar it is a round arrow in the margin beside them */
+body.mxu.mxu-desk .mxu-ft-back {
+  transition: opacity 150ms var(--mvx-ease), background-color 150ms var(--mxu-ease), color 150ms var(--mxu-ease), transform 120ms var(--mxu-ease);
+}
+
+body.mxu.mxu-desk .mxu-ft-page.mxu-ft-lifted:not(.mxu-ft-stuck) .mxu-ft-back {
+  opacity: 0;
+  pointer-events: none;
+}
+
+body.mxu.mxu-desk .mxu-ft-page.mxu-ft-stuck .mxu-ft-back {
+  top: calc(var(--mvx-top-h) + 6px + 32 * var(--u) - 14px);
+  left: calc((var(--mvx-pad) - 28px) / 2);
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  justify-content: center;
+  font-size: 0;
+}
+
+@media (max-width: 860px) {
+  body.mxu.mxu-desk .mxu-ft-page.mxu-ft-stuck .mxu-ft-back {
+    display: none; /* no room in the margin */
+  }
+}
+
+/* the tabs that stay under the bar: a band of the page's colour from the window's top edge (the glass bar over it), no
+   title in it — the bar is where the title was */
+body.mxu.mxu-tv.mxu-pc.mxu-desk .mxu-ft-page .mxu-ft-tabs::before {
+  content: "";
+  top: calc(-1 * (var(--mvx-top-h) + 6px));
+  left: calc(-1 * var(--mvx-pad));
+  height: calc(var(--mvx-top-h) + 6px + 88 * var(--u));
+  padding: 0;
+  background: linear-gradient(180deg, #09080d 0, #09080d calc(100% - 24 * var(--u)), rgba(9, 8, 13, 0) 100%);
+}
+
+/* the glass bar takes the words that pass under it: no second shade below it */
+body.mxu.mxu-desk .mxu-ft-page::before {
+  display: none;
+}
+
 body.mxu.mxu-desk .mxu-ft-page {
   padding-left: calc(var(--mvx-pad) - 40 * var(--u));
   box-sizing: border-box;
@@ -551,11 +588,15 @@ body.mxu.mxu-desk .search__results .items-line__body > .scroll {
   margin-right: calc(-1 * var(--mvx-pad));
 }
 
-/* ------------------------------------------------------------------ settings: a glass window over the page */
+/* ------------------------------------------------------------------ settings: a window over the page */
 
-/* the canvas's «Настройки»: the TV's two sides (the sections left, the shown one right) in a window over the dimmed,
-   blurred page; the bar steps back. The page stays drawn under it (pc.css hides it under the rail's settings). */
-body.mxu.mxu-desk.settings--open .mvx-top {
+/* the canvas's «Настройки»: the TV's two sides (the sections left, the shown one right) in a window over the dimmed
+   page; the bar steps back. The page stays drawn under it (pc.css hides it under the rail's settings). The windows here
+   (the settings, a picker, a notice) are plain: they are nearly solid, and a blur of the whole page behind a list that
+   scrolls, one over another, took a tenth of a second a frame where the processor draws. The page holds still under
+   them for the same reason. */
+body.mxu.mxu-desk.settings--open .mvx-top,
+body.mxu.mxu-desk.mvx-over .mvx-top {
   opacity: 0;
   visibility: hidden;
 }
@@ -565,21 +606,22 @@ body.mxu.mxu-tv.mxu-pc.mxu-desk.settings--open:not(.selectbox--open) .wrap {
   pointer-events: auto;
 }
 
+/* as it is without the settings: another display laid the whole page out anew at every opening and closing */
 body.mxu.mxu-tv.mxu-pc.mxu-desk.settings--open .wrap__content {
-  display: block;
+  display: flex;
 }
 
 body.mxu.mxu-tv.mxu-desk .settings__layer {
   left: 0 !important;
-  background: rgba(9, 8, 13, 0.55) !important;
-  -webkit-backdrop-filter: blur(10px) !important;
-  backdrop-filter: blur(10px) !important;
-}
-
-body.mxu.mxu-tv.mxu-desk.mvx-noglass .settings__layer {
-  background: rgba(9, 8, 13, 0.82) !important;
+  background: rgba(9, 8, 13, 0.8) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
+}
+
+body.mxu.mxu-desk.settings--open .mvx-hero__img img,
+body.mxu.mxu-desk.selectbox--open .mvx-hero__img img,
+body.mxu.mxu-desk.mvx-over .mvx-hero__img img {
+  animation-play-state: paused !important;
 }
 
 /* closed it waits in place, unseen (Lampa's own slide parks it right of the screen: here it would stay in view);
@@ -598,10 +640,10 @@ body.mxu.mxu-tv.mxu-desk .settings__content {
   transition: opacity 0.16s var(--mvx-ease), transform 0.22s var(--mvx-ease), visibility 0s linear 0.22s !important;
   border-radius: 20px !important;
   overflow: hidden;
-  background: var(--mvx-glass-strong) !important;
-  -webkit-backdrop-filter: blur(32px) saturate(160%) !important;
-  backdrop-filter: blur(32px) saturate(160%) !important;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 40px 100px rgba(0, 0, 0, 0.6) !important;
+  background: #15131b !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 24px 60px rgba(0, 0, 0, 0.5) !important;
 }
 
 body.mxu.mxu-tv.mxu-desk.settings--open .settings__content {
@@ -627,19 +669,22 @@ body.mxu.mxu-tv.mxu-desk.mvx-motion-off .settings__content {
   }
 }
 
-body.mxu.mxu-tv.mxu-desk.mvx-noglass .settings__content {
-  background: #15131b !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
-
 body.mxu.mxu-tv.mxu-pc.mxu-desk .mxu-tvs-on .settings__body {
   top: calc(36 * var(--u));
   height: calc(100% - 110 * var(--u)) !important;
 }
 
-/* the window's ✕ (movixio-ui puts it in; the keys have Esc) */
-body.mxu.mxu-tv.mxu-desk .settings__content .mvx-close {
+/* a window's ✕ (movixio-ui puts it in; the keys have Esc) */
+body.mxu.mxu-tv.mxu-desk .modal__content,
+body.mxu.mxu-tv.mxu-desk .modal__title {
+  position: relative;
+}
+
+body.mxu.mxu-tv.mxu-desk .modal__head {
+  padding-right: 48px;
+}
+
+body.mxu.mxu-tv.mxu-desk .mvx-close {
   position: absolute;
   top: 18px;
   right: 18px;
@@ -656,7 +701,7 @@ body.mxu.mxu-tv.mxu-desk .settings__content .mvx-close {
   transition: background-color 150ms ease, color 150ms ease;
 }
 
-body.mxu.mxu-tv.mxu-desk .settings__content .mvx-close svg {
+body.mxu.mxu-tv.mxu-desk .mvx-close svg {
   width: 20px;
   height: 20px;
 }
@@ -708,15 +753,19 @@ body.mxu.mxu-desk .noty__text {
   font: 600 15px / 1.4 var(--mxu-text-font) !important;
 }
 
-/* a window (Modal: notices, a release's files, a question): in the middle over a dimmed page, glass */
+/* «этот фильм» on the open film's own card in its collection: the TV's size is 9 px on a computer */
+body.mxu.mxu-desk .mxu-fcard__here {
+  padding: 6px 0;
+  font-size: 11px;
+}
+
+/* a window (Modal: notices, a release's files, a question): in the middle over a dimmed page */
 body.mxu.mxu-desk .modal {
   display: flex !important;
   align-items: center;
   justify-content: center;
   padding: 24px !important;
-  background: rgba(9, 8, 13, 0.62) !important;
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  background: rgba(9, 8, 13, 0.76) !important;
   z-index: 50;
 }
 
@@ -761,10 +810,8 @@ body.mxu.mxu-desk .modal:not(.modal--full) .modal__content {
   margin: 0 !important;
   padding: 28px !important;
   border-radius: 20px !important;
-  background: rgba(24, 21, 32, 0.9) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(150%);
-  backdrop-filter: blur(28px) saturate(150%);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 40px 100px rgba(0, 0, 0, 0.6);
+  background: #1b1922 !important;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 24px 60px rgba(0, 0, 0, 0.5);
   font-size: 16px;
 }
 
@@ -774,12 +821,6 @@ body.mxu.mxu-desk .modal.modal--medium .modal__content {
 
 body.mxu.mxu-desk .modal.modal--large .modal__content {
   width: min(1180px, calc(100vw - 48px));
-}
-
-body.mxu.mxu-desk.mvx-noglass .modal:not(.modal--full) .modal__content {
-  background: #1b1922 !important;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 
 body.mxu.mxu-desk .modal__head {
@@ -848,25 +889,23 @@ body.mxu.mxu-desk .modal .navigation-tabs__button.focus {
   color: var(--mxu-bg);
 }
 
-/* a picker (Select): the right panel stays (Lampa's lists can be long), glass and a desk's sizes, under the bar */
+/* a picker (Select): the right panel stays (Lampa's lists can be long), a desk's sizes, under the bar */
 body.mxu.mxu-tv.mxu-desk .selectbox__layer {
-  background: rgba(9, 8, 13, 0.5) !important;
-  -webkit-backdrop-filter: blur(6px) !important;
-  backdrop-filter: blur(6px) !important;
+  background: rgba(9, 8, 13, 0.62) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 body.mxu.mxu-tv.mxu-desk .selectbox__content {
   width: clamp(380px, 28vw, 520px) !important;
-  background: rgba(20, 18, 27, 0.92) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(150%) !important;
-  backdrop-filter: blur(28px) saturate(150%) !important;
-  box-shadow: -1px 0 0 rgba(255, 255, 255, 0.08), -24px 0 60px rgba(0, 0, 0, 0.55);
-}
-
-body.mxu.mxu-tv.mxu-desk.mvx-noglass .selectbox__content {
   background: #121017 !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
+}
+
+/* only while it is open: closed, it waits right past the window's edge and its shadow lay over the page and the film */
+body.mxu.mxu-tv.mxu-desk.selectbox--open .selectbox__content {
+  box-shadow: -1px 0 0 rgba(255, 255, 255, 0.08), -24px 0 60px rgba(0, 0, 0, 0.55);
 }
 
 body.mxu.mxu-tv.mxu-desk .selectbox__head {
@@ -1110,7 +1149,9 @@ body.mxu.mxu-desk .items-line--type-cards:has(.card--wide.card--small) {
   min-height: 0 !important;
 }
 
-body.mxu.mxu-desk .card__view > div[style*="#535353"] {
+/* (sportDates marks them. Never a rule by [style] here: every move of a list writes its style, and the browser then went
+   through all the blocks in that list to see whether the rule had come to fit them, at each notch of the wheel) */
+body.mxu.mxu-desk .card__view > .mvx-date {
   left: 8px !important;
   top: 8px !important;
   padding: 9px 11px 7px !important;
@@ -1119,7 +1160,7 @@ body.mxu.mxu-desk .card__view > div[style*="#535353"] {
   font: 600 12px / 1.2 var(--mxu-text-font);
 }
 
-body.mxu.mxu-desk .card__view > div[style*="#535353"] > div:first-child {
+body.mxu.mxu-desk .card__view > .mvx-date > div:first-child {
   font: 800 22px / 1 var(--mxu-display) !important;
   margin-bottom: 4px !important;
 }
@@ -1292,6 +1333,7 @@ body.mxu.mxu-desk .explorer__files-body {
   padding-right: var(--mvx-pad);
 }
 
+/* a release's name breaks between its words (Lampa: anywhere) */
 body.mxu.mxu-desk .torrent-item,
 body.mxu.mxu-desk .watched-history {
   border-radius: 14px !important;

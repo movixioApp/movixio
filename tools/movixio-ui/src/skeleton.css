@@ -1,0 +1,534 @@
+/* ------------------------------------------------------------------ what a page shows while it is being loaded
+
+   skeleton.js draws the plates into Lampa's loader (its spinner is gone). The loader's place is always there: the plates
+   come in with the page's slide; when the page is drawn it comes in over them, where it stays (Lampa's page slid up by a
+   seventh of the screen), and they fade out under it. */
+
+body.mxb-on .activity__loader {
+  display: block;
+  visibility: hidden;
+  opacity: 0;
+  overflow: hidden;
+  background: none;
+  pointer-events: none;
+  transition: opacity 240ms ease-out 60ms, visibility 0s linear 320ms;
+}
+
+body.mxb-on .activity--load > .activity__loader {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 160ms ease-out;
+}
+
+body.mxb-on .activity > .activity__body {
+  z-index: 1;
+}
+
+body.mxb-on .activity:not(.activity--load) > .activity__body {
+  animation: none !important;
+  transition: opacity 200ms ease-out;
+}
+
+/* a title's first screen drawn from its card, beside its slide (skeleton.js first): the same picture and words as the
+   page's own, so it stays whole until the page over it is whole too; only its plates fade */
+.mxb-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease-out 460ms, visibility 0s linear 620ms;
+}
+
+.activity--active.activity--load + .mxb-layer {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 160ms ease-out;
+}
+
+/* a computer's «Назад» on it works at once */
+.activity--active.activity--load + .mxb-layer .mxu-ft-back {
+  pointer-events: auto;
+}
+
+.activity:not(.activity--active) + .mxb-layer {
+  display: none;
+}
+
+/* a phone's has words where nothing of its own lies under them: the page that goes read through */
+body.mxu.mxu-phone .mxb-layer {
+  background: var(--mxu-bg);
+}
+
+.mxb-layer > .mxb {
+  transition: opacity 200ms ease-out;
+}
+
+.activity:not(.activity--load) + .mxb-layer > .mxb {
+  opacity: 0;
+}
+
+.mxb-i {
+  visibility: hidden !important;
+}
+
+body.mxu .mxu-ghost,
+body.mxu .mxu-ghost .scroll {
+  height: 100%;
+  overflow: hidden;
+}
+
+/* phone.css says this of the page inside its slide */
+body.mxu.mxu-phone .mxu-ghost > .scroll > .scroll__content {
+  padding-top: 0 !important;
+}
+
+body.mxu.mxu-phone .mxu-ghost > .scroll {
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}
+
+/* the frame of a person's photo: a plate of its own, Lampa gives it none */
+body.mxu .person-start__poster {
+  border-radius: 1em;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+body.mxu.mxu-tv .person-start__poster {
+  border-radius: calc(24 * var(--u));
+}
+
+body.mxu.mxu-desk .person-start__poster {
+  border-radius: 18px;
+}
+
+.person-start__poster img {
+  display: block;
+}
+
+.person-start__poster.mxb-tile::before {
+  display: block;
+}
+
+/* the page that goes leaves quickly: its words showed through the new page's */
+body.mxb-on .activity {
+  transition: opacity 120ms ease-out;
+}
+
+body.mxb-on .activity--active {
+  transition: opacity 200ms ease-out;
+}
+
+/* Lampa's backdrop slid in from the right over the one that is there already */
+body.mxu .full-start__background.loaded {
+  animation: none !important;
+}
+
+body.mxu.mxu-phone .full-start-new .mxu-ft-light.mxu-now,
+body.mxu.mxu-phone .full-start-new .full-start-new__img.mxu-now {
+  transition: none;
+}
+
+/* the plates: one plate under one mask, a soft sweep through all of them */
+.mxb {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.115);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: 0 0;
+  mask-position: 0 0;
+}
+
+.mxb__sweep {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0) 28%, rgba(255, 255, 255, 0.1) 50%, rgba(255, 255, 255, 0) 72%);
+  transform: translate3d(-100%, 0, 0);
+  animation: mxb-sweep 1.5s cubic-bezier(0.45, 0, 0.55, 1) 120ms infinite;
+}
+
+@keyframes mxb-sweep {
+  from {
+    transform: translate3d(-100%, 0, 0);
+  }
+
+  to {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+/* ------------------------------------------------------------------ pictures on their way
+
+   A poster's frame is a quiet plate until its picture comes; one that keeps the viewer waiting breathes. The picture
+   comes in softly, unless it was in the browser's cache: then it is simply there. */
+
+.mxb-wait,
+body.mxu .activity__body img[src*='img_load.svg'] {
+  opacity: 0 !important;
+}
+
+.mxb-in {
+  animation: mxb-in 240ms ease-out;
+}
+
+@keyframes mxb-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.mxb-tile::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: inherit;
+  background: rgba(255, 255, 255, 0.07);
+  opacity: 0;
+  animation: mxb-breathe 900ms ease-in-out 250ms infinite alternate;
+  pointer-events: none;
+}
+
+/* a row's sign: Lampa puts a drawing where a picture was waited for, and that frame holds no plate: it lay over the page */
+.full-person__photo.mxb-tile {
+  position: relative;
+}
+
+.full-person--svg > .mxb-tile::before {
+  display: none;
+}
+
+@keyframes mxb-breathe {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+body.mxb-still .mxb-tile::before,
+body.no--animation .mxb-tile::before,
+body.mvx-motion-off .mxb-tile::before {
+  animation: none;
+}
+
+body.no--animation .mxb__sweep,
+body.mvx-motion-off .mxb__sweep {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mxb__sweep {
+    display: none;
+  }
+
+  .mxb-tile::before,
+  .mxb-in {
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------------------------ the end of a page whose next part is on its way
+
+   (ahead.js) The plates stand after the last row, or go on with the last line of a list's cards. */
+
+.mxb-tail {
+  position: relative;
+  width: 100%;
+  pointer-events: none;
+}
+
+.mxb-tail > .mxb {
+  animation: mxb-in 200ms ease-out;
+}
+
+/* the next part does not come: words over the plates, which stand still */
+.mxb-tail.is-gone > .mxb {
+  opacity: 0.4;
+}
+
+.mxb-tail.is-gone .mxb__sweep {
+  display: none;
+}
+
+.mxb-tail__say {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  top: 0;
+  padding: 56px 24px 0;
+  text-align: center;
+  font: 600 16px/1.4 var(--mxu-text-font);
+  color: var(--mxu-text);
+}
+
+/* «Моё» built anew under its own old picture (back.js): the new page does not come in, it is there */
+
+.activity.mxb-was {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--mxu-bg);
+  pointer-events: none;
+}
+
+.activity.mxb-now,
+.activity.mxb-was,
+.activity.mxb-now *,
+.activity.mxb-was * {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* ------------------------------------------------------------------ search: plates where the results will be */
+
+.search .search__results {
+  position: relative;
+}
+
+.search .search__results > * {
+  transition: opacity 200ms ease-out;
+}
+
+/* it is opened again where it was left (back.js): its results are a moment away */
+.mxb-again .search__results,
+.mxb-again.is-away .search__body {
+  visibility: hidden;
+}
+
+.search.mxb-seek .search__results > :not(.mxb-search) {
+  opacity: 0;
+  transition: none;
+}
+
+.mxb-search {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.search.mxb-seek .search__results > .mxb-search {
+  opacity: 1;
+  transition: opacity 160ms ease-out;
+}
+
+/* ------------------------------------------------------------------ Lampa's other spinners (img/loader.svg)
+
+   A window that waits for a list shows its lines; a picture's place breathes; where nobody knows what comes, a thin
+   line runs. */
+
+@keyframes mxb-pulse {
+  from {
+    opacity: 0.35;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes mxb-run {
+  from {
+    transform: translate3d(-100%, 0, 0);
+  }
+
+  to {
+    transform: translate3d(300%, 0, 0);
+  }
+}
+
+/* a window's list: four lines of one plate and its shadows */
+body.mxu .modal-loading:not(.mxw-has-wait):not(.mxa-has-wait),
+body.mxu .content-loading {
+  height: 20em;
+  padding: 0.4em 0 0;
+  overflow: hidden;
+  background: none;
+}
+
+body.mxu .content-loading::after {
+  display: none;
+}
+
+body.mxu .modal-loading:not(.mxw-has-wait):not(.mxa-has-wait)::before,
+body.mxu .content-loading::before {
+  content: '';
+  display: block;
+  height: 4.2em;
+  border-radius: 0.9em;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 5em 0 rgba(255, 255, 255, 0.07), 0 10em 0 rgba(255, 255, 255, 0.055), 0 15em 0 rgba(255, 255, 255, 0.04);
+  animation: mxb-pulse 900ms ease-in-out infinite alternate;
+}
+
+/* a line that runs */
+body.mxu .modal-pending__loading,
+body.mxu .friend-profile__wait,
+body.mxu .loading-layer__ico {
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+body.mxu .modal-pending__loading {
+  width: 12em;
+  max-width: 70%;
+  margin: 2.4em auto 1.8em;
+}
+
+body.mxu .friend-profile__wait {
+  width: 12em;
+  max-width: 70%;
+  margin: 5em auto;
+}
+
+body.mxu .modal-pending__loading::after,
+body.mxu .friend-profile__wait::after,
+body.mxu .loading-layer__ico::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 34%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--mxu-accent);
+  animation: mxb-run 1.1s ease-in-out infinite;
+}
+
+/* «Загрузка»: a pill over the page */
+body.mxu .loading-layer {
+  padding-bottom: 2.4em;
+  background: rgba(9, 8, 13, 0.4);
+  animation: mxb-in 160ms ease-out;
+}
+
+body.mxu .loading-layer__box {
+  min-width: 0;
+  padding: 0.8em 1.3em;
+  border-radius: 1.6em;
+  background: var(--mxu-s3);
+}
+
+body.mxu .loading-layer__text {
+  margin: 0;
+  padding: 0 1em 0 0;
+}
+
+body.mxu .loading-layer__ico {
+  width: 3em;
+}
+
+/* a phone's tab bar floats over the foot of the page */
+body.mxu.mxu-phone.orientation--portrait .loading-layer {
+  padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px));
+}
+
+/* a button that waits for its answer: its own icon breathes */
+body.mxu .full-start__button.loading::before {
+  display: none;
+}
+
+body.mxu .full-start__button.loading > svg {
+  opacity: 1;
+  animation: mxb-pulse 600ms ease-in-out infinite alternate;
+}
+
+/* a dot that breathes: a source being searched, a plugin being checked, a file being put together */
+body.mxu .search-source--loading .search-source__count {
+  background-image: none;
+  animation: mxb-pulse 600ms ease-in-out infinite alternate;
+}
+
+body.mxu .extensions__item-check {
+  background-image: none;
+  background-color: rgba(255, 255, 255, 0.4);
+  animation: mxb-pulse 600ms ease-in-out infinite alternate;
+}
+
+body.mxu .processing__loader {
+  width: 0.7em;
+  height: 0.7em;
+  margin: 0 0.2em;
+  border-radius: 50%;
+  background: var(--mxu-accent);
+  animation: mxb-pulse 600ms ease-in-out infinite alternate;
+}
+
+/* a picture's place */
+body.mxu .season-episode__loader {
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border-radius: inherit;
+  background: rgba(255, 255, 255, 0.09);
+  animation: mxb-pulse 900ms ease-in-out infinite alternate;
+}
+
+/* its picture has come: Lampa left the spinner turning over it */
+body.mxu .season-episode__img--loaded > .season-episode__loader {
+  display: none;
+}
+
+body.mxu .birthday__poster,
+body.mxu .iframe__body,
+body.mxu .screensaver__preload {
+  background-image: none;
+}
+
+body.mxu .birthday__poster {
+  border-radius: 1em;
+  background-color: rgba(255, 255, 255, 0.07);
+}
+
+body.mxb-still .modal-loading::before,
+body.mxb-still .content-loading::before,
+body.mxb-still .season-episode__loader,
+body.no--animation .modal-loading::before,
+body.no--animation .content-loading::before,
+body.no--animation .season-episode__loader,
+body.mvx-motion-off .modal-loading::before,
+body.mvx-motion-off .season-episode__loader {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.mxu .modal-loading::before,
+  body.mxu .content-loading::before,
+  body.mxu .season-episode__loader,
+  .mxb-tail > .mxb {
+    animation: none !important;
+  }
+}

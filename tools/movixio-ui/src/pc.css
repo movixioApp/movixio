@@ -60,6 +60,10 @@ body.mxu.mxu-tv.mxu-pc.menu--always.menu--open .wrap__content {
   transform: translate3d(calc(336 * var(--u)), 0, 0) !important;
 }
 
+body.mxu.mxu-tv.mxu-pc .mxu-menu-keys::before {
+  left: calc(440 * var(--u));
+}
+
 body.mxu.mxu-tv.mxu-pc.menu--always.menu--open .wrap__left > .scroll,
 body.mxu.mxu-tv.mxu-pc.menu--always.mxu-rail-peek .wrap__left > .scroll {
   width: calc(440 * var(--u));
@@ -228,6 +232,16 @@ body.mxu.mxu-pc:not(.mxu-kbd) .mxu-fperson.focus .mxu-fperson__img {
 
 body.mxu.mxu-pc:not(.mxu-kbd) .mxu-fabout.focus {
   box-shadow: none;
+}
+
+body.mxu.mxu-pc .mxu-fabout.is-cut {
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  body.mxu.mxu-pc .mxu-fabout.is-cut:hover .mxu-fabout__all {
+    color: var(--mxu-text);
+  }
 }
 
 body.mxu.mxu-pc:not(.mxu-kbd) .mxu-line--top .card.focus::before {
@@ -517,47 +531,10 @@ body.mxu.mxu-pc .mxu-ft-rowbox {
   top: calc(14 * var(--u) + 166 * var(--u));
 }
 
-/* the seasons: a strip of their own right of the tabs (the tabs stay where they are), paged by its arrows; an edge
-   with more seasons past it fades out. In a narrow window the tabs themselves page too. */
+/* the seasons' strip (tv.css) is paged by its arrows. In a narrow window the tabs themselves page too. */
 body.mxu.mxu-pc .mxu-ft-tabs__clip,
 body.mxu.mxu-pc .mxu-ft-seasons {
   position: relative;
-}
-
-body.mxu.mxu-pc .mxu-ft-seasons {
-  flex: 1 1 auto;
-  min-width: 0;
-  align-self: stretch;
-  display: flex;
-  align-items: center;
-}
-
-.mxu-ft-seasons__clip {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  padding: 0 calc(4 * var(--u));
-}
-
-.mxu-ft-seasons__track {
-  display: flex;
-  align-items: center;
-  transition: transform 300ms var(--mxu-ease);
-}
-
-.mxu-ft-seasons.is-more-r .mxu-ft-seasons__clip {
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 80 * var(--u)), transparent);
-  mask-image: linear-gradient(90deg, #000 calc(100% - 80 * var(--u)), transparent);
-}
-
-.mxu-ft-seasons.is-more-l .mxu-ft-seasons__clip {
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 calc(80 * var(--u)));
-  mask-image: linear-gradient(90deg, transparent, #000 calc(80 * var(--u)));
-}
-
-.mxu-ft-seasons.is-more-l.is-more-r .mxu-ft-seasons__clip {
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 calc(80 * var(--u)), #000 calc(100% - 80 * var(--u)), transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 calc(80 * var(--u)), #000 calc(100% - 80 * var(--u)), transparent);
 }
 
 /* the arrows on the pills' line (a pill stands 12 above the line's middle: the tabs' red line under their words) */
@@ -596,6 +573,117 @@ body.mxu.mxu-pc .mxu-ft-seasons {
 
 .mxu-ft-tabs__clip > .mxu-pc-arr--next {
   right: calc(24 * var(--u));
+}
+
+/* the arrow that has just taken the row to its end: out of sight, but the next press is still its own */
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-pc-arr.is-off.is-late {
+  pointer-events: auto;
+}
+
+/* the settings' sections go with the wheel (a TV's remote moves the list by itself) */
+/* the wheel in a window (pcLayerWheel): each turn sends the list on from where it is */
+body.mxu.mxu-pc .settings .scroll__body:not(.notransition),
+body.mxu.mxu-pc .selectbox .scroll__body:not(.notransition),
+body.mxu.mxu-pc .modal .scroll__body:not(.notransition),
+body.mxu.mxu-pc .extensions .scroll__body:not(.notransition) {
+  transition: transform 0.28s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* the extensions («Расширения», the shop): Lampa's page over everything, on our ground */
+body.mxu.mxu-pc .extensions {
+  background: var(--mxu-bg);
+}
+
+body.mxu.mxu-pc .extensions .head-backward__title {
+  font: 800 26px / 1.2 var(--mxu-display);
+}
+
+/* a line to type into (a server's address, a name; lineWindow): a window in the middle, Lampa's covered the left two
+   thirds of the screen */
+body.mxu.mxu-pc .settings-input.mxu-line {
+  z-index: 54;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(9, 8, 13, 0.76);
+}
+
+body.mxu.mxu-pc .mxu-line .settings-input__content {
+  box-sizing: border-box;
+  width: min(620px, 100%);
+  margin: 0;
+  padding: 28px;
+  border-radius: 20px;
+  background: #1b1922;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 24px 60px rgba(0, 0, 0, 0.5);
+}
+
+body.mxu.mxu-pc .mxu-line .settings-input__title {
+  margin-bottom: 18px;
+  font: 800 24px / 1.2 var(--mxu-display);
+}
+
+body.mxu.mxu-pc .mxu-line .simple-keyboard {
+  max-width: none;
+  width: auto;
+  margin: 0;
+  padding: 0;
+  background: none;
+  display: flex;
+  flex-wrap: wrap;
+}
+
+body.mxu.mxu-pc .mxu-line .simple-keyboard-input {
+  flex: 1 1 100%;
+  box-sizing: border-box;
+  width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 14px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--mxu-text);
+  font: 500 18px / 1.4 var(--mxu-text-font);
+  outline: none;
+}
+
+body.mxu.mxu-pc .mxu-line .simple-keyboard-input:focus {
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+body.mxu.mxu-pc .mxu-line .simple-keyboard-buttons {
+  padding-top: 20px;
+  font-size: 15px;
+}
+
+body.mxu.mxu-pc .mxu-line .simple-keyboard-buttons > div {
+  padding: 12px 22px;
+  border-radius: 22px;
+  font: 600 15px / 1.2 var(--mxu-text-font);
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-pc .mxu-line .simple-keyboard-buttons > div:not(:first-child) {
+  margin-left: 10px;
+}
+
+body.mxu.mxu-pc .mxu-line .simple-keyboard-buttons > .simple-keyboard-buttons__enter {
+  background: var(--mxu-plate, #f4f2f7);
+  color: var(--mxu-bg);
+}
+
+body.mxu.mxu-pc .mxu-line .settings-input__links {
+  align-self: flex-start;
+  margin-top: 18px;
+  padding: 0;
+  background: none;
+  color: var(--mxu-text-2);
+  font: 500 14px / 1.4 var(--mxu-text-font);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 
 /* Lampa's page is in quirks mode: there a bare «:hover» matches links only, so the row is named */
@@ -1006,6 +1094,7 @@ body.mxu.mxu-tv.mxu-pc .search-source {
 
 body.mxu.mxu-tv.mxu-pc .search__results .items-line__body > .scroll,
 body.mxu.mxu-tv.mxu-pc .search__results .items-line__head {
+  padding-left: 0;
   padding-right: 0;
 }
 

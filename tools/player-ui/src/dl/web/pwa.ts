@@ -2,6 +2,8 @@
 // the downloads run in the page itself (web/engine.ts), as in other browsers; in Safari's tab they do not (its
 // storage is not the app's, and Safari drops a site's data after a week without visits), so the tab offers the app.
 
+import { T } from '../../i18n';
+
 declare const Lampa: any;
 declare const $: any;
 
@@ -88,12 +90,12 @@ const ICON_PHONE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
   'stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M12 7.5v7M9.2 11.8 12 14.6l2.8-2.8M10.5 18.5h3"/></svg>';
 
 function installSteps(): string {
-  const p = (t: string) => '<div style="margin:0 0 .9em;line-height:1.45">' + t + '</div>';
-  return '<div style="padding:.2em 0 .6em">' +
-    p('В приложении Movixio на экране «Домой» фильмы и сериалы можно скачивать и смотреть без интернета.') +
-    p('1. Нажмите «Поделиться» в Safari (квадрат со стрелкой; в новом Safari — в меню «•••»).') +
-    p('2. Выберите «На экран «Домой»» и нажмите «Добавить».') +
-    p('3. Откройте Movixio с экрана «Домой» и войдите в аккаунт: кнопка «Скачать» появится на странице фильма.') +
+  const p = (t: string) => '<div style="margin:0 0 12px;font-size:15px;line-height:1.45">' + t + '</div>';
+  return '<div style="padding:2px 0 6px">' +
+    p(T('В приложении Movixio на экране «Домой» фильмы и сериалы можно скачивать и смотреть без интернета.')) +
+    p(T('1. Нажмите «Поделиться» в Safari (квадрат со стрелкой; в новом Safari — в меню «•••»).')) +
+    p(T('2. Выберите «На экран „Домой“» и нажмите «Добавить».')) +
+    p(T('3. Откройте Movixio с экрана «Домой» и войдите в аккаунт: кнопка «Скачать» появится на странице фильма.')) +
     '</div>';
 }
 
@@ -101,16 +103,23 @@ function showInstall() {
   try {
     const was = Lampa.Controller.enabled().name;
     Lampa.Modal.open({
-      title: 'Скачивание на ' + device(),
+      title: T('Скачивание на {device}', { device: device() }),
       html: $(installSteps()),
       size: 'medium',
+      buttons: [{
+        name: T('Понятно'),
+        onSelect: () => {
+          Lampa.Modal.close();
+          Lampa.Controller.toggle(was || 'content');
+        },
+      }],
       onBack: () => {
         Lampa.Modal.close();
         Lampa.Controller.toggle(was || 'content');
       },
     });
   } catch (e) {
-    try { Lampa.Noty.show('Добавьте сайт на экран «Домой»: «Поделиться» → «На экран «Домой»»'); } catch (x) { /* no UI */ }
+    try { Lampa.Noty.show(T('Добавьте сайт на экран «Домой»: «Поделиться» → «На экран „Домой“»')); } catch (x) { /* no UI */ }
   }
 }
 
@@ -118,6 +127,7 @@ function showInstall() {
 export function offerInstall() {
   if (!appleMobile() || standalone() || W.MovixioNative || W.AndroidJS) return;
   try {
-    Lampa.Menu.addButton(ICON_PHONE, 'Скачивание на ' + device(), showInstall);
+    const item = Lampa.Menu.addButton(ICON_PHONE, T('Скачивание на {device}', { device: device() }), showInstall);
+    if (item && item.attr) item.attr('data-mxd-install', ''); // the site's look finds it by this, in any language
   } catch (e) { /* older Lampa */ }
 }

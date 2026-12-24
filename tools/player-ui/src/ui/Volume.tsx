@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { T } from '../i18n';
 import { actions } from '../lampa/bridge';
 import { Volume as VolumeIcon } from './icons';
 import { cls } from './util';
@@ -51,7 +52,7 @@ export function VolumeControl({ volume, muted, flash }: Props) {
           onPointerUp={up}
           onPointerCancel={up}
           role="slider"
-          aria-label="Громкость"
+          aria-label={T('Громкость')}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={Math.round(level * 100)}
@@ -66,7 +67,7 @@ export function VolumeControl({ volume, muted, flash }: Props) {
         type="button"
         tabIndex={-1}
         className="lpx-btn"
-        aria-label={level === 0 ? 'Включить звук' : 'Выключить звук'}
+        aria-label={level === 0 ? T('Включить звук') : T('Выключить звук')}
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => { e.stopPropagation(); actions.toggleMute(); }}
       >

@@ -20,6 +20,7 @@
   if (!window.Lampa || !window.MxWatchCore || / off$/.test(String(window.__movixio_ui || ''))) return;
 
   var core = window.MxWatchCore;
+  var T = window.MxT.T;
   var KEY = 'mx_watch';
   var ROW = 'mxw';
   var MAX_LOCAL = 80;
@@ -270,7 +271,7 @@
       mine.className = 'full-start__button selector button--mx-resume';
       other = document.createElement('div');
       other.className = 'full-start__button selector button--mx-other';
-      other.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h11M4 12h16M4 17h9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"></path></svg><span>Другой источник</span>';
+      other.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h11M4 12h16M4 17h9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"></path></svg><span>' + T('Другой источник') + '</span>';
       box.insertBefore(other, box.firstChild);
       box.insertBefore(mine, box.firstChild);
       $(mine).on('hover:enter', safe(function () {
@@ -311,8 +312,8 @@
   function menu(card) {
     var enabled = Lampa.Controller.enabled().name;
     Lampa.Select.show({
-      title: 'Продолжение',
-      items: [{ title: 'Продолжить', go: true }, { title: 'Выбрать другой источник', other: true }, { title: 'Забыть выбор раздачи', forget: true }],
+      title: T('Продолжение'),
+      items: [{ title: T('Продолжить'), go: true }, { title: T('Выбрать другой источник'), other: true }, { title: T('Забыть выбор раздачи'), forget: true }],
       onBack: function () {
         Lampa.Controller.toggle(enabled);
       },
@@ -377,7 +378,7 @@
         for (var k in params) again[k] = params[k];
         again.link = fallback;
         if (pendingRelease && pendingRelease.card === pick.card) pendingRelease.link = fallback; // remembered next
-        waitNote = 'Ссылка на раздачу не ответила — открываем по хешу.';
+        waitNote = T('Ссылка на раздачу не ответила — открываем по хешу.');
         orig.call(ts, again, got, fail);
       });
     };
@@ -408,12 +409,12 @@
     var tags = core.releaseTags(rt);
     var wait = document.createElement('div');
     wait.className = 'mxw-wait';
-    wait.innerHTML = '<div class="mxw-wait__kicker">Открываем раздачу</div>' +
+    wait.innerHTML = '<div class="mxw-wait__kicker">' + T('Открываем раздачу') + '</div>' +
       '<div class="mxw-wait__title">' + esc(card.title || card.name || '') + '</div>' +
       '<div class="mxw-wait__detail">' + esc([ep, tags].filter(Boolean).join(' · ')) + '</div>' +
       '<div class="mxw-wait__bar"><span></span></div>' +
-      '<div class="mxw-wait__status">Подключаемся к TorrServer…</div>' +
-      '<div class="mxw-wait__hint">Назад — отменить</div>';
+      '<div class="mxw-wait__status">' + T('Подключаемся к TorrServer…') + '</div>' +
+      '<div class="mxw-wait__hint">' + T('Назад — отменить') + '</div>';
     box.appendChild(wait);
     box.classList.add('mxw-has-wait');
     var modal = box.closest ? box.closest('.modal') : null;
@@ -444,7 +445,7 @@
         return;
       }
       var s = Math.round((Date.now() - began) / 1000);
-      var text = s < 25 ? 'Получаем список файлов… ' + s + ' с' : 'Раздача отвечает медленно… ' + s + ' с. Можно подождать или вернуться и выбрать другой источник.';
+      var text = T(s < 25 ? 'Получаем список файлов… {n} с' : 'Раздача отвечает медленно… {n} с. Можно подождать или вернуться и выбрать другой источник.', { n: s });
       status.textContent = waitNote ? waitNote + ' ' + text : text;
     }), 1000);
     return true;
@@ -489,7 +490,7 @@
       var open = !!document.querySelector('.modal .torrent-files');
       if (!item || !open) {
         done();
-        if (open) Lampa.Noty.show('Нужной серии в раздаче нет — выберите в списке');
+        if (open) Lampa.Noty.show(T('Нужной серии в раздаче нет — выберите в списке'));
         return;
       }
       done();

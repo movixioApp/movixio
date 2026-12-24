@@ -7,7 +7,9 @@ export default defineConfig({
   plugins: [react()],
   define: { 'process.env.NODE_ENV': JSON.stringify('production') },
   build: {
-    target: 'es2017',
+    // ES2015: LG webOS 4 (Chrome 53) reads no async functions; what a browser lacks besides the syntax is guarded where
+    // it is used
+    target: 'es2015',
     outDir: 'dist',
     emptyOutDir: true,
     cssCodeSplit: false,

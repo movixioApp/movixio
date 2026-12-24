@@ -29,6 +29,24 @@ function place(anchor: HTMLElement, width: number, align: 'start' | 'end' | 'cen
   return { left, top, origin: ox + 'px 0px', maxHeight: Math.max(160, window.innerHeight - top - 16) };
 }
 
+/** The click the present press ends with goes nowhere. */
+function dropClick() {
+  const off = () => {
+    window.removeEventListener('click', stop, true);
+    window.removeEventListener('pointerup', up, true);
+    window.removeEventListener('pointerdown', off, true);
+  };
+  const stop = (e: Event) => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    off();
+  };
+  const up = () => window.setTimeout(off, 60); // the click comes right after it, or not at all
+  window.addEventListener('click', stop, true);
+  window.addEventListener('pointerup', up, true);
+  window.addEventListener('pointerdown', off, true);
+}
+
 export interface PopoverApi {
   /** Close it now and give the keys back (before an action that opens something else). */
   close: () => void;
@@ -96,12 +114,16 @@ export function Popover({
     };
   }, [anchor]);
 
-  // a click outside (its own button toggles it itself), the window resized or left
+  // a press outside (its own button toggles it itself), the window resized or left
   useEffect(() => {
     const down = (e: PointerEvent) => {
-      const t = e.target as Node | null;
+      // after a key Lampa keeps the pointer off the page until the mouse moves: the press has the document under it
+      const t = (e.target === document.documentElement ? document.elementFromPoint(e.clientX, e.clientY) : e.target) as Element | null;
       if (!t || (box.current && box.current.contains(t)) || anchor.contains(t)) return;
       api.current.close();
+      // the press has closed the panel, it does not open the title under it as well; the bar's and the head's own
+      // buttons answer at once
+      if (!t.closest || !t.closest('.mvx-top, .mvx-head-host')) dropClick();
     };
     const away = () => api.current.close();
     const resize = () => setAt(place(anchor, width, align));

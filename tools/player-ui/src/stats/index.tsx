@@ -5,6 +5,7 @@
 import { createRoot, type Root } from 'react-dom/client';
 import { isTv } from '../dl/util';
 import { AT_HOME } from '../home';
+import { T } from '../i18n';
 import { initInfoFix } from '../lampa/infofix';
 import { hookHls } from './hls';
 import { StatsPanel } from './Stats';
@@ -74,8 +75,8 @@ function settings() {
       component: 'player',
       param: { name: KEY, type: 'trigger', default: false },
       field: {
-        name: 'Статистика для разработчиков',
-        description: 'Поверх видео: поток и буфер, сегменты HLS, торрент (скорость, пиры, предзагрузка, кэш TorrServer), дорожки файла',
+        name: T('Статистика для разработчиков'),
+        description: T('Поверх видео: поток и буфер, сегменты HLS, торрент (скорость, пиры, предзагрузка, кэш TorrServer), дорожки файла'),
       },
     });
   } catch (e) { /* settings api missing */ }

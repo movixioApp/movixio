@@ -4,6 +4,7 @@ import {
   pick, pickTrack, playEpisode, playingEpisode, runExtra, searchEpisode, seasonMeta, storage, t, watchedPercent,
   type Episode, type Menu, type MenuItem, type SeasonMeta, type Snapshot,
 } from '../lampa/bridge';
+import { day, EPISODES, N, num, placeText, T, Tn } from '../i18n';
 import { stopCast } from '../lampa/cast';
 import { setStats, statsOn } from '../stats';
 import { Cast, Check, ChevronLeft, ChevronRight, Close, Flow, More, Play, Quality, Size, Speed, Stats, Together } from './icons';
@@ -56,7 +57,7 @@ function Popup({ kind, title, closable, onClose, children }: {
         <span className="lpx-pop__grip" />
         {title && <div className="lpx-pop__head">{title}</div>}
         {closable && (
-          <button type="button" tabIndex={-1} className="lpx-pop__close" aria-label="Закрыть" onClick={onClose}><Close /></button>
+          <button type="button" tabIndex={-1} className="lpx-pop__close" aria-label={T('Закрыть')} onClick={onClose}><Close /></button>
         )}
       </div>
       <div className="lpx-pop__body">{children}</div>
@@ -138,7 +139,7 @@ function QualityRows({ menu, onPick }: { menu: Menu; onPick(it: MenuItem): void 
   return (
     <>
       {view.top.map(draw)}
-      {view.compressed.length > 0 && <div className="lpx-sect lpx-sect--gap">Сжатие на сервере</div>}
+      {view.compressed.length > 0 && <div className="lpx-sect lpx-sect--gap">{T('Сжатие на сервере')}</div>}
       {view.compressed.map(draw)}
     </>
   );
@@ -147,9 +148,9 @@ function QualityRows({ menu, onPick }: { menu: Menu; onPick(it: MenuItem): void 
 // ------------------------------------------------------------------ audio and subtitles
 
 const SUB_SIZES: [string, string, string][] = [
-  ['small', 'settings_param_subtitles_size_small', 'Мелкий'],
-  ['normal', 'settings_param_subtitles_size_normal', 'Обычный'],
-  ['large', 'settings_param_subtitles_size_bigger', 'Крупный'],
+  ['small', 'settings_param_subtitles_size_small', N('Мелкий')],
+  ['normal', 'settings_param_subtitles_size_normal', N('Обычный')],
+  ['large', 'settings_param_subtitles_size_bigger', N('Крупный')],
 ];
 
 export function AudioSubsPopup({ lists, onClose }: { /** Snapshot.lists */ lists: number; onClose(): void }) {
@@ -177,23 +178,23 @@ export function AudioSubsPopup({ lists, onClose }: { /** Snapshot.lists */ lists
   };
 
   if (!tracks && !subs) {
-    return <Popup kind="audio" title="Аудио и субтитры" onClose={onClose}><div className="lpx-empty">Других дорожек нет</div></Popup>;
+    return <Popup kind="audio" title={T('Аудио и субтитры')} onClose={onClose}><div className="lpx-empty">{T('Других дорожек нет')}</div></Popup>;
   }
   return (
-    <Popup kind={tracks && subs ? 'audio' : 'audio lpx-pop--single'} title="Аудио и субтитры" onClose={onClose}>
+    <Popup kind={tracks && subs ? 'audio' : 'audio lpx-pop--single'} title={T('Аудио и субтитры')} onClose={onClose}>
       {tracks && (
         <div className="lpx-col">
-          <div className="lpx-sect">Аудио</div>
+          <div className="lpx-sect">{T('Аудио')}</div>
           <div className="lpx-scroll"><Rows menu={tracks} onPick={choose('tracks', setTracks)} label={trackLabel} tv="a" /></div>
         </div>
       )}
       {subs && (
         <div className="lpx-col">
-          <div className="lpx-sect">Субтитры</div>
+          <div className="lpx-sect">{T('Субтитры')}</div>
           <div className="lpx-scroll"><Rows menu={subs} onPick={choose('subs', setSubs)} label={trackLabel} tv="s" /></div>
           <div className="lpx-sizes">
-            <span className="lpx-sizes__label">Размер</span>
-            <span className="lpx-seg" role="radiogroup" aria-label="Размер субтитров">
+            <span className="lpx-sizes__label">{T('Размер')}</span>
+            <span className="lpx-seg" role="radiogroup" aria-label={T('Размер субтитров')}>
               {SUB_SIZES.map(([value, key, fallback], i) => (
                 <button
                   key={value}
@@ -202,11 +203,11 @@ export function AudioSubsPopup({ lists, onClose }: { /** Snapshot.lists */ lists
                   role="radio"
                   aria-checked={size === value}
                   data-tv={'sz:' + value}
-                  title={t(key, fallback)}
+                  title={t(key, T(fallback))}
                   className={cls('lpx-seg__opt', size === value && 'is-on')}
                   onClick={() => { actions.subtitleSize(value); setSize(value); }}
                 >
-                  <span style={{ fontSize: 0.75 + i * 0.1875 + 'em' }}>А</span>
+                  <span style={{ fontSize: 0.75 + i * 0.1875 + 'em' }}>A</span>
                 </button>
               ))}
             </span>
@@ -223,17 +224,17 @@ const SPEEDS = ['0.25', '0.50', '0.75', 'default', '1.25', '1.50', '1.75', '2'];
 const SIZES = ['default', 'cover', 'fill', 's115', 's130', 'v115', 'v130'];
 
 function speedLabel(v: string) {
-  return v === 'default' ? 'Обычная' : String(parseFloat(v)).replace('.', ',') + '×';
+  return v === 'default' ? T('Обычная##скорость') : num(parseFloat(v)) + '×';
 }
 
 function sizeLabel(v: string) {
-  return t('player_size_' + v + '_title', v === 'default' ? 'По умолчанию' : v);
+  return t('player_size_' + v + '_title', v === 'default' ? T('По умолчанию') : v);
 }
 
 function speedMenu(): Menu {
   const sel = storage('player_speed', 'default');
   return ownMenu({
-    title: t('player_video_speed', 'Скорость'),
+    title: t('player_video_speed', T('Скорость')),
     items: SPEEDS.map((v) => ({ title: speedLabel(v), value: v, selected: v === sel })),
     onSelect: (a: any) => actions.speed(a.value),
   });
@@ -242,7 +243,7 @@ function speedMenu(): Menu {
 function sizeMenu(): Menu {
   const sel = storage('player_size', 'default');
   return ownMenu({
-    title: t('player_video_size', 'Размер видео'),
+    title: t('player_video_size', T('Размер видео')),
     items: SIZES.map((v) => ({ title: sizeLabel(v), subtitle: t('player_size_' + v + '_descr', ''), value: v, selected: v === sel })),
     onSelect: (a: any) => actions.size(a.value),
   });
@@ -270,14 +271,14 @@ function buildRows(panelQuality: string, hasFlow: boolean): Row[] {
   const rows: Row[] = [];
   const quality = qualityMenu();
   if (quality) {
-    rows.push({ id: 'quality', icon: <Quality />, label: t('player_quality', 'Качество'), value: qualityValue(quality, panelQuality), open: qualityMenu });
+    rows.push({ id: 'quality', icon: <Quality />, label: t('player_quality', T('Качество')), value: qualityValue(quality, panelQuality), open: qualityMenu });
   }
   if (hasFlow) {
     const flow = openPanelMenu('flow');
-    if (flow) rows.push({ id: 'flow', icon: <Flow />, label: t('player_flow', 'Поток'), value: selectedTitle(flow), open: () => openPanelMenu('flow') });
+    if (flow) rows.push({ id: 'flow', icon: <Flow />, label: t('player_flow', T('Поток')), value: selectedTitle(flow), open: () => openPanelMenu('flow') });
   }
-  rows.push({ id: 'speed', icon: <Speed />, label: 'Скорость', value: speedLabel(storage('player_speed', 'default')), open: speedMenu });
-  rows.push({ id: 'size', icon: <Size />, label: t('player_video_size', 'Размер видео'), value: sizeLabel(storage('player_size', 'default')), open: sizeMenu });
+  rows.push({ id: 'speed', icon: <Speed />, label: T('Скорость'), value: speedLabel(storage('player_speed', 'default')), open: speedMenu });
+  rows.push({ id: 'size', icon: <Size />, label: t('player_video_size', T('Размер видео')), value: sizeLabel(storage('player_size', 'default')), open: sizeMenu });
   extras().forEach((x) => {
     rows.push({
       id: x.id,
@@ -288,8 +289,8 @@ function buildRows(panelQuality: string, hasFlow: boolean): Row[] {
     });
   });
   const stats = statsOn();
-  rows.push({ id: 'stats', icon: <Stats />, label: 'Статистика для разработчиков', value: stats ? 'Вкл' : 'Выкл', open: () => { setStats(!stats); return null; } });
-  rows.push({ id: 'more', icon: <More />, label: 'Другие настройки', value: '', open: () => openPanelMenu('settings') });
+  rows.push({ id: 'stats', icon: <Stats />, label: T('Статистика для разработчиков'), value: stats ? T('Вкл') : T('Выкл'), open: () => { setStats(!stats); return null; } });
+  rows.push({ id: 'more', icon: <More />, label: T('Другие настройки'), value: '', open: () => openPanelMenu('settings') });
   return rows;
 }
 
@@ -339,7 +340,7 @@ export function SettingsPopup({ quality, hasFlow, onDone, tvBack }: {
   });
 
   return (
-    <Popup kind="settings" title={top ? undefined : 'Настройки'} onClose={onDone}>
+    <Popup kind="settings" title={top ? undefined : T('Настройки')} onClose={onDone}>
       {top ? (
         <div className={cls('lpx-sub', dir === 'back' && 'lpx-back')} key={top.title + stack.length}>
           <button type="button" tabIndex={-1} data-tv="m:back" className="lpx-sub__head" onClick={goBack}>
@@ -368,12 +369,10 @@ export function SettingsPopup({ quality, hasFlow, onDone, tvBack }: {
 
 // ------------------------------------------------------------------ episodes
 
-const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
-
 /** "2011-04-17" -> "17 апреля 2011" */
 function airDate(d: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || '');
-  return m && MONTHS[+m[2] - 1] ? +m[3] + ' ' + MONTHS[+m[2] - 1] + ' ' + m[1] : '';
+  return m && +m[2] >= 1 && +m[2] <= 12 ? day(new Date(+m[1], +m[2] - 1, +m[3]), { year: 1 }) : '';
 }
 
 const hideBroken = (e: { target: EventTarget }) => { (e.target as HTMLImageElement).style.display = 'none'; };
@@ -468,11 +467,11 @@ function listSeasons(list: Episode[], full: boolean): { seasons: number[]; count
 /** "Сейчас", "Выйдет 12 января 2027", or the air date. */
 function rowInfo(r: EpRow): ReactNode {
   const date = airDate(r.date);
-  if (!r.aired) return <span className="lpx-ep__info">{date ? 'Выйдет ' + date : 'Скоро'}</span>;
+  if (!r.aired) return <span className="lpx-ep__info">{date ? T('Выйдет {day}', { day: date }) : T('Скоро')}</span>;
   if (!r.current && !date) return null;
   return (
     <span className="lpx-ep__info">
-      {r.current && <em className="lpx-ep__now">Сейчас</em>}
+      {r.current && <em className="lpx-ep__now">{T('Сейчас')}</em>}
       {r.current && date ? ' · ' : ''}
       {date}
     </span>
@@ -523,14 +522,14 @@ export function EpisodesPopup({ title, onDone }: { title: string; onDone(): void
   return (
     <Popup kind="episodes" title={title} closable onClose={onDone}>
       <div className="lpx-pop__title">
-        Серии
-        <span className="lpx-pop__hint">{auto ? 'Следующая включится сама' : ''}</span>
+        {T('Серии')}
+        <span className="lpx-pop__hint">{auto ? T('Следующая включится сама') : ''}</span>
       </div>
       {seasons.length > 0 && (
         <div
           className="lpx-seasons"
           role="tablist"
-          aria-label="Сезон"
+          aria-label={T('Сезон')}
           ref={tabs}
           // a mouse's wheel slides a row of many seasons
           onWheel={(e) => {
@@ -538,7 +537,7 @@ export function EpisodesPopup({ title, onDone }: { title: string; onDone(): void
             if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) el.scrollLeft += e.deltaY;
           }}
         >
-          <span className="lpx-seasons__label">Сезон</span>
+          <span className="lpx-seasons__label">{T('Сезон')}</span>
           {seasons.map((n) => (
             <button
               key={n}
@@ -555,7 +554,7 @@ export function EpisodesPopup({ title, onDone }: { title: string; onDone(): void
         </div>
       )}
       <div className="lpx-scroll" ref={scroller}>
-        {elsewhere && <div className="lpx-ep-note">Этого сезона нет в текущей раздаче — серию найдёт автопоиск</div>}
+        {elsewhere && <div className="lpx-ep-note">{T('Этого сезона нет в текущей раздаче — серию найдёт автопоиск')}</div>}
         {rows.map((r) => (
           <button
             key={r.key}
@@ -568,11 +567,11 @@ export function EpisodesPopup({ title, onDone }: { title: string; onDone(): void
             <span className="lpx-ep__still">
               {r.img ? <img key={r.img} src={r.img} alt="" loading="lazy" onError={hideBroken} /> : null}
               <span className="lpx-ep__num">{r.num}</span>
-              {r.minutes > 0 && <span className="lpx-ep__dur">{r.minutes} мин</span>}
+              {r.minutes > 0 && <span className="lpx-ep__dur">{T('{m} мин', { m: r.minutes })}</span>}
               {r.percent > 0 && <span className="lpx-ep__bar"><span style={{ transform: `scaleX(${r.percent / 100})` }} /></span>}
             </span>
             <span className="lpx-ep__text">
-              <span className="lpx-ep__title">{r.name ? r.num + '. ' + r.name : r.num + ' серия'}</span>
+              <span className="lpx-ep__title">{r.name ? r.num + '. ' + r.name : placeText(0, r.num)}</span>
               {rowInfo(r)}
             </span>
             {r.overview && <span className="lpx-ep__about">{r.overview}</span>}
@@ -581,13 +580,6 @@ export function EpisodesPopup({ title, onDone }: { title: string; onDone(): void
       </div>
     </Popup>
   );
-}
-
-/** 1 серия, 2 серии, 5 серий */
-function episodesWord(n: number): string {
-  const d = n % 10;
-  const h = n % 100;
-  return n + (d === 1 && h !== 11 ? ' серия' : d >= 2 && d <= 4 && (h < 12 || h > 14) ? ' серии' : ' серий');
 }
 
 /**
@@ -614,7 +606,7 @@ export function EpisodesTv({ title, onDone }: { title: string; onDone(): void })
   }, [seasons]);
 
   return (
-    <div className="lpx-pop lpx-pop--tvep" data-pop="" role="dialog" aria-label="Серии">
+    <div className="lpx-pop lpx-pop--tvep" data-pop="" role="dialog" aria-label={T('Серии')}>
       <div className="lpx-tvep__scroll">
         {seasons.map((n) => {
           const rows = n ? seasonRows(n, list, meta, full, counts[n] || 0) : list.filter((e) => !e.season).map((ep) => rowOf(ep, meta));
@@ -622,8 +614,8 @@ export function EpisodesTv({ title, onDone }: { title: string; onDone(): void })
           return (
             <section key={n} className="lpx-tvep__season">
               <div className="lpx-tvep__head">
-                {n > 0 ? n + ' сезон, ' + episodesWord(rows.length) : title}
-                {elsewhere && <span className="lpx-tvep__note"> · найдёт автопоиск</span>}
+                {n > 0 ? placeText(n, 0) + ', ' + Tn(rows.length, EPISODES) : title}
+                {elsewhere && <span className="lpx-tvep__note">{' · ' + T('найдёт автопоиск')}</span>}
               </div>
               <div className="lpx-tvep__row">
                 {rows.map((r) => (
@@ -639,14 +631,14 @@ export function EpisodesTv({ title, onDone }: { title: string; onDone(): void })
                     <span className="lpx-tvcard__still">
                       <span className="lpx-tvcard__num">{r.num}</span>
                       {r.img ? <img key={r.img} src={r.img} alt="" loading="lazy" onError={hideBroken} /> : null}
-                      {r.minutes > 0 && <span className="lpx-tvcard__dur">{r.minutes} мин</span>}
+                      {r.minutes > 0 && <span className="lpx-tvcard__dur">{T('{m} мин', { m: r.minutes })}</span>}
                       {r.percent > 0 && <span className="lpx-tvcard__bar"><span style={{ transform: `scaleX(${r.percent / 100})` }} /></span>}
                       <span className="lpx-tvcard__play"><Play /></span>
                     </span>
                     <span className="lpx-tvcard__title">
-                      {r.current && <em className="lpx-tvcard__now">Сейчас</em>}
-                      {!r.aired && <em className="lpx-tvcard__soon">{r.date ? 'Выйдет ' + airDate(r.date) : 'Скоро'}</em>}
-                      {r.name ? r.num + '. ' + r.name : r.num + ' серия'}
+                      {r.current && <em className="lpx-tvcard__now">{T('Сейчас')}</em>}
+                      {!r.aired && <em className="lpx-tvcard__soon">{r.date ? T('Выйдет {day}', { day: airDate(r.date) }) : T('Скоро')}</em>}
+                      {r.name ? r.num + '. ' + r.name : placeText(0, r.num)}
                     </span>
                     {r.overview && <span className="lpx-tvcard__about">{r.overview}</span>}
                   </button>
@@ -664,9 +656,9 @@ export function EpisodesTv({ title, onDone }: { title: string; onDone(): void })
 
 /** The connected receiver: what it is doing, and the way back to this screen. */
 export function CastPopup({ s, onClose }: { s: Snapshot; onClose(): void }) {
-  const status = !s.remote ? 'Подключено' : s.loading ? 'Загрузка' : s.paused ? 'На паузе' : 'Идёт трансляция';
+  const status = !s.remote ? T('Подключено') : s.loading ? T('Загрузка') : s.paused ? T('На паузе') : T('Идёт трансляция');
   return (
-    <Popup kind="cast" title="Трансляция" onClose={onClose}>
+    <Popup kind="cast" title={T('Трансляция')} onClose={onClose}>
       <div className="lpx-castpop">
         <div className="lpx-castpop__dev">
           <span className="lpx-castpop__ico"><Cast on /></span>
@@ -676,7 +668,7 @@ export function CastPopup({ s, onClose }: { s: Snapshot; onClose(): void }) {
           </span>
         </div>
         <button type="button" tabIndex={-1} className="lpx-castpop__stop" onClick={() => { stopCast(); onClose(); }}>
-          Отключить
+          {T('Отключить')}
         </button>
       </div>
     </Popup>
@@ -684,9 +676,7 @@ export function CastPopup({ s, onClose }: { s: Snapshot; onClose(): void }) {
 }
 
 function viewers(n: number): string {
-  const d = n % 10, h = n % 100;
-  const w = d === 1 && h !== 11 ? 'зритель' : d >= 2 && d <= 4 && (h < 12 || h > 14) ? 'зрителя' : 'зрителей';
-  return n + ' ' + w;
+  return Tn(n, '{n} зритель|{n} зрителя|{n} зрителей');
 }
 
 /** A room option: a row with a switch (the creation panel, and the room's creator later). */
@@ -702,8 +692,9 @@ function SwitchRow({ k, title, sub, on, onClick }: { k: string; title: string; s
   );
 }
 
-const pubText = (on: boolean) => (on ? 'Её увидят все в списке открытых комнат' : 'Войти можно только по ссылке или коду');
-const modeText = (all: boolean, who: string) => (all ? 'Пауза и перемотка у каждого' : 'Пауза, перемотка и серии только у ' + who);
+const pubText = (on: boolean) => (on ? T('Её увидят все в списке открытых комнат') : T('Войти можно только по ссылке или коду'));
+const modeText = (all: boolean, mine: boolean) => (all ? T('Пауза и перемотка у каждого')
+  : mine ? T('Пауза, перемотка и серии только у вас') : T('Пауза, перемотка и серии только у ведущего'));
 
 /** The invitation as a QR code for a phone's camera; nothing when it can't be drawn. */
 function TogetherQr({ link }: { link: string }) {
@@ -716,7 +707,7 @@ function TogetherQr({ link }: { link: string }) {
     actions.togetherQr(el, link, (ok) => { if (alive) setDrawn(ok); });
     return () => { alive = false; };
   }, [link]);
-  return <div ref={box} role="img" aria-label="QR-код приглашения" className={cls('lpx-tgqr', drawn && 'is-on', drawn === false && 'is-gone')} />;
+  return <div ref={box} role="img" aria-label={T('QR-код приглашения')} className={cls('lpx-tgqr', drawn && 'is-on', drawn === false && 'is-gone')} />;
 }
 
 export type ShareDevice = 'tv' | 'phone' | 'desktop';
@@ -724,15 +715,15 @@ export type ShareDevice = 'tv' | 'phone' | 'desktop';
 /** Where the link goes first: a TV sends it to Telegram (and shows the QR), a phone too (or its own share sheet),
  *  a computer copies it. */
 function shareButtons(device: ShareDevice): { mode: 'telegram' | 'copy' | 'share'; label: string }[] {
-  if (device === 'tv') return [{ mode: 'telegram', label: 'Отправить ссылку в Telegram' }];
+  if (device === 'tv') return [{ mode: 'telegram', label: T('Отправить ссылку в Telegram') }];
   if (device === 'phone') {
     const native = typeof (navigator as any).share === 'function';
     return [
-      { mode: 'telegram', label: 'Отправить в Telegram' },
-      { mode: native ? 'share' : 'copy', label: native ? 'Поделиться ссылкой' : 'Скопировать ссылку' },
+      { mode: 'telegram', label: T('Отправить в Telegram') },
+      { mode: native ? 'share' : 'copy', label: native ? T('Поделиться ссылкой') : T('Скопировать ссылку') },
     ];
   }
-  return [{ mode: 'copy', label: 'Скопировать ссылку' }, { mode: 'telegram', label: 'Отправить в Telegram' }];
+  return [{ mode: 'copy', label: T('Скопировать ссылку') }, { mode: 'telegram', label: T('Отправить в Telegram') }];
 }
 
 /**
@@ -754,13 +745,13 @@ export function TogetherPopup({ s, device, onClose }: { s: Snapshot; device: Sha
           <div className="lpx-tg__lead">
             <span className="lpx-tg__ico"><Together /></span>
             <span className="lpx-tg__text">
-              <span className="lpx-tg__title">Смотреть вместе</span>
+              <span className="lpx-tg__title">{T('Смотреть вместе')}</span>
               {what && <span className="lpx-tg__note">{what}</span>}
             </span>
           </div>
-          <p className="lpx-tg__about">Друзья откроют ссылку и будут смотреть с вами секунда в секунду.</p>
-          <SwitchRow k="tg:pub" title="Открытая комната" sub={pubText(pub)} on={pub} onClick={() => setPub(!pub)} />
-          <SwitchRow k="tg:mode" title="Управляют все" sub={modeText(mode === 'all', 'вас')} on={mode === 'all'} onClick={() => setMode(mode === 'all' ? 'one' : 'all')} />
+          <p className="lpx-tg__about">{T('Друзья откроют ссылку и будут смотреть с вами секунда в секунду.')}</p>
+          <SwitchRow k="tg:pub" title={T('Открытая комната')} sub={pubText(pub)} on={pub} onClick={() => setPub(!pub)} />
+          <SwitchRow k="tg:mode" title={T('Управляют все')} sub={modeText(mode === 'all', true)} on={mode === 'all'} onClick={() => setMode(mode === 'all' ? 'one' : 'all')} />
           <div className="lpx-tg__acts">
             <button
               type="button"
@@ -770,7 +761,7 @@ export function TogetherPopup({ s, device, onClose }: { s: Snapshot; device: Sha
               className={cls('lpx-castpop__stop is-primary is-current', t.busy && 'is-busy')}
               onClick={() => { if (!t.busy) actions.togetherCreate(pub, mode); }}
             >
-              {t.busy ? 'Создаём комнату…' : 'Создать комнату'}
+              {t.busy ? T('Создаём комнату…') : T('Создать комнату')}
             </button>
           </div>
         </div>
@@ -779,11 +770,12 @@ export function TogetherPopup({ s, device, onClose }: { s: Snapshot; device: Sha
   }
 
   const one = t.managed && t.mode === 'one';
-  const drive = !t.managed ? (t.host ? ' · вы ведущий' : '')
-    : t.mode === 'all' ? ' · управляют все'
-      : t.control ? ' · управляете вы'
-        : ' · управляет ' + (t.controller || 'ведущий');
-  const state = !t.online ? 'Переподключение…' : viewers(t.viewers) + drive + (t.away ? ' (нет связи)' : '');
+  const drive = !t.managed ? (t.host ? T('вы ведущий') : '')
+    : t.mode === 'all' ? T('управляют все')
+      : t.control ? T('управляете вы')
+        : t.controller ? T('управляет {name}', { name: t.controller }) : T('управляет ведущий');
+  const state = !t.online ? T('Переподключение…')
+    : [viewers(t.viewers), drive].filter(Boolean).join(' · ') + (t.away ? ' (' + T('нет связи') + ')' : '');
   const canGive = one && (t.creator || t.control);
   const shares = shareButtons(device);
 
@@ -793,10 +785,10 @@ export function TogetherPopup({ s, device, onClose }: { s: Snapshot; device: Sha
         <div className="lpx-tg__room">
           {device !== 'phone' && t.link && <TogetherQr link={t.link} />}
           <div className="lpx-tg__text">
-            <span className="lpx-tg__label">Комната</span>
+            <span className="lpx-tg__label">{T('Комната')}</span>
             <span className="lpx-tg__code">{t.code}</span>
             <span className={cls('lpx-tg__state', !t.online && 'is-warn')}>{state}</span>
-            {device !== 'phone' && <span className="lpx-tg__hint">Наведите камеру телефона на код или введите код комнаты на другом устройстве</span>}
+            {device !== 'phone' && <span className="lpx-tg__hint">{T('Наведите камеру телефона на код или введите код комнаты на другом устройстве')}</span>}
           </div>
         </div>
         <div className="lpx-tg__acts">
@@ -815,7 +807,7 @@ export function TogetherPopup({ s, device, onClose }: { s: Snapshot; device: Sha
         </div>
         {t.people.length > 0 && (
           <>
-            <div className="lpx-sect">В комнате</div>
+            <div className="lpx-sect">{T('В комнате')}</div>
             {t.people.map((p) => {
               const give = canGive && !p.me && !p.controller;
               return (
@@ -829,10 +821,10 @@ export function TogetherPopup({ s, device, onClose }: { s: Snapshot; device: Sha
                 >
                   <span className="lpx-tgp__ava" aria-hidden="true">{(p.name || '?').trim().charAt(0).toUpperCase()}</span>
                   <span className="lpx-tgp__body">
-                    <span className="lpx-tgp__name">{p.name || 'Гость'}{p.me && <span className="lpx-tgp__me"> · вы</span>}</span>
-                    {give && <span className="lpx-tgp__act">Передать управление</span>}
+                    <span className="lpx-tgp__name">{p.name || T('Гость')}{p.me && <span className="lpx-tgp__me">{' · ' + T('вы')}</span>}</span>
+                    {give && <span className="lpx-tgp__act">{T('Передать управление')}</span>}
                   </span>
-                  {one && p.controller && <span className="lpx-tgp__badge">управляет</span>}
+                  {one && p.controller && <span className="lpx-tgp__badge">{T('управляет')}</span>}
                 </button>
               );
             })}
@@ -840,21 +832,21 @@ export function TogetherPopup({ s, device, onClose }: { s: Snapshot; device: Sha
         )}
         {t.creator && (
           <>
-            <div className="lpx-sect">Настройки комнаты</div>
+            <div className="lpx-sect">{T('Настройки комнаты')}</div>
             {one && !t.control && (
               <div className="lpx-tg__acts">
                 <button type="button" tabIndex={-1} data-tv="tg:take" className="lpx-castpop__stop" onClick={actions.togetherTake}>
-                  Забрать управление
+                  {T('Забрать управление')}
                 </button>
               </div>
             )}
-            <SwitchRow k="tg:rmode" title="Управляют все" sub={modeText(t.mode === 'all', 'ведущего')} on={t.mode === 'all'} onClick={() => actions.togetherMode(t.mode === 'all' ? 'one' : 'all', t.pub)} />
-            <SwitchRow k="tg:rpub" title="Открытая комната" sub={pubText(t.pub)} on={t.pub} onClick={() => actions.togetherMode(t.mode, !t.pub)} />
+            <SwitchRow k="tg:rmode" title={T('Управляют все')} sub={modeText(t.mode === 'all', false)} on={t.mode === 'all'} onClick={() => actions.togetherMode(t.mode === 'all' ? 'one' : 'all', t.pub)} />
+            <SwitchRow k="tg:rpub" title={T('Открытая комната')} sub={pubText(t.pub)} on={t.pub} onClick={() => actions.togetherMode(t.mode, !t.pub)} />
           </>
         )}
         <div className="lpx-tg__acts lpx-tg__acts--end">
           <button type="button" tabIndex={-1} data-tv="tg:leave" className="lpx-castpop__stop" onClick={() => { actions.leaveTogether(); onClose(); }}>
-            Выйти из комнаты
+            {T('Выйти из комнаты')}
           </button>
         </div>
       </div>

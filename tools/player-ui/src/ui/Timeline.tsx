@@ -1,4 +1,5 @@
 import { useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { T } from '../i18n';
 import { actions, type SkipMark } from '../lampa/bridge';
 import { clock, cls, MINUS } from './util';
 
@@ -92,7 +93,7 @@ export function Timeline({ time, duration, buffered, marks, phone, tv, preview, 
         onPointerLeave={() => setHover(null)}
         onClick={(e) => e.stopPropagation()}
         role="slider"
-        aria-label="Перемотка"
+        aria-label={T('Перемотка')}
         aria-valuemin={0}
         aria-valuemax={Math.round(duration) || 0}
         aria-valuenow={Math.round(shown)}

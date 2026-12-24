@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPoi
 import { cls } from '../ui/util';
 import { asText, Collector, HISTORY, type Section, type Spark } from './collect';
 
+// i18n-off: figures for a developer, in Russian only
+
 const H = 28;
 const PAD = 2;
 

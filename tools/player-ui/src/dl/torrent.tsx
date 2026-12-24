@@ -6,23 +6,47 @@
 // dl.py reads the file from TorrServer by its stream link and converts it like any other source. The link carries the
 // magnet, so a torrent TorrServer has dropped in the meantime comes back by itself. "Исходное" in the app (1.0.5 on)
 // skips the server: the app takes the file itself from that link, as it is, with every voice and subtitle.
+//
+// What the server can do (server.ts) changes the sheet: without re-encoding there is no quality to pick, the release's
+// own is said instead; without the download service at all the browser saves the release's file itself (saveFile).
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { N, placeText, T, Tn } from '../i18n';
 import { groupMeta, seasonData, type EpisodeMeta, type SeasonData } from './meta';
 import {
-  active, addItems, authToken, command, directDownloads, getDl, hasNative, itemByKey, overall, saveSettings, subscribe,
-  useDl, type DlItem, type NewItem, type Quality,
+  active, addItems, authToken, command, directDownloads, getDl, hasNative, isWebDl, itemByKey, overall, saveSettings,
+  subscribe, useDl, type DlItem, type NewItem, type Quality,
 } from './native';
 import { ensureQuality, qualities, savedQuality } from './quality';
+import { canEncode, useDlMode } from './server';
 import { bindPress, Btn, IcoBack, IcoCheck, IcoDownload, openSheet, Ring, StateIcon } from './ui';
 import {
-  askLogin, bytes, dateText, episodesText, estimate, groupOf, heightOf, keyOf, noty, plural, QUALITY, qualityNote,
+  askLogin, bytes, dateText, episodesText, estimate, groupOf, heightOf, isTv, keyOf, noty, qualityNote, qualityTitle,
   timelineHash, titleOf, tmdbImage,
 } from './util';
+import { appleMobile, standalone } from './web/pwa';
 
 declare const Lampa: any;
 declare const $: any;
+
+const W = window as any;
+
+/** The browser can save a release's file itself. Not on a TV, not in an app (nothing there takes a file from a page),
+ *  not in the iPhone's home-screen app (it opens the link instead of saving it). */
+export function fileDownloads(): boolean {
+  return !W.MovixioNative && !W.AndroidJS && !isTv() && !(appleMobile() && standalone());
+}
+
+/** This page downloads that way: there is no engine of ours behind the buttons (index.ts). */
+function byFile(): boolean {
+  return !hasNative() && !!W.MovixioFiles;
+}
+
+/** There is something to download with. */
+function canOffer(): boolean {
+  return hasNative() || byFile();
+}
 
 // ------------------------------------------------------------------ TorrServer
 
@@ -66,6 +90,8 @@ interface Torrent {
   title: string;
   tracker: string;
   height: number;   // the release's video height (0: not known)
+  hdr: string;      // HDR / DV, '' for neither
+  codec: string;    // hevc / av1 / mpeg4 when the release says so, '' otherwise
   videos: TFile[];
   subs: TFile[];
   audio: Track[];
@@ -141,6 +167,14 @@ function streamUrl(t: Torrent, f: TFile): string {
     '&index=' + f.id + '&play';
 }
 
+/** The link for this browser: where accounts are on, TorrServer wants to know whose request it is. The site puts that
+ *  into the links Lampa builds for its player (Modules/TorrServer/plugins.js), and it is taken from there. */
+function fileUrl(t: Torrent, f: TFile): string {
+  let uid: RegExpExecArray | null = null;
+  try { uid = /[?&](uid=[^&#]+)/.exec(String(Lampa.Torserver.stream(f.path, t.hash, f.id) || '')); } catch (e) { /* open server */ }
+  return streamUrl(t, f) + (uid ? '&' + uid[1] : '');
+}
+
 function posterOf(card: any): string {
   return (card && (card.img || tmdbImage(card.poster_path, 'w300'))) || '';
 }
@@ -150,10 +184,10 @@ function addTorrent(rel: Release, card: any): Promise<string> {
   return new Promise((resolve, reject) => {
     const link = linkOf(rel);
     if (!link) {
-      reject(new Error('У раздачи нет ссылки'));
+      reject(new Error(T('У раздачи нет ссылки')));
       return;
     }
-    const fail = (e?: any) => reject(new Error(typeof e === 'string' && e ? e : 'TorrServer не принял раздачу'));
+    const fail = (e?: any) => reject(new Error(typeof e === 'string' && e ? e : T('TorrServer не принял раздачу')));
     try {
       Lampa.Torserver.hash({ title: rel.Title, link, poster: posterOf(card), data: { lampa: true, movie: card } },
         (j: any) => (j && j.hash ? resolve(String(j.hash).toLowerCase()) : fail()), fail);
@@ -181,7 +215,7 @@ function filesOf(hash: string, gone: () => boolean): Promise<any[]> {
       } catch (e) { /* asked again on the next tick */ }
       if (n >= 45) {
         done = true;
-        reject(new Error('Раздача не отвечает: у неё нет сидов, или TorrServer недоступен'));
+        reject(new Error(T('Раздача не отвечает: у неё нет сидов, или TorrServer недоступен')));
       } else {
         setTimeout(tick, 2000);
       }
@@ -195,10 +229,13 @@ function serialCard(card: any): boolean {
 }
 
 const LANGS: Record<string, string> = {
-  rus: 'Русский', ru: 'Русский', eng: 'Английский', en: 'Английский', ukr: 'Украинский', uk: 'Украинский',
-  jpn: 'Японский', ja: 'Японский', kor: 'Корейский', ko: 'Корейский', ger: 'Немецкий', deu: 'Немецкий', de: 'Немецкий',
-  fre: 'Французский', fra: 'Французский', fr: 'Французский', spa: 'Испанский', es: 'Испанский', ita: 'Итальянский',
-  it: 'Итальянский', chi: 'Китайский', zho: 'Китайский', zh: 'Китайский',
+  rus: N('Русский'), eng: N('Английский'), ukr: N('Украинский'), jpn: N('Японский'), kor: N('Корейский'), ger: N('Немецкий'),
+  fre: N('Французский'), spa: N('Испанский'), ita: N('Итальянский'), chi: N('Китайский'),
+};
+
+const LANG_OF: Record<string, string> = {
+  ru: 'rus', en: 'eng', uk: 'ukr', ja: 'jpn', ko: 'kor', de: 'ger', deu: 'ger', fr: 'fre', fra: 'fre', es: 'spa', it: 'ita',
+  zh: 'chi', zho: 'chi',
 };
 
 /** Audio streams of a release from the parser's ffprobe data (one file of it: the others are laid out the same). */
@@ -208,11 +245,11 @@ function tracksOf(ff: any[] | null | undefined): Track[] {
     const tags = s.tags || {};
     const lang = String(tags.language || '').toLowerCase();
     const title = String(tags.title || '').trim();
-    const lname = LANGS[lang] || '';
-    let name = title || lname || 'Дорожка ' + (ord + 1);
-    if (title && lname && !/^ru/.test(lang) && title.toLowerCase().indexOf(lname.slice(0, 4).toLowerCase()) < 0) {
-      name = lname + ' · ' + title;
-    }
+    const ru = LANGS[LANG_OF[lang] || lang] || '';
+    const lname = ru && T(ru);
+    let name = title || lname || T('Дорожка {n}', { n: ord + 1 });
+    const said = (w: string) => title.toLowerCase().indexOf(w.slice(0, 4).toLowerCase()) >= 0;
+    if (title && lname && !/^ru/.test(lang) && !said(ru) && !said(lname)) name = lname + ' · ' + title;
     const ch = +s.channels || 0;
     if (ch >= 6) name += ' ' + (ch - 1) + '.1';
     out.push({ ord, name, lang, def: !!(s.disposition && s.disposition.default) });
@@ -232,8 +269,28 @@ function videoHeight(ff: any[] | null | undefined): number {
   return v && v.height ? +v.height : 0;
 }
 
+/** The video's codec when a browser may not show it: from the parser's ffprobe data, else from the title. */
+function codecOf(title: string, ff: any[] | null | undefined): string {
+  const v = (Array.isArray(ff) ? ff : []).find((s: any) => s && s.codec_type === 'video');
+  const c = String((v && v.codec_name) || '').toLowerCase();
+  if (c) return c === 'hevc' || c === 'av1' ? c : /^(mpeg4|msmpeg4|mpeg2video|wmv|vc1)/.test(c) ? 'mpeg4' : '';
+  if (/\b(hevc|[hx][ .]?265)\b/i.test(title)) return 'hevc';
+  if (/\bav1\b/i.test(title)) return 'av1';
+  if (/\b(xvid|divx|dvd5|dvd9)\b/i.test(title)) return 'mpeg4';
+  return '';
+}
+
+/** This browser has no decoder for it. */
+function unplayable(codec: string): boolean {
+  const type: Record<string, string> = {
+    hevc: 'video/mp4; codecs="hvc1.2.4.L153.B0"', av1: 'video/mp4; codecs="av01.0.12M.10"', mpeg4: 'video/mp4; codecs="mp4v.20.240"',
+  };
+  if (!type[codec]) return false;
+  try { return !document.createElement('video').canPlayType(type[codec]); } catch (e) { return false; }
+}
+
 function makeTorrent(card: any, o: {
-  hash: string; link: string; title?: string; tracker?: string; height?: number; ffprobe?: any[] | null; stats: any[];
+  hash: string; link: string; title?: string; tracker?: string; height?: number; hdr?: string; ffprobe?: any[] | null; stats: any[];
 }): Torrent {
   const files = o.stats.map((f: any) => ({ id: +f.id, path: String(f.path || ''), length: +f.length || 0 }));
   const vids: any[] = files.filter((f) => VIDEO.indexOf(ext(f.path)) >= 0).map((f) => ({ ...f }));
@@ -259,6 +316,8 @@ function makeTorrent(card: any, o: {
     title: o.title || '',
     tracker: o.tracker || '',
     height: o.height || videoHeight(o.ffprobe),
+    hdr: o.hdr || '',
+    codec: codecOf(o.title || '', o.ffprobe),
     videos,
     subs,
     audio: tracksOf(o.ffprobe),
@@ -316,7 +375,7 @@ function bucket(h: number): number {
   return h >= 2160 ? 2160 : h >= 1080 ? 1080 : h >= 720 ? 720 : 1;
 }
 
-const BUCKET_NAME: Record<number, string> = { 2160: '4K', 1080: '1080p', 720: '720p', 1: 'Другие' };
+const BUCKET_NAME: Record<number, string> = { 2160: '4K', 1080: '1080p', 720: '720p', 1: N('Другие') };
 
 /** The search Lampa's "Торренты" button does for this card. */
 function searchReleases(card: any): Promise<Release[]> {
@@ -336,9 +395,9 @@ function searchReleases(card: any): Promise<Release[]> {
     try {
       Lampa.Parser.get({ search, movie, page: 1 },
         (j: any) => resolve(Array.isArray(j && j.Results) ? j.Results : []),
-        (e: any) => reject(new Error(typeof e === 'string' && e ? e : 'Поиск раздач не ответил')));
+        (e: any) => reject(new Error(typeof e === 'string' && e ? e : T('Поиск раздач не ответил'))));
     } catch (e) {
-      reject(new Error('Поиск раздач выключен в настройках'));
+      reject(new Error(T('Поиск раздач выключен в настройках')));
     }
   });
 }
@@ -365,10 +424,12 @@ function runtimeSec(card: any, f: TFile, ep?: EpisodeMeta): number {
 
 function subLabel(s: string): string {
   const k = ' ' + s.toLowerCase().replace(/[ ._\-[\]()]+/g, ' ') + ' ';
-  const forced = / forced /.test(k) ? ' (надписи)' : '';
+  const forced = / forced /.test(k) ? ' ' + T('(надписи)') : '';
+  // i18n-off: a language under its own name
   if (/ (ru|rus|russian|рус\S*) /.test(k)) return 'Русские' + forced;
   if (/ (en|eng|english|англ\S*) /.test(k)) return 'English' + forced;
   if (/ (uk|ukr|ukrainian|укр\S*) /.test(k)) return 'Українські' + forced;
+  // i18n-on
   return s.slice(0, 40);
 }
 
@@ -398,7 +459,7 @@ function subsFor(t: Torrent, f: TFile, film: boolean): { label: string; url: str
   const out = found.map((x) => {
     const rest = x.rest.replace(/^[ ._-]+/, '');
     const folder = x.s.path.split('/').slice(1, -1).join(' · ');
-    return { label: subLabel(rest) || folder || 'Субтитры', url: streamUrl(t, x.s), plain: /\.(srt|vtt)$/i.test(x.s.path) };
+    return { label: subLabel(rest) || folder || T('Субтитры'), url: streamUrl(t, x.s), plain: /\.(srt|vtt)$/i.test(x.s.path) };
   });
   // .srt / .vtt first: Lampa's own player does not draw .ass
   out.sort((a, b) => +b.plain - +a.plain);
@@ -422,11 +483,11 @@ function buildItem(card: any, t: Torrent, f: TFile, quality: Quality, audio: num
     kind: tv ? 'episode' : 'movie',
     quality,
     title: titleOf(card),
-    name: tv ? (ep && ep.name) || 'Серия ' + episode : undefined,
+    name: tv ? (ep && ep.name) || T('Серия {n}', { n: episode || 0 }) : undefined,
     season,
     episode,
     voice: track ? track.name : undefined,
-    balanser: 'Торрент' + (t.tracker ? ' · ' + t.tracker : ''),
+    balanser: T('Торрент') + (t.tracker ? ' · ' + t.tracker : ''),
     hash: timelineHash(card, season, episode),
     still: tv ? tmdbImage(ep && ep.still_path, 'w500') : tmdbImage(card.backdrop_path, 'w780'),
     runtime: Math.round(runtimeSec(card, f, ep) / 60),
@@ -445,14 +506,33 @@ function sizeOf(files: TFile[]): number {
   return files.reduce((a, f) => a + (f.length || 0), 0);
 }
 
+/** Handed to the browser: its own downloads show the progress, pause it and take it up again. */
+function saveFile(card: any, t: Torrent, f: TFile) {
+  const p = (n: number) => (n < 10 ? '0' : '') + n;
+  const name = titleOf(card).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const a = document.createElement('a');
+  a.href = fileUrl(t, f);
+  a.download = (name ? name + (isEpisode(card, f) ? ' S' + p(f.season) + 'E' + p(f.episode) : '') : f.name) + '.' + ext(f.path);
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => a.remove(), 0);
+  noty(T('Файл сохраняется в загрузки браузера'));
+}
+
 /** Download these files of a release (an episode, a film, or a season). quality null: the remembered one, or ask. */
 async function startDownload(card: any, t: Torrent, files: TFile[], quality: Quality | null, audio: number): Promise<boolean> {
+  if (byFile()) {
+    if (!tsHere()) noty(T('Скачать можно только раздачу с TorrServer этого сервера'));
+    else if (files[0]) saveFile(card, t, files[0]);
+    return true;
+  }
   if (!authToken()) {
     askLogin();
     return false;
   }
   if (!tsHere()) {
-    noty('Скачать можно только раздачу с TorrServer этого сервера');
+    noty(T('Скачать можно только раздачу с TorrServer этого сервера'));
     return false;
   }
   const first = files[0];
@@ -468,19 +548,19 @@ async function startDownload(card: any, t: Torrent, files: TFile[], quality: Qua
   const items = files.map((f) => buildItem(card, t, f, q!, audio, epMeta(sdata, f)));
   const group = await groupMeta(card, season, sdata);
   if (!addItems(items, group)) {
-    noty('Не удалось начать загрузку');
+    noty(T('Не удалось начать загрузку'));
     return false;
   }
-  noty(files.length > 1 ? 'Загрузка началась: ' + episodesText(files.length) : 'Загрузка началась');
+  noty(files.length > 1 ? T('Загрузка началась: {what}', { what: episodesText(files.length) }) : T('Загрузка началась'));
   return true;
 }
 
 /** A press on something that is already in the downloads. */
 function pressExisting(it: DlItem) {
-  if (it.state === 'done') noty('Уже скачано — смотрите в разделе «Загрузки»');
+  if (it.state === 'done') noty(T('Уже скачано — смотрите в разделе «Загрузки»'));
   else if (it.state === 'paused') command('resume', [it.id]);
   else if (it.state === 'error' || it.state === 'space') command('retry', [it.id]);
-  else noty('Уже скачивается');
+  else noty(T('Уже скачивается'));
 }
 
 /** Files of a season that are not in the downloads yet (or failed / paused: they are taken up again). */
@@ -515,7 +595,7 @@ function refocus() {
 function Head({ title, sub, onBack }: { title: string; sub?: ReactNode; onBack?: () => void }) {
   return (
     <div className="mxt-head">
-      {onBack && <Btn className="mxt-head__back" label="Назад" onPress={onBack}><IcoBack /></Btn>}
+      {onBack && <Btn className="mxt-head__back" label={T('Назад')} onPress={onBack}><IcoBack /></Btn>}
       <div className="mxt-head__text">
         <div className="mxt-head__title">{title}</div>
         {sub ? <div className="mxt-head__sub">{sub}</div> : null}
@@ -524,12 +604,16 @@ function Head({ title, sub, onBack }: { title: string; sub?: ReactNode; onBack?:
   );
 }
 
-function Loading({ text, note }: { text: string; note?: string }) {
+/** A list on its way: what is going on in words, under it the list's lines as plates (a release: its name and its marks;
+ *  a file: its name and its size). */
+function Loading({ text, note, files }: { text: string; note?: string; files?: boolean }) {
   return (
     <div className="mxt-wait">
-      <div className="mxt-spin" />
       <div className="mxt-wait__text">{text}</div>
       {note && <div className="mxt-wait__note">{note}</div>}
+      <div className={'mxt-bones' + (files ? ' is-files' : '')} aria-hidden="true">
+        {[0, 1, 2, 3].map((i) => <div key={i} className="mxt-bone"><i /><i /><i /></div>)}
+      </div>
     </div>
   );
 }
@@ -554,7 +638,7 @@ function ReleaseRow({ r, onPress }: { r: Release; onPress(): void }) {
       </div>
       {voices.length > 0 && (
         <div className="mxt-rel__voices">
-          {voices.slice(0, 4).join(', ') + (voices.length > 4 ? ' и ещё ' + (voices.length - 4) : '')}
+          {voices.slice(0, 4).join(', ') + (voices.length > 4 ? ' ' + T('и ещё {n}', { n: voices.length - 4 }) : '')}
         </div>
       )}
     </Btn>
@@ -572,12 +656,12 @@ function SearchView({ card, found, filter, setFilter, onPick, onRetry, online, o
   const sf = filter.s;
   const setQf = (q: number) => setFilter({ q, s: sf });
   const setSf = (n: number) => setFilter({ q: qf, s: n });
-  const title = 'Скачать «' + titleOf(card) + '»';
+  const title = T('Скачать «{name}»', { name: titleOf(card) });
   if (!found) {
     return (
       <>
-        <Head title={title} sub="Раздачи с трекеров" />
-        <Loading text="Ищем раздачи…" />
+        <Head title={title} sub={T('Раздачи с трекеров')} />
+        <Loading text={T('Ищем раздачи…')} />
       </>
     );
   }
@@ -587,7 +671,7 @@ function SearchView({ card, found, filter, setFilter, onPick, onRetry, online, o
         <Head title={title} />
         <div className="mxt-empty">
           <div className="mxt-empty__text">{found.error}</div>
-          <Btn className="mxt-big" onPress={onRetry}>Повторить</Btn>
+          <Btn className="mxt-big" onPress={onRetry}>{T('Повторить')}</Btn>
         </div>
       </>
     );
@@ -605,32 +689,32 @@ function SearchView({ card, found, filter, setFilter, onPick, onRetry, online, o
     .slice(0, 80);
   return (
     <>
-      <Head title={title} sub={list.length ? 'Выберите раздачу · ' + list.length + ' ' + plural(list.length, 'найдена', 'найдено', 'найдено') : 'Раздачи с трекеров'} />
+      <Head title={title} sub={list.length ? T('Выберите раздачу') + ' · ' + Tn(list.length, '{n} найдена|{n} найдено|{n} найдено') : T('Раздачи с трекеров')} />
       {list.length > 0 && buckets.length > 1 && (
         <div className="mxd-chips mxt-chips">
-          <Btn className={'mxd-chip' + (!qf ? ' is-on' : '')} onPress={() => setQf(0)}>Все</Btn>
+          <Btn className={'mxd-chip' + (!qf ? ' is-on' : '')} onPress={() => setQf(0)}>{T('Все')}</Btn>
           {buckets.map((b) => (
-            <Btn key={b} className={'mxd-chip' + (qf === b ? ' is-on' : '')} onPress={() => setQf(b)}>{BUCKET_NAME[b]}</Btn>
+            <Btn key={b} className={'mxd-chip' + (qf === b ? ' is-on' : '')} onPress={() => setQf(b)}>{T(BUCKET_NAME[b])}</Btn>
           ))}
         </div>
       )}
       {seasons.length > 1 && (
         <div className="mxd-chips mxt-chips">
-          <Btn className={'mxd-chip' + (!sf ? ' is-on' : '')} onPress={() => setSf(0)}>Все сезоны</Btn>
+          <Btn className={'mxd-chip' + (!sf ? ' is-on' : '')} onPress={() => setSf(0)}>{T('Все сезоны')}</Btn>
           {seasons.map((n) => (
-            <Btn key={n} className={'mxd-chip' + (sf === n ? ' is-on' : '')} onPress={() => setSf(n)}>{n} сезон</Btn>
+            <Btn key={n} className={'mxd-chip' + (sf === n ? ' is-on' : '')} onPress={() => setSf(n)}>{placeText(n, 0)}</Btn>
           ))}
         </div>
       )}
       <div className="mxt-rels">
         {shown.map((r, i) => <ReleaseRow key={i + ':' + r.Title} r={r} onPress={() => onPick(r)} />)}
       </div>
-      {!list.length && <div className="mxt-empty"><div className="mxt-empty__text">Раздач не нашлось</div></div>}
-      {list.length > 0 && !shown.length && <div className="mxt-empty"><div className="mxt-empty__text">Нет раздач с такими условиями</div></div>}
+      {!list.length && <div className="mxt-empty"><div className="mxt-empty__text">{T('Раздач не нашлось')}</div></div>}
+      {list.length > 0 && !shown.length && <div className="mxt-empty"><div className="mxt-empty__text">{T('Нет раздач с такими условиями')}</div></div>}
       {online && (
         <Btn className="mxt-alt" onPress={() => { onClose(); setTimeout(openOnline, 150); }}>
-          <span className="mxt-alt__title">Скачать из онлайн-источника</span>
-          <span className="mxt-alt__note">Кнопка «Скачать сезон» над списком серий</span>
+          <span className="mxt-alt__title">{T('Скачать из онлайн-источника')}</span>
+          <span className="mxt-alt__note">{T('Кнопка «Скачать сезон» над списком серий')}</span>
         </Btn>
       )}
     </>
@@ -645,7 +729,7 @@ function QualityPick({ quality, onPick, sec, height, size }: {
     <div className={'mxt-q' + (list.length > 3 ? ' is-many' : '')}>
       {list.map((q) => (
         <Btn key={q} className={'mxt-q__opt' + (q === quality ? ' is-on' : '')} onPress={() => onPick(q)}>
-          <span className="mxt-q__name">{QUALITY[q].title}</span>
+          <span className="mxt-q__name">{qualityTitle(q)}</span>
           <span className="mxt-q__note">{qualityNote(q, height)}</span>
           {(sec > 0 || (q === 'src' && size > 0)) && (
             <span className="mxt-q__size">≈ {bytes(estimate(q, sec, height, size))}</span>
@@ -653,6 +737,29 @@ function QualityPick({ quality, onPick, sec, height, size }: {
         </Btn>
       ))}
     </div>
+  );
+}
+
+/** Nothing to pick: what the file is. */
+function AsIs({ t, size, files }: { t: Torrent; size: number; files: boolean }) {
+  return (
+    <>
+      <div className="mxt-asis">
+        {t.height ? <span className="mxt-badge">{hLabel(t.height)}</span> : null}
+        {t.hdr ? <span className="mxt-badge is-hdr">{t.hdr}</span> : null}
+        {size ? <span className="mxt-asis__size">{bytes(size)}</span> : null}
+        <span>{T('качество как в раздаче')}</span>
+      </div>
+      {files && (
+        <div className="mxt-note">{T('Файл раздачи целиком, со всеми озвучками и субтитрами. Сохранится в загрузках браузера.')}</div>
+      )}
+      {!files && isWebDl() && unplayable(t.codec) && (
+        <div className="mxt-note is-warn">
+          {T('Видео в этой раздаче в формате {codec}, этот браузер его не показывает. Выберите раздачу с H.264.',
+            { codec: t.codec === 'hevc' ? 'HEVC' : t.codec === 'av1' ? 'AV1' : T('XviD или DVD') })}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -667,24 +774,24 @@ function EpisodeRow({ card, f, ep, onPress }: { card: any; f: TFile; ep?: Episod
       <Btn className="mxd-ep__main" onPress={onPress}>
         <div className="mxd-ep__still">
           {still ? <img className="mxd-ep__img" src={still} alt="" loading="lazy" /> : <div className="mxt-ep__noimg">{f.episode}</div>}
-          {run ? <span className="mxd-ep__time">{run} мин</span> : null}
+          {run ? <span className="mxd-ep__time">{T('{m} мин', { m: run })}</span> : null}
         </div>
         <div className="mxd-ep__body">
-          <div className="mxd-ep__name">{f.episode} серия</div>
+          <div className="mxd-ep__name">{placeText(0, f.episode)}</div>
           {meta && <div className="mxd-ep__meta">{meta}</div>}
           <div className="mxd-ep__meta">{bytes(f.length)}{it && it.state !== 'done' ? ' · ' + stateWord(it) : ''}</div>
         </div>
       </Btn>
-      <Btn className="mxd-ep__state" label="Скачать" onPress={onPress}><StateIcon item={it} /></Btn>
+      <Btn className="mxd-ep__state" label={T('Скачать')} onPress={onPress}><StateIcon item={it} /></Btn>
     </div>
   );
 }
 
 function stateWord(it: DlItem): string {
-  if (it.state === 'error') return 'ошибка';
-  if (it.state === 'paused') return 'пауза';
-  if (it.state === 'queued' || it.state === 'wifi') return 'в очереди';
-  if (it.state === 'space') return 'нет места';
+  if (it.state === 'error') return T('ошибка');
+  if (it.state === 'paused') return T('пауза');
+  if (it.state === 'queued' || it.state === 'wifi') return T('в очереди');
+  if (it.state === 'space') return T('нет места');
   return Math.round(overall(it) * 100) + '%';
 }
 
@@ -701,7 +808,7 @@ function SeasonButton({ card, files, sec, quality, height, onPress }: {
     return (
       <div className="mxt-big is-done">
         <IcoCheck />
-        {isEpisode(card, files[0]) ? 'Сезон скачан' : 'Скачано'}
+        {isEpisode(card, files[0]) ? T('Сезон скачан') : T('Скачано')}
       </div>
     );
   }
@@ -710,19 +817,22 @@ function SeasonButton({ card, files, sec, quality, height, onPress }: {
     return (
       <div className="mxt-big is-work">
         <span className="mxt-big__ring"><Ring value={p} /></span>
-        {'Скачивается · ' + (n > 1 ? done.length + ' из ' + n + ' · ' : '') + Math.round(p * 100) + '%'}
+        {T('Скачивается') + ' · ' + (n > 1 ? T('{a} из {b}', { a: done.length, b: n }) + ' · ' : '') + Math.round(p * 100) + '%'}
       </div>
     );
   }
   const tv = isEpisode(card, files[0]);
   const rest = left(card, files);
+  const about = estimate(quality, sec, height, size);
+  // the file as it is weighs what the release says; the server's copy keeps one voice of it, so a bit less
+  const exact = !canEncode() && size > 0 && !isWebDl();
   const label = tv
-    ? (done.length || working.length ? 'Докачать сезон' : 'Скачать сезон') + ' · ' + episodesText(rest.length)
-    : 'Скачать фильм';
+    ? (done.length || working.length ? T('Докачать сезон') : T('Скачать сезон')) + ' · ' + episodesText(rest.length)
+    : T('Скачать фильм');
   return (
     <Btn className="mxt-big" onPress={onPress}>
       <IcoDownload />
-      <span>{label}{sec > 0 || (quality === 'src' && size > 0) ? ' · ≈ ' + bytes(estimate(quality, sec, height, size)) : ''}</span>
+      <span>{label}{about > 0 ? ' · ' + (exact ? '' : '≈ ') + bytes(about) : ''}</span>
     </Btn>
   );
 }
@@ -745,7 +855,10 @@ function FilesView({ card, t, want, onBack, onClose }: {
   // the season the search was narrowed to, when the release has it
   const [season, setSeason] = useState<number>(seasons.indexOf(want) >= 0 ? want : seasons[0] || 0);
   const [film, setFilm] = useState<number>(films[0] ? films[0].id : -1);
-  const [quality, setQualityState] = useState<Quality>(savedQuality() || 'opt');
+  const files = byFile();
+  const encode = useDlMode() === 'encode' && !files;
+  const [picked, setQualityState] = useState<Quality>(savedQuality() || 'opt');
+  const quality: Quality = encode ? picked : savedQuality() || 'src';
   const [audio, setAudio] = useState<number>(defaultTrack(t.audio));
   const [sdata, setSdata] = useState<SeasonData | null>(null);
   const [busy, setBusy] = useState(false);
@@ -762,10 +875,10 @@ function FilesView({ card, t, want, onBack, onClose }: {
     setQualityState(q);
     saveSettings({ quality: q }); // remembered, as the quality question does
   };
-  const run = async (files: TFile[]) => {
-    if (busy || !files.length) return;
+  const run = async (what: TFile[]) => {
+    if (busy || !what.length) return;
     setBusy(true);
-    try { await startDownload(card, t, files, quality, audio); } finally { setBusy(false); }
+    try { await startDownload(card, t, what, quality, audio); } finally { setBusy(false); }
   };
   const one = (f: TFile) => {
     const it = itemByKey(fileKey(card, f));
@@ -773,13 +886,13 @@ function FilesView({ card, t, want, onBack, onClose }: {
     else run([f]);
   };
 
-  const sub = [hLabel(t.height), t.title].filter(Boolean).join(' · ');
+  const sub = [encode ? hLabel(t.height) : '', t.title].filter(Boolean).join(' · '); // else the line under it says it
   const head = <Head title={titleOf(card)} sub={sub || undefined} onBack={onBack} />;
-  const audioPick = t.audio.length > 1 && direct(quality) ? (
-    <div className="mxt-note">Файл раздачи целиком: все озвучки и субтитры, выбрать можно в плеере</div>
+  const audioPick = files ? null : t.audio.length > 1 && direct(quality) ? (
+    <div className="mxt-note">{T('Файл раздачи целиком: все озвучки и субтитры, выбрать можно в плеере')}</div>
   ) : t.audio.length > 1 && (
     <>
-      <div className="mxt-label">Озвучка</div>
+      <div className="mxt-label">{T('Озвучка')}</div>
       <div className="mxd-chips mxt-chips">
         {t.audio.map((a) => (
           <Btn key={a.ord} className={'mxd-chip' + (a.ord === audio ? ' is-on' : '')} onPress={() => setAudio(a.ord)}>{a.name}</Btn>
@@ -794,7 +907,7 @@ function FilesView({ card, t, want, onBack, onClose }: {
       return (
         <>
           {head}
-          <div className="mxt-empty"><div className="mxt-empty__text">В раздаче нет видео</div></div>
+          <div className="mxt-empty"><div className="mxt-empty__text">{T('В раздаче нет видео')}</div></div>
         </>
       );
     }
@@ -802,13 +915,17 @@ function FilesView({ card, t, want, onBack, onClose }: {
     return (
       <>
         {head}
-        <div className="mxt-label">Качество</div>
-        <QualityPick quality={quality} onPick={setQuality} sec={sec} height={t.height} size={f.length} />
+        {encode ? (
+          <>
+            <div className="mxt-label">{T('Качество')}</div>
+            <QualityPick quality={quality} onPick={setQuality} sec={sec} height={t.height} size={f.length} />
+          </>
+        ) : <AsIs t={t} size={f.length} files={files} />}
         {audioPick}
         <SeasonButton card={card} files={[f]} sec={sec} quality={quality} height={t.height} onPress={() => one(f)} />
         {films.length > 1 && (
           <>
-            <div className="mxt-label">Файл</div>
+            <div className="mxt-label">{T('Файл')}</div>
             <div className="mxt-files">
               {films.map((x) => (
                 <Btn key={x.id} className={'mxt-file' + (x.id === f.id ? ' is-on' : '')} onPress={() => setFilm(x.id)}>
@@ -828,8 +945,8 @@ function FilesView({ card, t, want, onBack, onClose }: {
       <>
         {head}
         <div className="mxt-empty">
-          <div className="mxt-empty__text">В раздаче не нашлось серий: названия файлов без номеров серий</div>
-          {onBack && <Btn className="mxt-big" onPress={onBack}>Другая раздача</Btn>}
+          <div className="mxt-empty__text">{T('В раздаче не нашлось серий: названия файлов без номеров серий')}</div>
+          {onBack && <Btn className="mxt-big" onPress={onBack}>{T('Другая раздача')}</Btn>}
         </div>
       </>
     );
@@ -842,12 +959,16 @@ function FilesView({ card, t, want, onBack, onClose }: {
   return (
     <>
       {head}
-      <div className="mxt-label">Качество</div>
-      <QualityPick quality={quality} onPick={setQuality} sec={sec} height={t.height} size={sizeOf(rest)} />
+      {encode ? (
+        <>
+          <div className="mxt-label">{T('Качество')}</div>
+          <QualityPick quality={quality} onPick={setQuality} sec={sec} height={t.height} size={sizeOf(rest)} />
+        </>
+      ) : <AsIs t={t} size={0} files={files} />}
       {audioPick}
       {seasons.length > 1 && (
         <>
-          <div className="mxt-label">Сезон</div>
+          <div className="mxt-label">{T('Сезон')}</div>
           <div className="mxt-seasons">
             {seasons.map((n) => (
               <Btn key={n} className={'mxt-sn' + (n === cur ? ' is-on' : '')} onPress={() => setSeason(n)}>{n}</Btn>
@@ -855,13 +976,14 @@ function FilesView({ card, t, want, onBack, onClose }: {
           </div>
         </>
       )}
-      <div className="mxt-shead">{cur + ' сезон, ' + episodesText(list.length)}</div>
-      <SeasonButton card={card} files={list} sec={sec} quality={quality} height={t.height} onPress={() => run(rest)} />
+      <div className="mxt-shead">{placeText(cur, 0) + ', ' + episodesText(list.length)}</div>
+      {/* a browser asks about every file of a batch it is given: there they go one by one */}
+      {!files && <SeasonButton card={card} files={list} sec={sec} quality={quality} height={t.height} onPress={() => run(rest)} />}
       <div className="mxd-eps mxt-eps">
         {list.map((f) => <EpisodeRow key={f.id} card={card} f={f} ep={epMeta(sdata, f)} onPress={() => one(f)} />)}
       </div>
-      {unknown > 0 && <div className="mxt-note">{'Ещё ' + unknown + ' ' + plural(unknown, 'файл', 'файла', 'файлов') + ' без номера серии'}</div>}
-      <Btn className="mxt-ghost" onPress={onClose}>Готово</Btn>
+      {unknown > 0 && <div className="mxt-note">{Tn(unknown, 'Ещё {n} файл без номера серии|Ещё {n} файла без номера серии|Ещё {n} файлов без номера серии')}</div>}
+      <Btn className="mxt-ghost" onPress={onClose}>{T('Готово')}</Btn>
     </>
   );
 }
@@ -883,7 +1005,7 @@ function Flow({ card, start, close, online }: { card: any; start?: Release; clos
     searchReleases(card)
       .catch(() => (off ? [] : searchReleases(card)))
       .then((list) => { if (!off) setFound({ list }); })
-      .catch((e) => { if (!off) setFound({ error: (e && e.message) || 'Поиск раздач не ответил' }); });
+      .catch((e) => { if (!off) setFound({ error: (e && e.message) || T('Поиск раздач не ответил') }); });
     return () => { off = true; };
   }, [card, start, searchN]);
 
@@ -899,11 +1021,12 @@ function Flow({ card, start, close, online }: { card: any; start?: Release; clos
         const stats = await filesOf(hash, () => gone);
         if (gone) return;
         const t = makeTorrent(card, {
-          hash, link: links.get(hash) || hash, title: unhtml(rel.Title), tracker: rel.Tracker, height: relHeight(rel), ffprobe: rel.ffprobe, stats,
+          hash, link: links.get(hash) || hash, title: unhtml(rel.Title), tracker: rel.Tracker, height: relHeight(rel), hdr: relHdr(rel),
+          ffprobe: rel.ffprobe, stats,
         });
         setStep({ at: 'files', t, rel });
       } catch (e: any) {
-        if (!gone) setStep({ at: 'error', text: (e && e.message) || 'Не удалось открыть раздачу', retry: { at: 'connect', rel } });
+        if (!gone) setStep({ at: 'error', text: (e && e.message) || T('Не удалось открыть раздачу'), retry: { at: 'connect', rel } });
       }
     })();
     return () => { gone = true; };
@@ -923,8 +1046,8 @@ function Flow({ card, start, close, online }: { card: any; start?: Release; clos
     return (
       <div className="mxt">
         <Head title={titleOf(card)} sub={unhtml(step.rel.Title)} onBack={back} />
-        <Loading text="Подключаемся к раздаче…" note="Получаем список файлов, обычно это 5–20 секунд" />
-        <Btn className="mxt-ghost" onPress={back || close}>Отмена</Btn>
+        <Loading files text={T('Подключаемся к раздаче…')} note={T('Получаем список файлов, обычно это 5–20 секунд')} />
+        <Btn className="mxt-ghost" onPress={back || close}>{T('Отмена')}</Btn>
       </div>
     );
   }
@@ -934,8 +1057,8 @@ function Flow({ card, start, close, online }: { card: any; start?: Release; clos
         <Head title={titleOf(card)} onBack={back} />
         <div className="mxt-empty">
           <div className="mxt-empty__text">{step.text}</div>
-          <Btn className="mxt-big" onPress={() => setStep(step.retry)}>Повторить</Btn>
-          {back && <Btn className="mxt-ghost" onPress={back}>Другая раздача</Btn>}
+          <Btn className="mxt-big" onPress={() => setStep(step.retry)}>{T('Повторить')}</Btn>
+          {back && <Btn className="mxt-ghost" onPress={back}>{T('Другая раздача')}</Btn>}
         </div>
       </div>
     );
@@ -950,15 +1073,15 @@ function Flow({ card, start, close, online }: { card: any; start?: Release; clos
 /** The sheet: from the card (search first) or from one release of Lampa's list. */
 export function openTorrentSheet(card: any, rel?: Release) {
   if (!card) return;
-  if (!authToken()) {
+  if (!byFile() && !authToken()) {
     askLogin();
     return;
   }
   if (!tsHere()) {
-    noty('Скачать можно только раздачу с TorrServer этого сервера: проверьте адрес TorrServer в настройках');
+    noty(T('Скачать можно только раздачу с TorrServer этого сервера: проверьте адрес TorrServer в настройках'));
     return;
   }
-  const online = !rel && hasOnlineButton();
+  const online = !rel && !byFile() && canEncode() && hasOnlineButton(); // online sources: only where there is a quality to pick
   openSheet((close) => <Flow card={card} start={rel} close={close} online={online} />);
 }
 
@@ -975,15 +1098,17 @@ function activeRender(): any {
   }
 }
 
+const ONLINE = '.view--online.lampac--button'; // other plugins' buttons (Shots) carry Lampa's class too
+
 function hasOnlineButton(): boolean {
   const r = activeRender();
-  return !!(r && r.find && r.find('.view--online').length);
+  return !!(r && r.find && r.find(ONLINE).length);
 }
 
 /** Lampac's online list, where "Скачать сезон" sits over the episodes. */
 function openOnline() {
   const r = activeRender();
-  const b = r && r.find ? r.find('.view--online').first() : null;
+  const b = r && r.find ? r.find(ONLINE).first() : null;
   if (b && b.length) b.trigger('hover:enter');
 }
 
@@ -991,7 +1116,7 @@ function addCardButton(render: any, card: any) {
   if (!render || !render.find || !card || !card.id) return;
   const box = render.find('.full-start-new__buttons');
   if (!box.length || box.find('.button--mx-dl').length) return;
-  const btn = $('<div class="full-start__button selector button--mx-dl">' + ICON_DL + '<span>Скачать</span></div>');
+  const btn = $('<div class="full-start__button selector button--mx-dl">' + ICON_DL + '<span>' + T('Скачать') + '</span></div>');
   btn.on('hover:enter', () => openTorrentSheet(card));
   const play = box.find('.button--play');
   if (play.length) play.after(btn);
@@ -1014,7 +1139,7 @@ function rowButton(fn: () => void): HTMLElement {
   const btn = document.createElement('div');
   btn.className = 'mxd-rowbtn';
   btn.setAttribute('role', 'button');
-  btn.setAttribute('aria-label', 'Скачать');
+  btn.setAttribute('aria-label', T('Скачать'));
   const stop = (ev: Event) => ev.stopPropagation();
   ['touchstart', 'touchend', 'mousedown', 'mouseup', 'pointerdown', 'pointerup'].forEach((t) => btn.addEventListener(t, stop));
   btn.addEventListener('click', (ev) => {
@@ -1082,19 +1207,19 @@ function ListSeasonRow({ card, season, files }: { card: any; season: number; fil
   const done = mine.filter((x) => x.state === 'done');
   const working = mine.filter(active);
   const p = mine.reduce((a, x) => a + overall(x), 0) / files.length;
-  let title = 'Скачать ' + season + ' сезон';
+  let title = T('Скачать {n} сезон', { n: season });
   let note = episodesText(files.length);
   let icon = 'idle';
   if (done.length === files.length) {
-    title = season + ' сезон скачан';
+    title = T('{n} сезон скачан', { n: season });
     icon = 'done';
   } else if (working.length) {
-    title = 'Скачивается ' + season + ' сезон';
-    note = 'Скачано ' + done.length + ' из ' + files.length + ' · ' + Math.round(p * 100) + '%';
+    title = T('Скачивается {n} сезон', { n: season });
+    note = T('Скачано {a} из {b}', { a: done.length, b: files.length }) + ' · ' + Math.round(p * 100) + '%';
     icon = 'work';
   } else if (done.length) {
-    title = 'Докачать ' + season + ' сезон';
-    note = 'Скачано ' + done.length + ' из ' + files.length;
+    title = T('Докачать {n} сезон', { n: season });
+    note = T('Скачано {a} из {b}', { a: done.length, b: files.length });
   }
   return (
     <div className="mxd-season__in">
@@ -1110,7 +1235,7 @@ function ListSeasonRow({ card, season, files }: { card: any; season: number; fil
 }
 
 function addSeasonRows(l: FileList, t: Torrent, list: HTMLElement) {
-  if (l.header || !serialCard(l.card)) return;
+  if (l.header || !serialCard(l.card) || byFile()) return;
   l.header = true;
   const bySeason = new Map<number, TFile[]>();
   t.videos.filter((f) => f.season > 0 && f.episode > 0).forEach((f) => {
@@ -1128,7 +1253,7 @@ function addSeasonRows(l: FileList, t: Torrent, list: HTMLElement) {
       stopAutostart();
       const rest = left(l.card, files);
       if (!rest.length) {
-        noty(n + ' сезон уже в загрузках');
+        noty(T('{n} сезон уже в загрузках', { n }));
         return;
       }
       startDownload(l.card, t, rest, null, defaultTrack(t.audio));
@@ -1171,7 +1296,7 @@ function decorateFile(e: any) {
 
 export function initTorrents() {
   Lampa.Listener.follow('full', (e: any) => {
-    if (e.type !== 'complite' || !hasNative()) return;
+    if (e.type !== 'complite' || !canOffer()) return;
     try { addCardButton(e.object.activity.render(), e.data && e.data.movie); } catch (x) { /* no card */ }
   });
   try {
@@ -1180,7 +1305,7 @@ export function initTorrents() {
   } catch (x) { /* no card open */ }
 
   Lampa.Listener.follow('torrent', (e: any) => {
-    if (!hasNative()) return;
+    if (!canOffer()) return;
     try {
       if (e.type === 'render') decorateRelease(e);
       else if (e.type === 'onenter' && e.element) {
@@ -1194,7 +1319,7 @@ export function initTorrents() {
   });
 
   Lampa.Listener.follow('torrent_file', (e: any) => {
-    if (!hasNative()) return;
+    if (!canOffer()) return;
     try {
       if (e.type === 'list_open') {
         sweep();

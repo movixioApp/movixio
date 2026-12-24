@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { bridge, titleOf, useEvent, useMotionLevel, type Card, type Hover, type Rating } from './bridge';
 import { Check, Info, Play, Plus, ThumbDown, ThumbUp, Trailer } from './icons';
+import { T } from './i18n';
 
 interface Shown {
   card: Card;
@@ -49,43 +50,44 @@ function PreviewCard({ shown, level, onEnter, onLeave }: { shown: Shown; level: 
   return (
     <motion.article
       className="mvx-preview"
-      aria-label={'Превью: ' + name}
+      aria-label={T('Превью: {name}', { name })}
       style={{ left: shown.left, top: shown.top, width: shown.width, transformOrigin: shown.origin }}
       initial={level === 'full' ? { opacity: 0, transform: 'scale(0.94)' } : { opacity: 0 }}
       animate={{ opacity: 1, transform: 'scale(1)', transition: spring }}
       exit={{ opacity: 0, transform: level === 'full' ? 'scale(0.97)' : 'scale(1)', transition: { duration: level === 'off' ? 0 : 0.12, ease: [0.23, 1, 0.32, 1] } }}
       onPointerEnter={onEnter}
       onPointerLeave={(e) => onLeave(e.relatedTarget)}
+      onClick={act(() => b.open(card))}
     >
-      <div className="mvx-preview__art" onClick={act(() => b.open(card))}>
+      <div className="mvx-preview__art">
         {art && <img src={art} alt="" decoding="async" draggable={false} />}
         <span className="mvx-preview__fade" aria-hidden="true" />
         <h3 className="mvx-preview__title">{name}</h3>
       </div>
       <div className="mvx-preview__body">
         <div className="mvx-preview__btns">
-          <button type="button" className="mvx-pbtn is-play" aria-label="Смотреть" title="Смотреть" onClick={act(() => b.play(card))}>
+          <button type="button" className="mvx-pbtn is-play" aria-label={T('Смотреть')} title={T('Смотреть')} onClick={act(() => b.play(card))}>
             <Play />
           </button>
           <button
             type="button"
             className={'mvx-pbtn' + (booked ? ' is-on' : '')}
-            aria-label={booked ? 'Убрать из «Моё»' : 'В Моё'}
+            aria-label={booked ? T('Убрать из «Моё»') : T('В Моё')}
             aria-pressed={booked}
-            title={booked ? 'Убрать из «Моё»' : 'В Моё'}
+            title={booked ? T('Убрать из «Моё»') : T('В Моё')}
             onClick={act(() => setBooked(b.book(card)))}
           >
             {booked ? <Check /> : <Plus />}
           </button>
-          <button type="button" className="mvx-pbtn" aria-label="Трейлер" title="Трейлер" onClick={act(() => b.trailer(card))}>
+          <button type="button" className="mvx-pbtn" aria-label={T('Трейлер')} title={T('Трейлер')} onClick={act(() => b.trailer(card))}>
             <Trailer />
           </button>
           <button
             type="button"
             className={'mvx-pbtn' + (rating === 'like' ? ' is-on' : '')}
-            aria-label="Нравится"
+            aria-label={T('Нравится')}
             aria-pressed={rating === 'like'}
-            title="Нравится"
+            title={T('Нравится')}
             onClick={act(() => setRating(b.rate(card, 'like')))}
           >
             <ThumbUp on={rating === 'like'} />
@@ -93,14 +95,14 @@ function PreviewCard({ shown, level, onEnter, onLeave }: { shown: Shown; level: 
           <button
             type="button"
             className={'mvx-pbtn' + (rating === 'dislike' ? ' is-on' : '')}
-            aria-label="Не моё"
+            aria-label={T('Не моё')}
             aria-pressed={rating === 'dislike'}
-            title="Не моё"
+            title={T('Не моё')}
             onClick={act(() => setRating(b.rate(card, 'dislike')))}
           >
             <ThumbDown on={rating === 'dislike'} />
           </button>
-          <button type="button" className="mvx-pbtn is-more" aria-label="Подробнее" title="Подробнее" onClick={act(() => b.open(card))}>
+          <button type="button" className="mvx-pbtn is-more" aria-label={T('Подробнее')} title={T('Подробнее')} onClick={act(() => b.open(card))}>
             <Info />
           </button>
         </div>

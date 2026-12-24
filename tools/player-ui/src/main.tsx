@@ -4,6 +4,7 @@
 import { Component, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import css from './styles.css?inline';
+import { T } from './i18n';
 import { attach, detach, setLogo, wire } from './lampa/bridge';
 import { initCast } from './lampa/cast';
 import { initNativeVideo } from './lampa/video';
@@ -27,8 +28,10 @@ function eligible(): boolean {
   return mq('(pointer: coarse)');
 }
 
-/** TV browsers this UI was never tried on (some are years old): Lampa's own panel there unless chosen in settings. */
+/** TV browsers this UI was never tried on (some are years old): Lampa's own panel there unless chosen in settings.
+ *  Lampa knows an LG or a Samsung by its app only; in the TV's own browser the browser's name tells. */
 function untriedTv(): boolean {
+  if (/tizen|web0s|webos|netcast/i.test(navigator.userAgent)) return true;
   try { return !!Lampa.Platform.is(['tizen', 'webos', 'orsay', 'netcast', 'philips', 'apple_tv']); } catch (e) { return false; }
 }
 
@@ -117,8 +120,8 @@ function settings() {
   try {
     Lampa.SettingsApi.addParam({
       component: 'player',
-      param: { name: SETTING, type: 'select', values: { new: 'Новый', classic: 'Классический' }, default: untriedTv() ? 'classic' : 'new' },
-      field: { name: 'Интерфейс плеера', description: 'Новый — крупная шкала, меню звука и субтитров, пропуск заставки. Классический — панель Lampa' },
+      param: { name: SETTING, type: 'select', values: { new: T('Новый'), classic: T('Классический') }, default: untriedTv() ? 'classic' : 'new' },
+      field: { name: T('Интерфейс плеера'), description: T('Новый — крупная шкала, меню звука и субтитров, пропуск заставки. Классический — панель Lampa') },
     });
   } catch (e) { /* settings api missing */ }
 }

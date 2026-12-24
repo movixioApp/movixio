@@ -42,6 +42,12 @@ body.mxu .lpx .lpx-pill--primary {
   color: #09080d;
 }
 
+/* the next episode's is dark, the seconds fill it with red */
+body.mxu .lpx-pill--count,
+body.mxu .lpx .lpx-pill--count {
+  color: #fff;
+}
+
 /* Lampa's blurred picture of the focused card behind everything: a plain dark room instead (TVs keep a dim one) */
 body.mxu .background {
   opacity: 0 !important;
@@ -369,6 +375,12 @@ body.mxu.true--mobile .mxu-collections .mxu-tile {
   border-radius: 16px;
 }
 
+/* a release's name breaks between its words (Lampa's: «HE / VC»); one longer than its line, where it must */
+body.mxu .torrent-item__title {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
 /* ------------------------------------------------------------------ the hero of the main page */
 
 .mxu-hero {
@@ -386,8 +398,7 @@ body.mxu.true--mobile .mxu-collections .mxu-tile {
   overflow-y: hidden;
   scroll-snap-type: x mandatory;
   -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  overscroll-behavior-x: contain;
+  scrollbar-width: none; /* no overscroll-behavior here: with one of its own Chrome went «back» on a swipe past the first */
 }
 
 .mxu-hero__track::-webkit-scrollbar {
@@ -405,7 +416,10 @@ body.mxu.true--mobile .mxu-collections .mxu-tile {
 
 .mxu-slide__img {
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
   width: 100%;
   /* ends under the solid foot of the shade: no line of the picture at a fractional scale */
   height: calc(100% - 3px);
@@ -421,7 +435,10 @@ body.mxu.true--mobile .mxu-collections .mxu-tile {
 
 .mxu-slide__shade {
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
   background: linear-gradient(180deg, rgba(9, 8, 13, 0.7) 0%, rgba(9, 8, 13, 0) 28%, rgba(9, 8, 13, 0) 44%, rgba(9, 8, 13, 0.86) 74%, #09080d calc(100% - 4px));
 }
 
@@ -626,6 +643,18 @@ body.mxu.true--mobile .mxu-collections .mxu-tile {
   font-weight: 600;
 }
 
+/* its films did not come: the sections only */
+body.mxu .mxu-hero.is-none {
+  height: calc(var(--mxu-head-h, 52px) + 56px) !important;
+  min-height: 0 !important;
+}
+
+.mxu-hero.is-none .mxu-hero__track,
+.mxu-hero.is-none .mxu-dots,
+.mxu-hero.is-none .mxu-hero__nav {
+  display: none !important;
+}
+
 /* a skeleton while the first slide loads (the room's colour, a soft sweep) */
 .mxu-hero.is-empty .mxu-slide__body {
   opacity: 0;
@@ -633,7 +662,10 @@ body.mxu.true--mobile .mxu-collections .mxu-tile {
 
 .mxu-skel {
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
   background: linear-gradient(100deg, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.05) 50%, rgba(255, 255, 255, 0) 70%) var(--mxu-s1);
   background-size: 200% 100%;
   animation: mxu-sweep 1.4s linear infinite;
@@ -806,6 +838,17 @@ body.mxu .full-episode {
   border-radius: 1em;
 }
 
+/* a row's last card, «Ещё»: a plate with a word like the row's name (Lampa's is a black hole with a large thin one) */
+body.mxu .card-more__box {
+  background: var(--mxu-s1);
+}
+
+body.mxu .card-more__title {
+  margin-top: -0.6em;
+  font-size: 1.35em;
+  font-weight: 600;
+}
+
 /* ------------------------------------------------------------------ search */
 
 body.mxu .search {
@@ -890,7 +933,10 @@ body.mxu:not(.true--mobile) .mxu-genres__grid {
 
 .mxu-tile img {
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -905,7 +951,10 @@ body.mxu:not(.true--mobile) .mxu-genres__grid {
 .mxu-tile::after {
   content: "";
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
   background: linear-gradient(90deg, rgba(9, 8, 13, 0.9) 0%, rgba(9, 8, 13, 0.25) 100%);
 }
 
@@ -920,10 +969,160 @@ body.mxu:not(.true--mobile) .mxu-genres__grid {
   line-height: 1.2;
 }
 
-.mxu-tile.focus,
+.mxu-tile.focus {
+  outline: 3px solid var(--mxu-text);
+  outline-offset: 2px;
+}
+
+/* (a list with a word an older browser does not know is lost whole: apart) */
 .mxu-tile:focus-visible {
   outline: 3px solid var(--mxu-text);
   outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ a film on its way */
+
+/* Lampa's .media-loading while TorrServer fills its cache. Lampa writes the name twice and lets the second one fill up
+   with the progress: a short name did not move for the first third of it, and the numbers in the pill at the bottom
+   were 9 px on a phone. Here: the name, a red bar as wide as .media-loading__mark, the numbers under it. */
+body.mxu .media-loading {
+  background-color: var(--mxu-bg);
+  font-family: var(--mxu-text-font);
+}
+
+body.mxu .media-loading__backdrop {
+  opacity: 0.42;
+}
+
+body.mxu.mxu-tv .media-loading {
+  font-size: 1.2em;
+}
+
+body.mxu .media-loading__content {
+  max-width: none;
+}
+
+body.mxu .media-loading__mark {
+  width: 18em;
+  max-width: 60vw;
+  height: auto;
+  max-height: none;
+  padding-bottom: 2.2em;
+  animation: none;
+}
+
+body.mxu .media-loading__mark-background {
+  position: static;
+  margin: 0 -14em;
+  opacity: 1;
+  overflow: visible;
+}
+
+body.mxu .media-loading__mark-background .media-loading__mark-content {
+  position: static;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  max-height: none;
+}
+
+body.mxu .media-loading__logo {
+  max-width: 24em;
+  max-height: 9em;
+}
+
+body.mxu .media-loading__title {
+  font-family: var(--mxu-display);
+  font-size: 2.5em;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  text-shadow: 0 0.06em 0.6em rgba(9, 8, 13, 0.7);
+}
+
+body.mxu .media-loading__mark::after,
+body.mxu .media-loading__mark-fill {
+  content: "";
+  position: absolute;
+  top: auto;
+  right: auto;
+  bottom: 0;
+  left: 0;
+  height: 0.28em;
+  border-radius: 0.2em;
+}
+
+body.mxu .media-loading__mark::after {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+body.mxu .media-loading__mark-fill {
+  z-index: 1;
+  min-width: 0.28em;
+  background: var(--mxu-accent);
+}
+
+body.mxu .media-loading__mark-fill > * {
+  display: none;
+}
+
+body.mxu .media-loading__status,
+body.mxu .media-loading__status--tworow {
+  position: static;
+  flex-direction: column;
+  max-width: 90vw;
+  margin-top: 1.1em;
+  padding: 0;
+  border-radius: 0;
+  background: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none;
+  color: var(--mxu-soft);
+  font-size: 1em;
+  line-height: 1.5;
+  transform: none;
+}
+
+body.mxu .media-loading__row {
+  flex-wrap: wrap;
+}
+
+body.mxu .media-loading__row > * {
+  margin: 0 0.6em;
+}
+
+/* what is not known yet is not shown as a dash */
+body.mxu .media-loading__status .media-loading__separator,
+body.mxu .media-loading__status .media-loading__idle,
+body.mxu .media-loading__peers {
+  display: none;
+}
+
+body.mxu .media-loading__percent {
+  order: -1;
+  font-size: 1.15em;
+  font-weight: 700;
+}
+
+body.mxu .media-loading__status .media-loading__row--extra {
+  margin-top: 0.3em;
+  color: var(--mxu-text-2);
+  font-size: 0.9em;
+}
+
+body.mxu .media-loading__label,
+body.mxu .media-loading__seeds,
+body.mxu .media-loading__buffer,
+body.mxu .media-loading__eta {
+  color: inherit;
+}
+
+body.mxu .media-loading__dot {
+  width: 0;
+  height: 0;
+  margin: 0 0.18em;
 }
 
 /* ------------------------------------------------------------------ settings */
@@ -1183,4 +1382,15 @@ body.mxu .register {
 
 body.mxu .register__name {
   max-width: none;
+}
+
+/* player-ui's sheets are put right into the page's body, outside everything that has our type */
+body.mxu .mxd-sheet {
+  font-family: var(--mxu-text-font);
+}
+
+/* the letters' marks (Й, Ё) stand above the line the big titles are cut at */
+.mxu-slide__title {
+  padding-top: 0.2em;
+  margin-top: -0.2em;
 }

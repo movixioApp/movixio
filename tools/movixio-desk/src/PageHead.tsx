@@ -9,38 +9,39 @@ import { AnimatePresence } from 'motion/react';
 import { bridge, useActivate, useBridgeValue, useClasses, useEvent, type Cat, type Head } from './bridge';
 import { Popover, PopItem, type PopoverApi } from './Popover';
 import { ArrowLeft, Check, Chevron, Reset, SortIcon } from './icons';
+import { T } from './i18n';
 
 type Kind = 'movie' | 'tv';
 
 const GENRES: Record<Kind, [number, string][]> = {
   movie: [
-    [28, 'Боевики'], [12, 'Приключения'], [35, 'Комедии'], [18, 'Драмы'], [878, 'Фантастика'], [14, 'Фэнтези'],
-    [53, 'Триллеры'], [27, 'Ужасы'], [9648, 'Детективы'], [80, 'Криминал'], [10749, 'Мелодрамы'], [10751, 'Семейные'],
-    [36, 'Исторические'], [10752, 'Военные'], [37, 'Вестерны'], [10402, 'Музыкальные'], [99, 'Документальные'],
+    [28, T('Боевики')], [12, T('Приключения')], [35, T('Комедии')], [18, T('Драмы')], [878, T('Фантастика')], [14, T('Фэнтези')],
+    [53, T('Триллеры')], [27, T('Ужасы')], [9648, T('Детективы')], [80, T('Криминал')], [10749, T('Мелодрамы')], [10751, T('Семейные')],
+    [36, T('Исторические')], [10752, T('Военные')], [37, T('Вестерны')], [10402, T('Музыкальные')], [99, T('Документальные')],
   ],
   tv: [
-    [10759, 'Боевики и приключения'], [35, 'Комедии'], [18, 'Драмы'], [10765, 'Фантастика и фэнтези'], [9648, 'Детективы'],
-    [80, 'Криминал'], [10751, 'Семейные'], [10762, 'Детские'], [10768, 'Война и политика'], [37, 'Вестерны'],
-    [99, 'Документальные'], [10764, 'Реалити-шоу'], [10766, 'Мыльные оперы'],
+    [10759, T('Боевики и приключения')], [35, T('Комедии')], [18, T('Драмы')], [10765, T('Фантастика и фэнтези')], [9648, T('Детективы')],
+    [80, T('Криминал')], [10751, T('Семейные')], [10762, T('Детские')], [10768, T('Война и политика')], [37, T('Вестерны')],
+    [99, T('Документальные')], [10764, T('Реалити-шоу')], [10766, T('Мыльные оперы')],
   ],
 };
 
 const COUNTRIES: [string, string][] = [
-  ['', 'Любая'], ['RU', 'Россия'], ['SU', 'СССР'], ['US', 'США'], ['GB', 'Великобритания'], ['FR', 'Франция'],
-  ['DE', 'Германия'], ['IT', 'Италия'], ['ES', 'Испания'], ['KR', 'Южная Корея'], ['JP', 'Япония'], ['CN', 'Китай'],
-  ['IN', 'Индия'], ['TR', 'Турция'], ['CA', 'Канада'], ['AU', 'Австралия'],
+  ['', T('Любая')], ['RU', T('Россия')], ['SU', T('СССР')], ['US', T('США')], ['GB', T('Великобритания')], ['FR', T('Франция')],
+  ['DE', T('Германия')], ['IT', T('Италия')], ['ES', T('Испания')], ['KR', T('Южная Корея')], ['JP', T('Япония')], ['CN', T('Китай')],
+  ['IN', T('Индия')], ['TR', T('Турция')], ['CA', T('Канада')], ['AU', T('Австралия')],
 ];
 
-const RATINGS: [string, string][] = [['', 'Любой'], ['6', 'Выше 6'], ['7', 'Выше 7'], ['8', 'Выше 8']];
+const RATINGS: [string, string][] = [['', T('Любой')], ['6', T('Выше 6')], ['7', T('Выше 7')], ['8', T('Выше 8')]];
 
-const SORTS: [NonNullable<Cat['o']>, string][] = [['pop', 'Сначала популярные'], ['rate', 'С высоким рейтингом'], ['new', 'Сначала новые']];
+const SORTS: [NonNullable<Cat['o']>, string][] = [['pop', T('Сначала популярные')], ['rate', T('С высоким рейтингом')], ['new', T('Сначала новые')]];
 
 function years(): [string, string][] {
   const y = new Date().getFullYear();
-  const list: [string, string][] = [['', 'Любой']];
+  const list: [string, string][] = [['', T('Любой')]];
   for (let i = 0; i < 4; i++) list.push([String(y - i), String(y - i)]);
-  for (let d = Math.floor((y - 4) / 10) * 10; d >= 1970; d -= 10) list.push([d + 's', d + '-е']);
-  list.push(['old', 'До 1970']);
+  for (let d = Math.floor((y - 4) / 10) * 10; d >= 1970; d -= 10) list.push([d + 's', d === 2000 ? T('2000-е') : T('{year}-е', { year: d })]); // «2000-ні», but «2010-ті»
+  list.push(['old', T('До 1970')]);
   return list;
 }
 
@@ -150,10 +151,10 @@ function GenrePanel({ anchor, cat, onClose, onApply, handle }: { anchor: HTMLEle
   };
   const flip = (id: number) => setSel((cur) => (cur.indexOf(id) >= 0 ? cur.filter((x) => x !== id) : cur.concat(id)));
   return (
-    <Popover anchor={anchor} width={460} label="Жанр" className="mvx-filter mvx-filter--genres" onClose={finish} handle={handle}>
+    <Popover anchor={anchor} width={460} label={T('Жанр')} className="mvx-filter mvx-filter--genres" onClose={finish} handle={handle}>
       {(api: PopoverApi) => (
         <>
-          <div className="mvx-filter__list" role="group" aria-label="Жанры" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+          <div className="mvx-filter__list" role="group" aria-label={T('Жанры')} style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
             {list.map(([id, name]) => {
               const on = sel.indexOf(id) >= 0;
               return (
@@ -167,14 +168,14 @@ function GenrePanel({ anchor, cat, onClose, onApply, handle }: { anchor: HTMLEle
             })}
           </div>
           <div className="mvx-filter__foot">
-            <span className="mvx-filter__note">{sel.length > 1 ? 'Фильмы всех выбранных жанров' : 'Можно выбрать несколько'}</span>
+            <span className="mvx-filter__note">{sel.length > 1 ? T('Фильмы всех выбранных жанров') : T('Можно выбрать несколько')}</span>
             {sel.length > 0 && (
               <PopItem className="mvx-filter__btn" onPress={() => setSel([])}>
-                Сбросить
+                {T('Сбросить')}
               </PopItem>
             )}
             <PopItem className="mvx-filter__btn is-primary" onPress={() => api.close()}>
-              Готово
+              {T('Готово')}
             </PopItem>
           </div>
         </>
@@ -209,33 +210,33 @@ function CatalogBar({ cat }: { cat: Cat }) {
       {cat.s === 'cartoon' && (
         <Seg
           value={cat.t === 'tv' ? 'tv' : 'movie'}
-          options={[['movie', 'Полнометражные'], ['tv', 'Сериалы']]}
+          options={[['movie', T('Полнометражные')], ['tv', T('Сериалы')]]}
           onPick={(t) => apply({ ...cat, t: t as Kind, g: [] })}
         />
       )}
-      <Pill label="Жанр" value={gName} open={open?.id === 'g'} onPress={toggle('g')} />
-      <Pill label="Год" value={cat.y ? nameOf(ys, cat.y) : ''} open={open?.id === 'y'} onPress={toggle('y')} />
-      <Pill label="Страна" value={cat.c ? nameOf(COUNTRIES, cat.c) : ''} open={open?.id === 'c'} onPress={toggle('c')} />
-      <Pill label="Рейтинг" value={cat.r ? nameOf(RATINGS, cat.r) : ''} open={open?.id === 'r'} onPress={toggle('r')} />
-      {any && <PlainButton label="Сбросить" icon={<Reset />} onPress={() => apply({ s: cat.s, t: cat.t, o: cat.o })} />}
+      <Pill label={T('Жанр')} value={gName} open={open?.id === 'g'} onPress={toggle('g')} />
+      <Pill label={T('Год')} value={cat.y ? nameOf(ys, cat.y) : ''} open={open?.id === 'y'} onPress={toggle('y')} />
+      <Pill label={T('Страна')} value={cat.c ? nameOf(COUNTRIES, cat.c) : ''} open={open?.id === 'c'} onPress={toggle('c')} />
+      <Pill label={T('Рейтинг')} value={cat.r ? nameOf(RATINGS, cat.r) : ''} open={open?.id === 'r'} onPress={toggle('r')} />
+      {any && <PlainButton label={T('Сбросить')} icon={<Reset />} onPress={() => apply({ s: cat.s, t: cat.t, o: cat.o })} />}
       <span className="mvx-cat__gap" aria-hidden="true" />
       <Pill label={nameOf(SORTS, sort)} open={open?.id === 'o'} onPress={toggle('o')} icon={<SortIcon />} className="is-sort" />
       <AnimatePresence>
         {open?.id === 'g' && <GenrePanel key="g" anchor={open.anchor} cat={cat} onClose={close} onApply={(list) => apply({ ...cat, g: list })} handle={handle} />}
         {open?.id === 'y' && (
-          <ListPanel key="y" anchor={open.anchor} label="Год" list={ys} value={cat.y || ''} cols={2} width={320} onClose={close} onPick={(y) => apply({ ...cat, y })} handle={handle} />
+          <ListPanel key="y" anchor={open.anchor} label={T('Год')} list={ys} value={cat.y || ''} cols={2} width={320} onClose={close} onPick={(y) => apply({ ...cat, y })} handle={handle} />
         )}
         {open?.id === 'c' && (
-          <ListPanel key="c" anchor={open.anchor} label="Страна" list={COUNTRIES} value={cat.c || ''} cols={2} width={380} onClose={close} onPick={(c) => apply({ ...cat, c })} handle={handle} />
+          <ListPanel key="c" anchor={open.anchor} label={T('Страна')} list={COUNTRIES} value={cat.c || ''} cols={2} width={380} onClose={close} onPick={(c) => apply({ ...cat, c })} handle={handle} />
         )}
         {open?.id === 'r' && (
-          <ListPanel key="r" anchor={open.anchor} label="Рейтинг" list={RATINGS} value={cat.r || ''} cols={1} width={220} onClose={close} onPick={(r) => apply({ ...cat, r })} handle={handle} />
+          <ListPanel key="r" anchor={open.anchor} label={T('Рейтинг')} list={RATINGS} value={cat.r || ''} cols={1} width={220} onClose={close} onPick={(r) => apply({ ...cat, r })} handle={handle} />
         )}
         {open?.id === 'o' && (
           <ListPanel
             key="o"
             anchor={open.anchor}
-            label="Порядок"
+            label={T('Порядок')}
             list={SORTS}
             value={sort}
             cols={1}
@@ -257,8 +258,8 @@ function BackButton() {
     <button
       type="button"
       className="mvx-phead__back"
-      aria-label="Назад"
-      title="Назад (Esc)"
+      aria-label={T('Назад')}
+      title={T('Назад (Esc)')}
       onMouseDown={(e) => e.preventDefault()}
       onClick={(e) => {
         e.stopPropagation();

@@ -211,6 +211,9 @@ public class ApiController : BaseController
         bulder = bulder.Replace("function stat$1(method, name) {", "function stat$1(method, name) { return;");
         bulder = bulder.Replace("if (domain) {", "if (false) {");
 
+        // A title whose own request failed never ended loading: three of the page's parts wait for it, Lampa let go of two.
+        bulder = bulder.Replace("status.need -= 2;", "status.need -= 3;");
+
         bulder = bulder.Replace("{localhost}", host);
 
         if (EventListener.AppReplace != null)

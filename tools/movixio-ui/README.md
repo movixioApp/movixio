@@ -5,7 +5,13 @@ the header with the wordmark, rows, cards, the card page, search, settings and t
 hero of new releases, sections under the header, «Топ-10 за неделю» (a Lampa row) and «Подборки».
 The player stays player-ui; this plugin only gives it the red accent.
 
-It runs on phones, TVs and computers; a tablet keeps the old look (`window.__movixio_ui` ends in ` off`).
+It runs on phones, tablets, TVs and computers. What a device is, `lampainit.js` decides once, before Lampa starts:
+`window.MxDevice = { kind: 'tv' | 'phone' | 'tablet' | 'pc', touch, auto, can }` (an iPad asks for a computer's site, a TV
+box may call itself a phone: its comment has the rules). A viewer may choose another one, «Тип устройства» in
+«Оформление и язык» (`localStorage.mx_device`; `auto` is what the device is by itself, `can` what it may be). The page
+starts anew with a question whether to keep it, and without an answer goes back: a look that shows nothing on this screen
+cannot lock anybody out. Without MxDevice (a foreign Lampa, an older file in the browser's cache) the
+look goes by the user agent and leaves a tablet to Lampa (`window.__movixio_ui` ends in ` off`).
 
 A TV (Lampa's `Platform.tv()`, body class `mxu-tv`, `src/tv.css`) gets the TV canvas. Sizes are in units of the
 1920×1080 canvas, the smaller side deciding (`--u`), so a window of other proportions (16:10, 4:3, a browser's) gets
@@ -19,8 +25,8 @@ Open, it is a 480 panel that slides out (the mark turns into the wordmark in its
 steps aside 328 and dims (nothing cut at the panel's edge; the hero stays and stops turning), with the names,
 «Смотреть вместе» (the WatchTogether head button) and «Все разделы» (Lampa's other sections and the notices, as a
 list); → or Назад closes it back to where the remote was. One focus at a time (a white plate for a button, a white ring for a card).
-The title page is the canvas's «Карточка»: the backdrop 1264×800 top right under two gradients (the original
-picture where the box has the room) and Lampa's own lines in the canvas's look — «2026 · США, Испания», the title
+The title page is the canvas's «Карточка»: the backdrop 1264×800 top right under two gradients (in full
+HD where the box has the room) and Lampa's own lines in the canvas's look — «2026 · США, Испания», the title
 (one line from 72 down to 56, a longer one two lines from 56 down to 44), the slogan, the TMDB / IMDb / КП ratings,
 age, status and quality as chips, «1 ч 42 мин · Приключения · Мультфильм» («5 сезонов · 62 серии · … · серии по 56
 мин» for a series) — then three lines of the text (two under a two-line title), Lampa's buttons as pills (▶ «Смотреть» or «Продолжить · …», «Трейлер» taken out of
@@ -50,7 +56,7 @@ title, it turns by itself after 9 s without a key, ↓ goes to the rows, ← to 
 Pages of rows (main, category) get the focused card's panel on top (title, year · genres · age · rating, the
 description, its backdrop on the right), «Топ-10» numerals and wide 16:9 «Продолжить просмотр» cards (episode, time
 left, a bar). Pictures are sized for the screen: posters w500 (Lampa's «poster_size» set from w300 once, flag
-`mxu_tv_posters`), the panel's backdrop w1280, the hero's the original (w1280 on a box with < 2 GB, by
+`mxu_tv_posters`), the panel's backdrop w1280, the hero's in full HD (w1280 on a box with < 2 GB, by
 `navigator.deviceMemory`); the server's image proxies pass TMDB's files through unchanged. Settings are two sides right of the rail: the sections stay on the left (the shown one's name and
 line, the sections in the canvas's groups and names), the section the remote stays on is shown on the right as cards
 with switches; → / OK goes in, ← / Назад comes back, Назад again closes them. Lampa's «settings» controller is ours
@@ -59,6 +65,17 @@ on a TV (its folder list stays off screen, a section is Lampa's own component); 
 Search puts the query and Lampa's keyboard on the left (they stand still while the results are walked), the
 source tabs and the result rows on the right; → from a keyboard row's last key goes to the tabs, ← from the first
 tab back. No blur and no hero, so remote navigation stays Lampa's.
+
+Older TVs. A TV's browser is as old as the TV: LG webOS 4 is Chrome 53, Samsung 2018 is 56, webOS 5 is 68, Samsung
+2021 is 76. The look runs from Chrome 49 on, the first with CSS variables (LG and Samsung from 2018); a browser without
+them keeps Lampa's own look, with `src/old.css` for the settings and the search. So a rule for a TV needs a value those
+know: no `inset`, no `gap` in a flex row (margins), `min()`, `max()` and `clamp()` only inside `@supports`, a
+`:focus-visible` or `:is()` rule on its own (a selector a browser does not know drops the whole rule). The build stops at
+what they cannot read («older TVs do not know: …»). Remotes: «Назад» is 461 on LG and 10009 on Samsung (Lampa
+knows both; our code reads key codes on a computer only). A weak TV (LG before webOS 23, Samsung before Tizen 7, a box with under
+2 GB or 2 cores) gets the light look, `body.mxu-lite` at the end of `tv.css`: no wide shadows, no whole-screen fades,
+smaller pictures, the hero turned by the remote only; «Облегчённый вид» in the interface's settings (`mxu_lite`) says it
+by hand.
 
 «Продолжить» (`src/watch-core.js` pure logic + `src/watch.js`): every device the plugin runs on remembers which
 torrent and file a card was started from (Lampa's `torrent` / `torrent_file` events, then the player's `start`);
@@ -76,6 +93,12 @@ A phone (Lampa's `true--mobile`, not a TV) gets the canvas's phone screens (`src
 `mxu-phone`): the tab bar (its own, or player-ui's where player-ui runs its app shell), «Ещё» = Lampa's settings
 with the canvas's root (profile, Lampa's other sections, the folders in groups), folders as cards with switches,
 pickers as bottom sheets, search with «Недавние», chips on the card page, and a hero on textless posters.
+
+A tablet gets the phone's screens laid out for a large window (`src/tablet.css`, `mxu-phone mxu-tablet`), upright and
+lying: the tab bar is a pill in the middle, the sections stand in the header, the hero and the title page have a wide
+picture with the words over it (lying: on the left), five to eight posters in a row, settings as a column, sheets and
+Lampa's windows in the middle of the screen. The class goes by the window, not by the device: more than 600 px both ways.
+Half of a shared screen is a phone's look, and a page changes with the window.
 
 A computer (a desktop browser: no phone or tablet in the user agent, not Lampa's `true--mobile`; body classes
 `mxu-tv mxu-pc`, `src/pc.css` over `tv.css`) gets the TV screens made for a mouse and a keyboard. `--u` is smaller
@@ -114,12 +137,52 @@ search (any computer). Options in the interface settings: «Стекло в па
 «Превью при наведении» (at once, 0.3 s, 0.7 s, off). CSS names: `mvx-` (`mxd-` is player-ui's downloads).
 If the bundle fails to load, the rail look comes back by itself.
 
-Build: `node build.mjs` → `dist/movixio-ui.js` (`watch-core.js` + `movixio-ui.js` with `movixio-ui.css`,
-`phone.css`, `tv.css`, `pc.css`, `desk.css` inlined + `watch.js`) and `dist/movixio-ui/` (fonts, wordmark, mark). No
-dependencies. The desk bundle: `npm install` once, then `npm run build` in `tools/movixio-desk` →
+Loading (`src/skeleton.js` + `skeleton.css`, `src/ahead.js`): nowhere does a wheel turn. While a page is on its way, its
+own shapes stand in its place as plates (`.mxb`, one SVG mask over one plate, a light runs over it by a transform; it
+stands still on a TV and with reduced motion). The shapes are measured on the finished page 1.6 s after it is drawn
+(`measure`) and kept in localStorage `mxu_bones` by the look and the kind of page, so the next page of that kind waits in
+exactly the form it will have; a first visit takes them from `src/bones.json`, a page nobody has measured gets rows of
+cards. A title page draws its first screen at once from the card that was pressed (picture, name, year, rating) in
+`.mxb-layer` beside Lampa's slide; the page fades in under it and the words that stand elsewhere on it leave at once
+(`settle`). A picture appears when it has been decoded, by its opacity; its place has the right size from the start.
+What is needed next is asked for before it is needed: the next rows and cards five screens before the end (three on a
+TV), with the row's own shape as the page's tail till they come; the posters under the screen once those on it are there;
+a title's data while the finger, the pointer or the remote rests on its card (the page then takes that answer, it does
+not ask twice); a search starts 0.45 s after the last letter (0.9 s on a TV). Nothing of this with the phone's traffic
+saving on. Stills and backdrops are asked for in the size they are shown in, not as originals.
+A request that failed is asked again when the network is back (`whenBack`): a row that did not come keeps its place in
+the page, a list goes on with the page it missed, and the plates at the end say so («Связь пропала…», `.mxb-tail__say`).
+
+The way back (`src/back.js`, `window.MxBack`): «Назад» from a title opened in the search opens the search again with its
+word, its results (from Lampa's cache) and the place in them; «Моё» and its lists follow the bookmarks: a list is edited
+in place, the page of rows is built anew under a copy of its old picture (`.mxb-was`).
+`src/bones.json` is written by `test/bones.mjs` (`node test/bones.mjs https://<host>/ p,pl,d,v`; `p` a phone, `pl` a phone
+on its side, `t`/`tl` a tablet, `d` a computer, `r` a computer with the rail, `v` a TV; `PLAYWRIGHT` = a folder with
+Playwright). Run it, then the build, after a page's layout has changed.
+
+A film on its way (Lampa's `.media-loading`: the preload of a torrent) says its name, a red line and the numbers in the
+size of the screen it is on; its picture comes in the size of the window. A program's error (Lampa's `Noty` with a stack
+in it) goes to the console, not over the page (`quietErrors`); on a TV a message is a dark plate in the middle.
+
+Build: `node build.mjs` → `dist/movixio-ui.js` (`watch-core.js` + `skeleton.js` + `ahead.js` + `back.js` + `movixio-ui.js` with
+`movixio-ui.css`, `phone.css`, `tv.css`, `pc.css`, `desk.css`, `old.css`, `skeleton.css` and `bones.json` inlined + `watch.js`) and `dist/movixio-ui/` (fonts, wordmark, mark). No
+dependencies. The styles go in as pieces by the look they are for (the body class in their selectors: a phone, a TV, a
+computer, or everyone), and a device puts only its own on the page: half of them. The desk bundle: `npm install` once, then `npm run build` in `tools/movixio-desk` →
 `dist/movixio-ui/desk.js` (deploy it next to the fonts).
 
 Tests: `node --test test/watch-core.test.mjs` (the memory's logic).
+
+What makes this page slow, learnt the hard way: a selector by a part of an attribute (`[style*=…]`) and a neighbour rule
+without a name on its left (`.x > div + div`, `.x ~ *`) restyle the whole page at every change of a row, `quickRules()`
+rewrites those of Lampa and of the plugins; `backdrop-filter` inside another one costs 100 ms a frame without a graphics
+card. And Lampa binds the mouse to new items only when nothing was removed in the same change: `bindReplaced()`.
+
+A visit as people make it: `node test/random-title.mjs [https://<host>/] [phone,side,tablet,pc,tv]` opens the site as each
+of these devices, takes a random title (a card of the main page, the search, or a line of a file with titles people have
+opened), looks over every screen (words cut, off the edge, on top of each other, too small; pictures that have not come;
+plates left on a finished page; a page wider than the window), presses «Смотреть», checks that the film plays, seeks and
+closes, and goes back to the main page. The auto-search and TorrServer are stand-ins that give `test/media/clip.mp4`; the
+rest is the site. `SEED` repeats a visit, `ROUNDS` titles per device, `TITLES` the file, `SHOTS` a folder for pictures.
 
 Install: copy both into `lampa-main/plugins/` of the server and add
 `https://<host>/lampa-main/plugins/movixio-ui.js` to `LampaWeb.customPlugins` in init.conf.

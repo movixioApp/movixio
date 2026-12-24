@@ -17,11 +17,12 @@ function scriptOrigin(): string {
   }
 }
 
-/** The page is our server: one of its domains, a local copy, or the very server that served this plugin.
- *  Read once, while the script runs (document.currentScript is gone afterwards). */
+/** The server this plugin came from. Read once, while the script runs (document.currentScript is gone afterwards). */
+export const FROM: string = scriptOrigin();
+
+/** The page is our server: one of its domains, a local copy, or the very server that served this plugin. */
 export const AT_HOME: boolean = (() => {
   const h = location.hostname;
   if (OWN.test(h) || h === 'localhost' || h === '127.0.0.1') return true;
-  const o = scriptOrigin();
-  return !!o && o === location.origin;
+  return !!FROM && FROM === location.origin;
 })();

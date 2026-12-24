@@ -1,8 +1,11 @@
-// "В каком качестве скачивать?": asked once, remembered in the app (changeable in Settings → Movixio).
+// "В каком качестве скачивать?": asked once, remembered in the app (changeable in Settings → Movixio). A server that
+// does not re-encode video (server.ts) has nothing to ask about: the file is the source's own.
 
+import { T } from '../i18n';
 import { getDl, saveSettings, srcQuality, type Quality } from './native';
+import { canEncode } from './server';
 import { Btn, openSheet, rememberFocus } from './ui';
-import { bytes, estimate, isTv, QUALITY, qualityNote } from './util';
+import { bytes, estimate, isTv, qualityNote, qualityTitle } from './util';
 
 declare const Lampa: any;
 
@@ -11,8 +14,10 @@ export function qualities(): Quality[] {
   return srcQuality() ? ['src', 'max', 'opt', 'min'] : ['max', 'opt', 'min'];
 }
 
-/** The remembered quality when this device has it. */
+/** The remembered quality when this device has it. Nothing to choose from: the source as it is (an app before 1.0.5
+ *  does not know that word: its "max" is the same copy). */
 export function savedQuality(): Quality | '' {
+  if (!canEncode()) return srcQuality() ? 'src' : 'max';
   const q = getDl().settings.quality;
   return q && qualities().indexOf(q) >= 0 ? q : '';
 }
@@ -44,8 +49,8 @@ export function pickQuality(sec: number, remember: boolean, srcMax = 0, size = 0
       const restore = rememberFocus();
       const back = () => { Lampa.Controller.toggle(enabled); restore(); };
       Lampa.Select.show({
-        title: 'Качество загрузки',
-        items: qualities().map((q) => ({ title: QUALITY[q].title, subtitle: note(q, sec, srcMax, size), q })),
+        title: T('Качество загрузки'),
+        items: qualities().map((q) => ({ title: qualityTitle(q), subtitle: note(q, sec, srcMax, size), q })),
         onSelect: (a: any) => { picked = a.q; back(); done(); },
         onBack: () => { back(); done(); },
       });
@@ -54,21 +59,21 @@ export function pickQuality(sec: number, remember: boolean, srcMax = 0, size = 0
     const current = getDl().settings.quality;
     openSheet((close) => (
       <div className="mxd-q">
-        <div className="mxd-q__title">В каком качестве скачивать?</div>
+        <div className="mxd-q__title">{T('В каком качестве скачивать?')}</div>
         <div className="mxd-q__text">
           {remember
-            ? 'Запомним выбор для следующих загрузок, поменять его можно в настройках, раздел Movixio.'
-            : 'Для следующих загрузок.'}
+            ? T('Запомним выбор для следующих загрузок, поменять его можно в настройках, раздел Movixio.')
+            : T('Для следующих загрузок.')}
         </div>
         <div className="mxd-q__list">
           {qualities().map((q) => (
             <Btn key={q} className={'mxd-q__opt' + (q === current ? ' is-current' : '')} onPress={() => { picked = q; close(); }}>
-              <span className="mxd-q__name">{QUALITY[q].title}</span>
+              <span className="mxd-q__name">{qualityTitle(q)}</span>
               <span className="mxd-q__note">{note(q, sec, srcMax, size)}</span>
             </Btn>
           ))}
         </div>
-        <Btn className="mxd-q__cancel" onPress={close}>Отмена</Btn>
+        <Btn className="mxd-q__cancel" onPress={close}>{T('Отмена')}</Btn>
       </div>
     ), done);
   });

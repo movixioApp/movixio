@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useMotionValue, useSpring } from 'motion/react';
 import { bridge, titleOf, useActivate, useBridgeValue, useClasses, useEvent, useMotionLevel, type Slide } from './bridge';
 import { Check, Info, Play, Plus, Star, Together, Trailer } from './icons';
+import { T } from './i18n';
 
 const STAY_MS = 9000;
 const EASE = [0.23, 1, 0.32, 1] as const;
@@ -153,17 +154,17 @@ function HeroBody({ slide, level }: { slide: Slide; level: 'full' | 'soft' | 'of
         </HeroButton>
         <HeroButton className="is-soft" onPress={() => b.trailer(card)}>
           <Trailer />
-          <span>Трейлер</span>
+          <span>{T('Трейлер')}</span>
         </HeroButton>
-        <HeroButton className="is-round" on={booked} label={booked ? 'Убрать из «Моё»' : 'В Моё'} onPress={() => setBooked(b.book(card))}>
+        <HeroButton className="is-round" on={booked} label={booked ? T('Убрать из «Моё»') : T('В Моё')} onPress={() => setBooked(b.book(card))}>
           {booked ? <Check /> : <Plus />}
         </HeroButton>
         {b.hasTogether() && (
-          <HeroButton className="is-round" label="Смотреть вместе" onPress={() => b.together(card)}>
+          <HeroButton className="is-round" label={T('Смотреть вместе')} onPress={() => b.together(card)}>
             <Together />
           </HeroButton>
         )}
-        <HeroButton className="is-round" label="Подробнее" onPress={() => b.open(card)}>
+        <HeroButton className="is-round" label={T('Подробнее')} onPress={() => b.open(card)}>
           <Info />
         </HeroButton>
       </motion.div>
@@ -283,7 +284,7 @@ function Hero({ host }: { host: HTMLElement }) {
       ref={box}
       className={'mvx-hero' + (paused ? ' is-paused' : '') + (level === 'full' ? ' is-live' : '')}
       aria-roledescription="carousel"
-      aria-label="Новое и популярное"
+      aria-label={T('Новое и популярное')}
       onPointerEnter={() => setPointer(true)}
       onPointerLeave={() => setPointer(false)}
     >
@@ -308,14 +309,14 @@ function Hero({ host }: { host: HTMLElement }) {
       </div>
       {queue.length > 0 && (
         <div className="mvx-hero__queue">
-          <p className="mvx-hero__kicker">Далее в подборке</p>
+          <p className="mvx-hero__kicker">{T('Далее в подборке')}</p>
           {queue.map((s, k) => (
             <button
               key={s.title + k}
               type="button"
               className="mvx-qcard"
               onClick={() => go(slides.indexOf(s))}
-              aria-label={'Показать: ' + s.title}
+              aria-label={T('Показать: {name}', { name: s.title })}
             >
               <img src={b.image(s.backdrop, 'w300')} alt="" decoding="async" draggable={false} />
               <span className="mvx-qcard__text">

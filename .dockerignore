@@ -15,6 +15,7 @@
 !tools/player-ui/**
 !tools/movixio-desk/**
 !tools/movixio-ui/**
+!tools/i18n/**
 !tools/movixio-brand/**
 
 **/bin/**

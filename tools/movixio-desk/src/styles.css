@@ -310,9 +310,39 @@ body.selectbox--open .mvx-top {
   }
 }
 
-@media (max-width: 900px) {
-  .mvx-top__item[aria-current] ~ .mvx-top__item,
+/* a narrow window: «Мультфильмы» makes room (they are in «Каталог» too) */
+@media (max-width: 960px) {
   .mvx-top__item:nth-child(4) {
+    display: none;
+  }
+}
+
+/* half of a laptop's screen: the same sections, closer together */
+@media (max-width: 810px) {
+  .mvx-top__row {
+    gap: 8px;
+  }
+
+  .mvx-top__nav,
+  .mvx-top__tools {
+    gap: 0;
+  }
+
+  .mvx-top__item {
+    padding: 0 7px;
+    font-size: 13px;
+  }
+}
+
+/* narrower still (a page zoomed in, the smallest window): the logo makes room, then the rooms and the bell */
+@media (max-width: 660px) {
+  .mvx-top__logo {
+    display: none;
+  }
+}
+
+@media (max-width: 548px) {
+  .mvx-top__tool:nth-last-child(n + 3) {
     display: none;
   }
 }
@@ -351,12 +381,14 @@ body.selectbox--open .mvx-top {
   height: 100%;
 }
 
+/* its left and bottom edges lie under the solid part of the shade: at a fractional scale (the browser's zoom, a page
+   that has moved) their last pixels came out from under the shade as a thin bright line */
 .mvx-hero__img {
   position: absolute;
-  left: 0;
+  left: 6px;
   top: 0;
   right: 0;
-  bottom: 0;
+  bottom: 6px;
   overflow: hidden;
 }
 
@@ -403,8 +435,8 @@ body.selectbox--open .mvx-top {
   right: 0;
   bottom: 0;
   background:
-    linear-gradient(90deg, #09080d 0%, rgba(9, 8, 13, 0.82) 14%, rgba(9, 8, 13, 0.25) 46%, rgba(9, 8, 13, 0) 70%),
-    linear-gradient(180deg, rgba(9, 8, 13, 0.55) 0%, rgba(9, 8, 13, 0) 22%, rgba(9, 8, 13, 0) 55%, rgba(9, 8, 13, 0.6) 82%, #09080d 100%);
+    linear-gradient(90deg, #09080d 8px, rgba(9, 8, 13, 0.82) 14%, rgba(9, 8, 13, 0.25) 46%, rgba(9, 8, 13, 0) 70%),
+    linear-gradient(180deg, rgba(9, 8, 13, 0.55) 0%, rgba(9, 8, 13, 0) 22%, rgba(9, 8, 13, 0) 55%, rgba(9, 8, 13, 0.6) 82%, #09080d calc(100% - 8px));
 }
 
 .mvx-hero__content {
@@ -643,10 +675,17 @@ body.selectbox--open .mvx-top {
   }
 }
 
+/* the keys: white with a white line around it; «Смотреть» is white by itself, so without them it turns to glass */
 body.mxu-kbd .mvx-hbtn.focus {
   background: var(--mxu-plate, #f4f2f7);
   color: var(--mxu-bg);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 0 0 4px rgba(255, 255, 255, 0.18);
+  box-shadow: 0 0 0 3px #09080d, 0 0 0 5px #f4f2f7, 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+body.mxu-kbd .mvx-hero__btns:has(.mvx-hbtn.focus) .mvx-hbtn.is-play:not(.focus) {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--mxu-text);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 
 /* «Далее в подборке» */
@@ -667,7 +706,8 @@ body.mxu-kbd .mvx-hbtn.focus {
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #a8a3b4;
+  color: #e4e0ea;
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.6), 0 1px 10px rgba(0, 0, 0, 0.9);
 }
 
 .mvx-qcard {
@@ -1053,12 +1093,17 @@ body.mxu-kbd .mvx-pop__item.focus .mvx-pop__mark {
   color: var(--mxu-text);
 }
 
+/* it stays at the panel's lower edge when a low window makes the list scroll */
 .mvx-filter__foot {
+  position: sticky;
+  z-index: 1;
+  bottom: -10px;
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 10px;
-  padding: 10px 2px 0;
+  margin: 10px -10px -10px;
+  padding: 10px 12px;
+  background: #1c1925;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
@@ -1080,6 +1125,10 @@ body.mxu-kbd .mvx-pop__item.focus .mvx-pop__mark {
 .mvx-pop__item.mvx-filter__btn.is-primary {
   background: #f4f2f7;
   color: #09080d;
+}
+
+body.mxu-kbd .mvx-pop__item.mvx-filter__btn.is-primary.focus {
+  box-shadow: 0 0 0 2px #1c1925, 0 0 0 4px #f4f2f7;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1312,6 +1361,7 @@ body.mxu-kbd .mvx-pill.focus .mvx-pill__value {
   backdrop-filter: blur(24px) saturate(150%);
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 28px 64px rgba(0, 0, 0, 0.72);
   will-change: transform, opacity;
+  cursor: pointer;
 }
 
 body.mvx-noglass .mvx-preview {
@@ -1324,7 +1374,6 @@ body.mvx-noglass .mvx-preview {
   position: relative;
   aspect-ratio: 16 / 9;
   background: #1b1922;
-  cursor: pointer;
 }
 
 .mvx-preview__art img {

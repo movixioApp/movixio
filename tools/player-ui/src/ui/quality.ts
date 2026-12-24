@@ -2,12 +2,18 @@
 // name the entries "⚡ Авто", "⚡ 1080p", "Оригинал 1080p" with notes like "сжатие": the glyphs and notes go, the
 // server-compressed copies get a section of their own so they don't look like the source's own 1080p.
 
+import { T } from '../i18n';
 import type { Menu, MenuItem } from '../lampa/bridge';
 
 declare const Lampa: any;
 
+// abr.js names its entries in the viewer's language, with the words this file has for them
 // \b is ASCII-only in JS: it never matches after a Cyrillic word
 const AUTO = /^(авто|auto)(?![a-zа-яё])/i;
+const isAuto = (s: string) => AUTO.test(s) || s === T('Авто');
+const isOriginal = (s: string) => /^оригинал/i.test(s) || s.indexOf(T('Оригинал')) === 0;
+/** What an entry says of itself; abr's «сжатие» is said by the section instead. */
+const noteOf = (it: MenuItem) => (/сжатие/i.test(it.note) || it.note === T('сжатие') ? '' : it.note);
 
 const GLYPHS = /^[\s☀-➿️‍]+|^[\uD83C-\uDBFF][\uDC00-\uDFFF]\s*/;
 
@@ -69,19 +75,18 @@ function clean(s: string) {
 
 function row(it: MenuItem): { row: QualityRow; kind: 'auto' | 'source' | 'compressed' } {
   const raw = it.title.trim();
-  const compressed = /^[☀-➿]/.test(raw) && !AUTO.test(clean(raw));
+  const compressed = /^[☀-➿]/.test(raw) && !isAuto(clean(raw));
   const title = clean(raw);
-  if (AUTO.test(title)) {
-    return { kind: 'auto', row: { item: it, title: 'Авто', note: it.selected ? playing() : '' } };
+  if (isAuto(title)) {
+    return { kind: 'auto', row: { item: it, title: T('Авто'), note: it.selected ? playing() : '' } };
   }
   const m = /(\d{3,4})\s*[pрi]?\b/i.exec(title);
   const res = m ? parseInt(m[1], 10) : 0;
-  if (/^оригинал/i.test(title) && !res) {
-    return { kind: 'source', row: { item: it, title: 'Оригинал', note: it.selected ? playing() : '' } };
+  if (isOriginal(title) && !res) {
+    return { kind: 'source', row: { item: it, title: T('Оригинал'), note: it.selected ? playing() : '' } };
   }
   if (res) {
-    // the source's own label (an HDR mark and the like) stays; abr's "сжатие" is said by the section instead
-    const own = /сжатие/i.test(it.note) ? '' : it.note;
+    const own = noteOf(it); // the source's own label (an HDR mark and the like) stays
     const hdr = range(title);
     const cls = [badge(res), hdr && own.toLowerCase().indexOf(hdr.toLowerCase()) < 0 ? hdr : ''].filter(Boolean).join(' ');
     return {
@@ -89,7 +94,7 @@ function row(it: MenuItem): { row: QualityRow; kind: 'auto' | 'source' | 'compre
       row: { item: it, title: res + 'p', note: [cls, own].filter(Boolean).join(' · ') },
     };
   }
-  return { kind: compressed ? 'compressed' : 'source', row: { item: it, title, note: /сжатие/i.test(it.note) ? '' : it.note } };
+  return { kind: compressed ? 'compressed' : 'source', row: { item: it, title, note: noteOf(it) } };
 }
 
 export function qualityView(menu: Menu): QualityView {
@@ -113,5 +118,5 @@ export function qualityValue(menu: Menu | null, fallback: string): string {
     const sel = [...v.top, ...v.compressed].find((r) => r.item.selected);
     if (sel) return sel.title + (sel.note && /^\d/.test(sel.note) ? ' (' + sel.note + ')' : '');
   }
-  return !fallback || /^auto$/i.test(fallback) ? 'Авто' : clean(fallback);
+  return !fallback || /^auto$/i.test(fallback) ? T('Авто') : clean(fallback);
 }

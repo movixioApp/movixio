@@ -10,20 +10,21 @@ import { bridge, useActivate, useBridgeValue, useClasses, useEvent, type Notices
 import { Popover, PopItem, type PopoverApi } from './Popover';
 import { Bell, Bookmark, Chevron, Clock, Gear, Keyboard, Login, Search, Shield, Together, User } from './icons';
 import { openKeysHelp } from './KeysHelp';
+import { T } from './i18n';
 
 const NAV: [string, string][] = [
-  ['main', 'Главная'],
-  ['movie', 'Фильмы'],
-  ['tv', 'Сериалы'],
-  ['cartoon', 'Мультфильмы'],
-  ['favorite', 'Моё'],
+  ['main', T('Главная')],
+  ['movie', T('Фильмы')],
+  ['tv', T('Сериалы')],
+  ['cartoon', T('Мультфильмы')],
+  ['favorite', T('Моё')],
 ];
 
 const GROUPS: [string, string][] = [
-  ['watch', 'Смотреть'],
-  ['find', 'Подобрать'],
-  ['mine', 'Моё'],
-  ['service', 'Служебное'],
+  ['watch', T('Смотреть')],
+  ['find', T('Подобрать')],
+  ['mine', T('Моё')],
+  ['service', T('Служебное')],
 ];
 
 const PILL = { type: 'spring' as const, duration: 0.35, bounce: 0.15 };
@@ -109,6 +110,14 @@ function Tool({
 }
 
 /** «Ещё»: Lampa's other sections (a feed, anime, the catalogue, history, torrents, other plugins' pages) in columns. */
+/** How wide a column of «Ещё» is: its longest title, the icon before it and the edges. */
+function columnWidth(titles: string[]): number {
+  const pen = document.createElement('canvas').getContext('2d');
+  if (!pen) return 248;
+  pen.font = '600 15px ' + (getComputedStyle(document.body).getPropertyValue('--mxu-text-font') || 'sans-serif');
+  return Math.min(320, Math.max(176, Math.ceil(Math.max(0, ...titles.map((t) => pen.measureText(t).width))) + 62));
+}
+
 function MoreMenu({ anchor, section, onClose, handle }: { anchor: HTMLElement; section: string; onClose: () => void; handle: React.MutableRefObject<PopoverApi | null> }) {
   const b = bridge();
   const list: Section[] = b.sections ? b.sections() : [];
@@ -116,12 +125,13 @@ function MoreMenu({ anchor, section, onClose, handle }: { anchor: HTMLElement; s
   const groups = GROUPS.map(([id, name]) => ({ id, name, items: list.filter((s) => (known.indexOf(s.group) >= 0 ? s.group : 'watch') === id) })).filter(
     (g) => g.items.length,
   );
-  const cols = Math.max(1, groups.length);
+  const cols = groups.map((g) => columnWidth(g.items.map((s) => s.title)));
+  const width = cols.length ? cols.reduce((sum, w) => sum + w, 0) + (cols.length - 1) * 12 + 24 : 272;
   return (
-    <Popover anchor={anchor} width={cols * 236 + 24} label="Все разделы" className="mvx-more" onClose={onClose} handle={handle}>
+    <Popover anchor={anchor} width={width} label={T('Все разделы')} className="mvx-more" onClose={onClose} handle={handle}>
       {(api) =>
         groups.length ? (
-          <div className="mvx-more__cols" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+          <div className="mvx-more__cols" style={{ gridTemplateColumns: cols.map((w) => `minmax(0, ${w}fr)`).join(' ') }}>
             {groups.map((g) => (
               <section key={g.id} className="mvx-more__col" aria-label={g.name}>
                 <h3 className="mvx-pop__kicker">{g.name}</h3>
@@ -142,7 +152,7 @@ function MoreMenu({ anchor, section, onClose, handle }: { anchor: HTMLElement; s
             ))}
           </div>
         ) : (
-          <p className="mvx-pop__empty">Других разделов нет</p>
+          <p className="mvx-pop__empty">{T('Других разделов нет')}</p>
         )
       }
     </Popover>
@@ -155,7 +165,7 @@ function MeMenu({ anchor, profile, onClose, handle }: { anchor: HTMLElement; pro
   const signed = profile.signed === undefined ? !!profile.letter : profile.signed;
   const history = (b.sections ? b.sections() : []).find((s) => s.action === 'history');
   return (
-    <Popover anchor={anchor} width={300} align="end" label="Профиль" className="mvx-me" onClose={onClose} handle={handle}>
+    <Popover anchor={anchor} width={300} align="end" label={T('Профиль')} className="mvx-me" onClose={onClose} handle={handle}>
       {(api) => {
         const act = (fn: () => void) => () => {
           api.close();
@@ -166,16 +176,16 @@ function MeMenu({ anchor, profile, onClose, handle }: { anchor: HTMLElement; pro
             <div className="mvx-me__head">
               <span className={'mvx-me__ava' + (profile.letter ? ' is-letter' : '')}>{profile.letter || <User />}</span>
               <span className="mvx-me__who">
-                <b>{signed ? 'Мой профиль' : profile.has ? 'Вы не вошли' : 'Гость'}</b>
+                <b>{signed ? T('Мой профиль') : profile.has ? T('Вы не вошли') : T('Гость')}</b>
                 <span>
-                  {signed ? profile.sub || 'Синхронизация включена' : profile.has ? 'Закладки и история — на всех ваших устройствах' : 'Вход на этом сервере не настроен'}
+                  {signed ? profile.sub || T('Синхронизация включена') : profile.has ? T('Закладки и история — на всех ваших устройствах') : T('Вход на этом сервере не настроен')}
                 </span>
               </span>
             </div>
             {!signed && profile.has && (
               <PopItem className="mvx-me__login" onPress={act(() => (b.login ? b.login() : b.openProfile()))}>
                 <Login />
-                <span className="mvx-pop__text">Войти</span>
+                <span className="mvx-pop__text">{T('Войти')}</span>
               </PopItem>
             )}
             <div className="mvx-pop__sep" role="separator" />
@@ -184,34 +194,34 @@ function MeMenu({ anchor, profile, onClose, handle }: { anchor: HTMLElement; pro
                 <span className="mvx-pop__ico">
                   <Shield />
                 </span>
-                <span className="mvx-pop__text">Аккаунт и вход</span>
+                <span className="mvx-pop__text">{T('Аккаунт и вход')}</span>
               </PopItem>
             )}
             <PopItem onPress={act(() => b.go('favorite'))}>
               <span className="mvx-pop__ico">
                 <Bookmark />
               </span>
-              <span className="mvx-pop__text">Моё</span>
+              <span className="mvx-pop__text">{T('Моё')}</span>
             </PopItem>
             {history && (
               <PopItem onPress={act(() => b.openSection && b.openSection(history.key))}>
                 <span className="mvx-pop__ico">
                   <Clock />
                 </span>
-                <span className="mvx-pop__text">История просмотров</span>
+                <span className="mvx-pop__text">{T('История просмотров')}</span>
               </PopItem>
             )}
             <PopItem onPress={act(() => b.go('settings'))}>
               <span className="mvx-pop__ico">
                 <Gear />
               </span>
-              <span className="mvx-pop__text">Настройки</span>
+              <span className="mvx-pop__text">{T('Настройки')}</span>
             </PopItem>
             <PopItem onPress={act(openKeysHelp)}>
               <span className="mvx-pop__ico">
                 <Keyboard />
               </span>
-              <span className="mvx-pop__text">Клавиши</span>
+              <span className="mvx-pop__text">{T('Клавиши')}</span>
               <kbd className="mvx-pop__kbd">?</kbd>
             </PopItem>
           </>
@@ -267,17 +277,19 @@ export function TopBar() {
     <header className={'mvx-top' + (solid ? ' is-solid' : '') + (page.full ? ' is-title' : '')} aria-label="Movixio">
       <div className="mvx-top__glass" aria-hidden="true" />
       <div className="mvx-top__row">
-        <button type="button" className="mvx-top__logo" aria-label="Movixio — на главную" onClick={() => bridge().go('main')}>
+        <button type="button" className="mvx-top__logo" aria-label={T('Movixio — на главную')}
+          onMouseDown={(e) => e.preventDefault() /* Enter on a film later pressed it: the button had kept the browser's focus */}
+          onClick={() => bridge().go('main')}>
           <img src={b.assets + 'wordmark.png'} alt="Movixio" width={120} height={25} draggable={false} />
         </button>
-        <nav className="mvx-top__nav" aria-label="Разделы">
+        <nav className="mvx-top__nav" aria-label={T('Разделы')}>
           {NAV.map(([id, label]) => (
             <NavItem key={id} id={id} label={label} active={section === id} lit={lit === id} onLight={setHover} onPress={() => bridge().go(id)} />
           ))}
           {b.sections && (
             <NavItem
               id="more"
-              label="Ещё"
+              label={T('Ещё')}
               more
               open={menu?.kind === 'more'}
               active={inMore}
@@ -288,19 +300,19 @@ export function TopBar() {
           )}
         </nav>
         <div className="mvx-top__tools">
-          <div ref={searchRef} role="button" tabIndex={-1} className="mvx-top__search selector" aria-label="Поиск">
+          <div ref={searchRef} role="button" tabIndex={-1} className="mvx-top__search selector" aria-label={T('Поиск')}>
             <Search />
-            <span>Поиск</span>
+            <span>{T('Поиск')}</span>
             <kbd aria-hidden="true">/</kbd>
           </div>
           {together && (
-            <Tool label="Смотреть вместе" onPress={() => bridge().together()}>
+            <Tool label={T('Смотреть вместе')} onPress={() => bridge().together()}>
               <Together />
             </Tool>
           )}
           {notices.has && (
             <Tool
-              label={notices.unread ? 'Уведомления: есть новые' : 'Уведомления'}
+              label={notices.unread ? T('Уведомления: есть новые') : T('Уведомления')}
               onPress={() => {
                 const x = bridge();
                 if (x.openNotices) x.openNotices();
@@ -311,11 +323,11 @@ export function TopBar() {
               {notices.unread && <i className="mvx-top__badge" aria-hidden="true" />}
             </Tool>
           )}
-          <Tool label="Настройки" onPress={() => bridge().go('settings')} active={section === 'settings'}>
+          <Tool label={T('Настройки')} onPress={() => bridge().go('settings')} active={section === 'settings'}>
             <Gear />
           </Tool>
           <Tool
-            label={signed ? 'Профиль' : 'Войти'}
+            label={signed ? T('Профиль') : T('Войти')}
             onPress={toggle('me')}
             expanded={menu?.kind === 'me'}
             active={menu?.kind === 'me'}

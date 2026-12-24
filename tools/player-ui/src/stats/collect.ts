@@ -11,6 +11,8 @@ import { probeUrl, sourceOf, type Source } from '../lampa/source';
 import { clock } from '../ui/util';
 import { hlsOf, hlsVersion, type Frag } from './hls';
 
+// i18n-off: figures for a developer, in Russian only
+
 declare const Lampa: any;
 
 const W = window as any;

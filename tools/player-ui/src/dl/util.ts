@@ -1,47 +1,46 @@
 import type { DlItem, Quality } from './native';
+import { canEncode } from './server';
+import { day, EPISODES, N, num, T, Tn } from '../i18n';
 
 declare const Lampa: any;
 
-export function plural(n: number, one: string, few: string, many: string): string {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return one;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few;
-  return many;
+export function episodesText(n: number): string {
+  return Tn(n, EPISODES);
 }
 
-export function episodesText(n: number): string {
-  return n + ' ' + plural(n, 'серия', 'серии', 'серий');
-}
+const tight = (s: string) => s.replace(/ /g, '\u00a0');
 
 /** 1,4 ГБ / 591 МБ, with a no-break space so the unit does not wrap off its number. */
 export function bytes(b: number): string {
-  if (!b || b < 0) return '0\u00a0МБ';
-  if (b >= 1073741824) return (b / 1073741824).toFixed(b >= 10737418240 ? 0 : 1).replace('.', ',') + '\u00a0ГБ';
-  if (b >= 1048576) return Math.max(1, Math.round(b / 1048576)) + '\u00a0МБ';
-  return Math.max(1, Math.round(b / 1024)) + '\u00a0КБ';
+  if (!b || b < 0) return tight(T('{n} МБ', { n: 0 }));
+  if (b >= 1073741824) return tight(T('{n} ГБ', { n: num(b / 1073741824, b >= 10737418240 ? 0 : 1) }));
+  if (b >= 1048576) return tight(T('{n} МБ', { n: Math.max(1, Math.round(b / 1048576)) }));
+  return tight(T('{n} КБ', { n: Math.max(1, Math.round(b / 1024)) }));
 }
 
 export function speed(bps: number): string {
   if (!bps) return '';
-  if (bps >= 1048576) return (bps / 1048576).toFixed(1).replace('.', ',') + ' МБ/с';
-  return Math.round(bps / 1024) + ' КБ/с';
+  if (bps >= 1048576) return T('{n} МБ/с', { n: num(bps / 1048576, 1) });
+  return T('{n} КБ/с', { n: Math.round(bps / 1024) });
 }
 
 export function minutes(sec: number): string {
   const m = Math.round(sec / 60);
-  if (m < 1) return 'меньше минуты';
-  if (m < 60) return m + ' мин';
-  const h = Math.floor(m / 60);
-  return h + ' ч ' + (m % 60) + ' мин';
+  if (m < 1) return T('меньше минуты');
+  if (m < 60) return T('{m} мин', { m });
+  return T('{h} ч {m} мин', { h: Math.floor(m / 60), m: m % 60 });
 }
 
 export const QUALITY: Record<Quality, { title: string; note: string; kbps: number; height: number }> = {
-  src: { title: 'Исходное', note: 'как в источнике', kbps: 0, height: 0 },
-  max: { title: 'Максимальное', note: 'до 1080p', kbps: 6200, height: 1080 },
-  opt: { title: 'Оптимальное', note: '720p', kbps: 2330, height: 720 },
-  min: { title: 'Минимальное', note: '480p', kbps: 1000, height: 480 },
+  src: { title: N('Исходное'), note: N('как в источнике'), kbps: 0, height: 0 },
+  max: { title: N('Максимальное'), note: N('до 1080p'), kbps: 6200, height: 1080 },
+  opt: { title: N('Оптимальное'), note: '720p', kbps: 2330, height: 720 },
+  min: { title: N('Минимальное'), note: '480p', kbps: 1000, height: 480 },
 };
+
+/** The preset's name and what it is at most, in the viewer's language. */
+export const qualityTitle = (q: Quality) => T(QUALITY[q].title);
+export const presetNote = (q: Quality) => T(QUALITY[q].note);
 
 /** The height a preset gives from a source whose best is srcMax (0: not known). */
 export function presetHeight(q: Quality, srcMax = 0): number {
@@ -55,14 +54,14 @@ export function heightName(h: number): string {
 }
 
 export function qualityNote(q: Quality, srcMax = 0): string {
-  if (q === 'src') return srcMax > 0 ? heightName(srcMax) + ', ' + QUALITY.src.note : QUALITY.src.note;
-  return q === 'max' && !(srcMax > 0 && srcMax < 1080) ? QUALITY.max.note : presetHeight(q, srcMax) + 'p';
+  if (q === 'src') return srcMax > 0 ? heightName(srcMax) + ', ' + presetNote('src') : presetNote('src');
+  return q === 'max' && !(srcMax > 0 && srcMax < 1080) ? presetNote('max') : presetHeight(q, srcMax) + 'p';
 }
 
 /** Expected size of `sec` seconds in a preset (video + audio, a smaller source caps it). size: what the source files
- *  weigh, when known ("Исходное" of a torrent is about that). */
+ *  weigh, when known ("Исходное" of a torrent is about that, and so is anything a server that only copies gives). */
 export function estimate(q: Quality, sec: number, srcMax = 0, size = 0): number {
-  if (q === 'src' && size > 0) return size;
+  if ((q === 'src' || !canEncode()) && size > 0) return size;
   const h = q === 'src' ? srcMax || 1080 : presetHeight(q, srcMax);
   const kbps = h >= 2160 ? 16000 : h >= 1440 ? 9000 : h >= 1080 ? QUALITY.max.kbps : h >= 720 ? QUALITY.opt.kbps
     : h >= 480 ? QUALITY.min.kbps : 700;
@@ -120,14 +119,11 @@ export function yearOf(card: any): string {
   return d ? String(d).slice(0, 4) : '';
 }
 
-const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
-
 /** 2011-04-17 → 17 апреля 2011 */
 export function dateText(d?: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || '');
-  if (!m) return d || '';
-  const month = MONTHS[+m[2] - 1];
-  return month ? +m[3] + '\u00a0' + month + ' ' + m[1] : d || '';
+  if (!m || +m[2] < 1 || +m[2] > 12) return d || '';
+  return tight(day(new Date(+m[1], +m[2] - 1, +m[3]), { year: 1 }));
 }
 
 /** A card trimmed to what the downloads screen shows offline. */
@@ -150,7 +146,7 @@ export function noty(text: string) {
 
 /** Downloads are for accounts: say so and open the login (users.js puts it on its header icon). */
 export function askLogin() {
-  noty('Скачивать можно после входа в аккаунт');
+  noty(T('Скачивать можно после входа в аккаунт'));
   try {
     const icon = Lampa.Head.render().find('.open--localaccount');
     if (icon.length) setTimeout(() => icon.trigger('hover:enter'), 300);
@@ -172,31 +168,42 @@ export function isTv(): boolean {
 }
 
 export function stateText(it: DlItem): string {
+  const p = Math.round((it.progress || 0) * 100);
+  const server = it.server && it.server.progress ? Math.round(it.server.progress * 100) : 0;
   switch (it.state) {
-    case 'done': return 'Скачано' + (it.size ? ' · ' + bytes(it.size) : '');
-    case 'downloading': return 'Скачивается ' + Math.round((it.progress || 0) * 100) + '%' + (it.total ? ' из ' + bytes(it.total)
-      : it.server && it.server.state === 'processing' && it.server.progress ? ' · сервер ' + Math.round(it.server.progress * 100) + '%' : '');
-    case 'server': return 'Готовится на сервере' + (it.server && it.server.progress ? ' ' + Math.round(it.server.progress * 100) + '%' : '');
-    case 'queued': return 'В очереди';
-    case 'wifi': return 'Ждёт Wi‑Fi';
-    case 'paused': return 'Пауза · ' + Math.round((it.progress || 0) * 100) + '%';
-    case 'space': return 'Не хватает места ' + onDevice();
-    case 'error': return 'Ошибка' + (it.error ? ': ' + it.error : '');
+    case 'done': return T('Скачано') + (it.size ? ' · ' + bytes(it.size) : '');
+    case 'downloading':
+      if (it.total) return T('Скачивается {p}% из {size}', { p, size: bytes(it.total) });
+      return T('Скачивается {p}%', { p }) + (server && it.server!.state === 'processing' ? ' · ' + T('сервер {p}%', { p: server }) : '');
+    case 'server': return T('Готовится на сервере') + (server ? ' ' + server + '%' : '');
+    case 'queued': return T('В очереди');
+    case 'wifi': return T('Ждёт Wi‑Fi');
+    case 'paused': return T('На паузе') + ' · ' + p + '%';
+    case 'space': return T('Не хватает места {where}', { where: onDevice() });
+    case 'error': return T('Ошибка') + (it.error ? ': ' + it.error : '');
     default: return '';
   }
 }
 
-/** "с телефона" on a phone, "с устройства" on a TV box. */
+/** What the viewer has before him, for "удалить с …", "нет места на …": lampainit.js has decided it (window.MxDevice). */
+function deviceWord(from: boolean): string {
+  const d = (window as any).MxDevice;
+  if (isTv()) return from ? T('с устройства') : T('на устройстве');
+  if (d && d.kind === 'tablet') return from ? T('с планшета') : T('на планшете');
+  if (d && d.kind === 'pc') return from ? T('с компьютера') : T('на компьютере');
+  return from ? T('с телефона') : T('на телефоне');
+}
+
 export function fromDevice(): string {
-  return isTv() ? 'с устройства' : 'с телефона';
+  return deviceWord(true);
 }
 
 export function onDevice(): string {
-  return isTv() ? 'на устройстве' : 'на телефоне';
+  return deviceWord(false);
 }
 
 /** A voice name worth showing ("Неизвестно" from a source is not). */
 export function voiceName(v?: string): string {
   const s = String(v || '').trim();
-  return /^(неизвестн|unknown|default|по умолчанию)/i.test(s) ? '' : s;
+  return /^(неизвестн|unknown|default|по умолчанию)/i.test(s) || s === T('Неизвестно') ? '' : s;
 }

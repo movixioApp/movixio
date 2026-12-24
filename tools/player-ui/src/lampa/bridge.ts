@@ -2,6 +2,7 @@
 // plugins that hook it: gst.js, abr.js, timecode.js, Watch Together). This side reads state from Lampa's events
 // and drives it through the same calls Lampa's own panel makes, so those plugins keep working unchanged.
 
+import { placeText, T } from '../i18n';
 import { nativeCaps, nativeHdr, nativePip } from './video';
 
 declare const Lampa: any;
@@ -461,8 +462,14 @@ export interface Episode {
   raw: any;
 }
 
-/** "Серия", "Серия 2", "2 серия", "Episode 3", "E02": say nothing the numbers don't. */
-const GENERIC = /^(?:(?:серия|эпизод|episode|ep|e)\.?\s*\d*|\d+\s*(?:серия|эпизод|episode)?)$/i;
+/** "Серия", "Серия 2", "2 серия", "Episode 3", "E02", and the same in the catalogue's other languages: say nothing the
+ *  numbers don't. */
+// i18n-off: a pattern for names, in every language of theirs
+const GENERIC = (() => {
+  const w = 'сер[иі]я|серыя|[эе]п[иі]зод|[eé]pisod(?:e|io|ul)|epis[oó]dio|epizod(?:a|as|e)?|odcinek|serija|פרק|ep|e';
+  return new RegExp('^(?:(?:' + w + ')\\.?\\s*\\d*|\\d+\\.?\\s*(?:' + w + ')?|第\\s*\\d+\\s*集)$', 'i');
+})();
+// i18n-on
 
 export function genericName(name: string): boolean {
   return !name || GENERIC.test(name.trim());
@@ -479,7 +486,7 @@ export function episodes(): Episode[] {
     const tl = it.timeline || {};
     let percent = Number(tl.percent) || 0;
     if (!percent && tl.time && tl.duration) percent = tl.time / tl.duration * 100;
-    const info = [it.season ? it.season + ' сезон' : '', it.episode ? it.episode + ' серия' : ''].filter(Boolean).join(', ');
+    const info = placeText(Number(it.season) || 0, Number(it.episode) || 0);
     const own = episodeTitle(it);
     return {
       key: i,
@@ -693,7 +700,7 @@ function titleOf(data: any) {
     if (m) { season = season || +m[1]; episode = episode || +m[2]; }
   }
   // films show the logo alone; episodes add "1 сезон, 2 серия", and the UI adds the episode's own name when it has one
-  const info = season && episode ? season + ' сезон, ' + episode + ' серия' : episode ? episode + ' серия' : '';
+  const info = episode ? placeText(season, episode) : '';
   const own = raw && raw !== name && !FILE.test(raw) && !/S\d{1,2}\s*[._-]?\s*E\d{1,3}/i.test(raw) && !genericName(raw);
   return { title: name || fromFile(raw), info, card, season, episode, name: own && episode ? raw : '' };
 }
@@ -783,7 +790,7 @@ function locked(start = false): boolean {
   if (start && t.playing && state.paused) return false;
   if (Date.now() - lockSaidAt > 1500) {
     lockSaidAt = Date.now();
-    notify(t.controller ? 'Управляет ' + t.controller : 'Управляет ведущий');
+    notify(t.controller ? T('Управляет {name}', { name: t.controller }) : T('Управляет ведущий'));
   }
   return true;
 }
@@ -882,14 +889,14 @@ export const actions = {
     wt.share(mode, (ok: boolean, text: string) => {
       onTogether();
       if (text) notify(text);
-      else if (!ok) notify('Не получилось, попробуйте ещё раз');
+      else if (!ok) notify(T('Не получилось, попробуйте ещё раз'));
     });
   },
   leaveTogether() {
     const wt = W.WatchTogether;
     if (wt && wt.leave) wt.leave();
     onTogether();
-    notify('Вы вышли из совместного просмотра');
+    notify(T('Вы вышли из совместного просмотра'));
   },
   /** A room from this play, as the creation panel set it up. */
   togetherCreate(pub: boolean, mode: 'one' | 'all') {
@@ -899,7 +906,7 @@ export const actions = {
     api.create({ pub, mode }, (ok: boolean, text: string) => {
       onTogether();
       if (text) notify(text);
-      else if (!ok) notify('Не получилось, попробуйте ещё раз');
+      else if (!ok) notify(T('Не получилось, попробуйте ещё раз'));
     });
   },
   /** The room goes to someone else in it (the creator, or whoever drives now, may). */

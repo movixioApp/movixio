@@ -18,6 +18,12 @@
   var FINISHED = 90; // percent: an episode or a film counts as watched from here on (Lampa's own mark)
   var MAX_FILES = 400; // a long anime torrent; more than this is not a season pack we can step through
 
+  /** The viewer's language (tools/i18n/i18n.js); the unit tests have no page and read the Russian text. */
+  function T(text, vars) {
+    if (typeof window === 'object' && window.MxT) return window.MxT.T(text, vars);
+    return text.replace(/\{(\w+)\}/g, function (m, k) { return vars[k]; });
+  }
+
   function num(x) {
     var n = parseInt(x, 10);
     return isNaN(n) ? 0 : n;
@@ -133,20 +139,19 @@
   /** 4200 → "1 ч 10 мин", 600 → "10 мин", under a minute → "меньше минуты". */
   function duration(sec) {
     sec = Math.max(0, Math.round(sec || 0));
-    if (sec < 60) return 'меньше минуты';
+    if (sec < 60) return T('меньше минуты');
     var h = Math.floor(sec / 3600);
     var m = Math.round((sec - h * 3600) / 60);
     if (m === 60) {
       h += 1;
       m = 0;
     }
-    if (!h) return m + ' мин';
-    return h + ' ч' + (m ? ' ' + m + ' мин' : '');
+    return T(!h ? '{m} мин' : m ? '{h} ч {m} мин' : '{h} ч', { h: h, m: m });
   }
 
   function episodeText(file) {
     if (!file || !file.e) return '';
-    return (file.s ? file.s + ' сезон, ' : '') + file.e + ' серия';
+    return T(file.s ? '{s} сезон, {e} серия' : '{e} серия', { s: file.s, e: file.e });
   }
 
   /** A release title → its short sign for the button: "LostFilm · 1080p", "Дубляж · 4K HDR". */
@@ -170,10 +175,10 @@
   function label(t, rt) {
     if (!t) return null;
     var ep = episodeText(t.file);
-    var title = t.mode === 'continue' ? 'Продолжить' : 'Смотреть';
+    var title = t.mode === 'continue' ? T('Продолжить') : T('Смотреть');
     var sub = [];
-    if (t.mode === 'continue' && t.left >= 60) sub.push('осталось ' + duration(t.left));
-    if (t.mode === 'next') sub.push('следующая серия');
+    if (t.mode === 'continue' && t.left >= 60) sub.push(T('осталось {time}', { time: duration(t.left) }));
+    if (t.mode === 'next') sub.push(T('следующая серия'));
     var tags = releaseTags(rt);
     if (tags) sub.push(tags);
     return { title: title, detail: ep, sub: sub.join(' · ') };
@@ -190,13 +195,13 @@
     var percent = 0;
     if (t) {
       var ep = episodeText(t.file);
-      parts.push(ep || (serial ? 'Сериал' : 'Фильм'));
+      parts.push(ep || (serial ? T('Сериал') : T('Фильм')));
       if (t.mode === 'continue') {
         var v = t.file && t.file.h ? view(t.file.h) : null;
         percent = v && v.percent > 0 ? Math.min(100, Math.round(v.percent)) : 0;
-        if (t.left >= 60) parts.push('осталось ' + duration(t.left));
+        if (t.left >= 60) parts.push(T('осталось {time}', { time: duration(t.left) }));
       } else if (t.mode === 'next') {
-        parts.push('следующая серия');
+        parts.push(T('следующая серия'));
       }
     }
     return { text: parts.join(' · '), percent: percent };
@@ -204,11 +209,11 @@
 
   /** A position of Lampa's own (a film watched without a remembered torrent): the same line. */
   function viewLine(v, serial) {
-    var parts = [serial ? 'Сериал' : 'Фильм'];
+    var parts = [serial ? T('Сериал') : T('Фильм')];
     var percent = 0;
     if (v && v.percent > 0 && v.percent < FINISHED) {
       percent = Math.round(v.percent);
-      if (v.duration > 0 && v.time > 0 && v.duration - v.time >= 60) parts.push('осталось ' + duration(v.duration - v.time));
+      if (v.duration > 0 && v.time > 0 && v.duration - v.time >= 60) parts.push(T('осталось {time}', { time: duration(v.duration - v.time) }));
     }
     return { text: parts.join(' · '), percent: percent };
   }

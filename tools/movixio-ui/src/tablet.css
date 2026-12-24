@@ -1,0 +1,801 @@
+/* A tablet: the phone's screens (phone.css) laid out for a large window. Scope: body.mxu.mxu-phone.mxu-tablet, set by
+   movixio-ui.js while the window is more than 600px both ways; half of a tablet's screen is a phone's look again.
+   Upright and sideways are asked by @media (orientation): Lampa's own classes go by a height of 768px.
+   The page's edge is --mxu-side, a row's card --mxu-card (a row always ends with a cut card: there is more). */
+
+body.mxu.mxu-phone.mxu-tablet {
+  --mxu-side: max(24px, min(40px, 3.4vw));
+  --mxu-gap: 14px;
+  --mxu-in-row: 4.7;
+  --mxu-cols: 5;
+  --mxu-t1: 58px;
+  --mxu-t2: 46px;
+  --mxu-t3: 36px;
+  --mxu-card: calc((100vw - var(--mxu-side)) / var(--mxu-in-row) - var(--mxu-gap));
+  /* Lampa writes a size that grows with the window: 10.6px on an upright tablet, 16.2 on a large one that lies */
+  font-size: 12.5px !important;
+}
+
+/* «Размер интерфейса»: a poster more or less in a row */
+body.mxu.mxu-phone.mxu-tablet.size--small {
+  font-size: 11.5px !important;
+  --mxu-in-row: 5.6;
+  --mxu-cols: 6;
+}
+
+body.mxu.mxu-phone.mxu-tablet.size--bigger {
+  font-size: 13.5px !important;
+  --mxu-in-row: 3.8;
+  --mxu-cols: 4;
+}
+
+@media (max-width: 719px) {
+  body.mxu.mxu-phone.mxu-tablet {
+    --mxu-in-row: 3.9;
+    --mxu-cols: 4;
+  }
+
+  body.mxu.mxu-phone.mxu-tablet.size--small {
+    --mxu-in-row: 4.8;
+    --mxu-cols: 5;
+  }
+
+  body.mxu.mxu-phone.mxu-tablet.size--bigger {
+    --mxu-in-row: 3.3;
+    --mxu-cols: 3;
+  }
+}
+
+@media (min-width: 900px) {
+  body.mxu.mxu-phone.mxu-tablet {
+    --mxu-gap: 16px;
+    --mxu-in-row: 5.6;
+    --mxu-cols: 6;
+    --mxu-t1: 66px;
+    --mxu-t2: 52px;
+    --mxu-t3: 40px;
+  }
+
+  body.mxu.mxu-phone.mxu-tablet.size--small {
+    --mxu-in-row: 6.6;
+    --mxu-cols: 7;
+  }
+
+  body.mxu.mxu-phone.mxu-tablet.size--bigger {
+    --mxu-in-row: 4.6;
+    --mxu-cols: 5;
+  }
+}
+
+@media (min-width: 1100px) {
+  body.mxu.mxu-phone.mxu-tablet {
+    --mxu-in-row: 6.4;
+    --mxu-cols: 7;
+  }
+
+  body.mxu.mxu-phone.mxu-tablet.size--small {
+    --mxu-in-row: 7.4;
+    --mxu-cols: 8;
+  }
+
+  body.mxu.mxu-phone.mxu-tablet.size--bigger {
+    --mxu-in-row: 5.4;
+    --mxu-cols: 6;
+  }
+}
+
+/* ------------------------------------------------------------------ header: one line with the sections */
+
+html body.mxu.mxu-phone.mxu-tablet .head__body {
+  height: 68px;
+  padding: 0 var(--mxu-side);
+  gap: 12px;
+}
+
+html body.mxu.mxu-phone.mxu-tablet .mxu-logo {
+  height: 28px;
+}
+
+html body.mxu.mxu-phone.mxu-tablet .head__action,
+html body.mxu.mxu-phone.mxu-tablet .head__backward {
+  width: 44px;
+  height: 44px;
+  flex-basis: 44px;
+  border-radius: 22px;
+}
+
+html body.mxu.mxu-phone.mxu-tablet:not(.mxu-main) .head__title {
+  margin: 0 6px !important;
+  font-size: 20px;
+  line-height: 26px;
+}
+
+/* a long grid's «3 / 43» (pressed, it asks for a page) */
+body.mxu.mxu-phone.mxu-tablet .head__navigator {
+  padding: 9px 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 14px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+body.mxu.mxu-phone.mxu-tablet .head__navigator:empty {
+  display: none;
+}
+
+/* the header lies over the sections and takes only what is pressed in it */
+body.mxu.mxu-phone.mxu-tablet.mxu-main .head,
+body.mxu.mxu-phone.mxu-tablet.mxu-main .head .head__body,
+body.mxu.mxu-phone.mxu-tablet.mxu-main .head .head__actions {
+  pointer-events: none;
+}
+
+body.mxu.mxu-phone.mxu-tablet.mxu-main .head .mxu-logo,
+body.mxu.mxu-phone.mxu-tablet.mxu-main .head .head__action {
+  pointer-events: auto;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-cats {
+  top: calc(var(--mxu-head-h, 68px) - 54px);
+  left: calc(var(--mxu-side) + 148px);
+  right: calc(var(--mxu-side) + 104px);
+  gap: 2px;
+  padding: 0;
+}
+
+/* a third button in the header: the bell with news */
+body.mxu.mxu-phone.mxu-tablet:has(.head .notice--icon.active) .mxu-cats {
+  right: calc(var(--mxu-side) + 160px);
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-cat {
+  padding: 0 10px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-cat.is-on {
+  padding: 0 14px;
+}
+
+/* the five sections fit an iPad mini; where they do not, the last one fades out and is reached by a swipe */
+@media (max-width: 799px) {
+  body.mxu.mxu-phone.mxu-tablet .mxu-cats {
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent);
+  }
+}
+
+@media (max-width: 719px) {
+  body.mxu.mxu-phone.mxu-tablet .mxu-cat {
+    padding: 0 8px;
+    font-size: 14px;
+  }
+
+  body.mxu.mxu-phone.mxu-tablet .mxu-cat.is-on {
+    padding: 0 12px;
+  }
+}
+
+/* ------------------------------------------------------------------ the tab bar: a pill in the middle */
+
+/* a window lower than 768px that lies (an iPad under Safari's bars): Lampa takes the bar's width off every page */
+body.mxu.mxu-phone.mxu-tablet .navigation-bar,
+body.mxu.mxu-phone.mxu-tablet .navigation-bar.mxu-tabbar,
+body.mxu.mxu-phone.mxu-tablet .navigation-bar.mx-tabbar {
+  right: auto;
+  width: 0;
+  padding: 0;
+}
+
+body.mxu.mxu-phone.mxu-tablet.orientation--portrait .navigation-bar .navigation-bar__body.mxu-tabs,
+body.mxu.mxu-phone.mxu-tablet.orientation--portrait .navigation-bar .navigation-bar__body.mxd-tabs {
+  left: 50%;
+  right: auto;
+  width: 480px;
+  margin-left: -240px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-tab__label,
+body.mxu.mxu-phone.mxu-tablet .mxd-tab__label {
+  font-size: 12px;
+}
+
+/* ------------------------------------------------------------------ the banner */
+
+body.mxu.mxu-phone.mxu-tablet .mxu-hero {
+  height: min(62vh, 96vw);
+  min-height: 500px;
+  margin-bottom: 24px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-slide__img {
+  object-position: 50% 20%;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-slide__body {
+  left: var(--mxu-side);
+  right: auto;
+  bottom: 36px;
+  width: min(660px, calc(100% - 2 * var(--mxu-side)));
+  gap: 14px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-slide__title,
+body.mxu.mxu-phone.mxu-tablet .full-start-new__title {
+  font-size: var(--mxu-t1);
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-slide__title.is-long,
+body.mxu.mxu-phone.mxu-tablet .full-start-new__title.mxu-long {
+  font-size: var(--mxu-t2);
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-slide__title.is-longer,
+body.mxu.mxu-phone.mxu-tablet .full-start-new__title.mxu-longer {
+  font-size: var(--mxu-t3);
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-slide__meta {
+  font-size: 16px;
+  line-height: 22px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-slide__descr {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--mxu-soft);
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-slide__actions {
+  width: auto;
+  gap: 12px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-btn--play {
+  flex: 0 0 auto;
+  min-width: 220px;
+  height: 54px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-btn--icon {
+  flex-basis: 54px;
+  width: 54px;
+  height: 54px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-dots {
+  left: auto;
+  right: var(--mxu-side);
+  bottom: 61px;
+}
+
+/* ------------------------------------------------------------------ rows and cards */
+
+body.mxu.mxu-phone.mxu-tablet .items-line {
+  padding-bottom: 34px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .items-line__head {
+  padding: 0 var(--mxu-side);
+  margin-bottom: 14px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .items-line__title,
+body.mxu.mxu-phone.mxu-tablet .mxu-section__title,
+body.mxu.mxu-phone.mxu-tablet .mxu-genres__title,
+body.mxu.mxu-phone.mxu-tablet .mxu-sechead__title {
+  font-size: 24px;
+  line-height: 30px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .items-line__more::before {
+  font-size: 15px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .activity .items-line .scroll--horizontal > .scroll__content,
+body.mxu.mxu-phone.mxu-tablet .search__results .items-line .scroll--horizontal > .scroll__content {
+  padding-left: var(--mxu-side);
+  padding-right: var(--mxu-side);
+}
+
+body.mxu.mxu-phone.mxu-tablet .items-line .card:not(.card--wide):not(.card--collection) {
+  width: var(--mxu-card);
+}
+
+body.mxu.mxu-phone.mxu-tablet .items-line .mapping--line > *:not(:first-child) {
+  margin-left: var(--mxu-gap);
+}
+
+body.mxu.mxu-phone.mxu-tablet .card__title {
+  font-size: 15px;
+  line-height: 20px;
+  max-height: 60px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .card__age {
+  font-size: 14px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .card__quality,
+body.mxu.mxu-phone.mxu-tablet .card__type {
+  font-size: 11px;
+}
+
+/* the week's top ten */
+body.mxu.mxu-phone.mxu-tablet .mxu-line--top .card {
+  width: calc(var(--mxu-card) + 66px) !important;
+  padding-left: 80px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-line--top .card::before {
+  font-size: 176px;
+  bottom: -24px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-section {
+  padding: 0 var(--mxu-side) 34px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-section__head {
+  margin-bottom: 14px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-collections__grid,
+body.mxu.mxu-phone.mxu-tablet .mxu-genres__grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--mxu-gap);
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-collections .mxu-tile,
+body.mxu.mxu-phone.mxu-tablet .mxu-genres .mxu-tile {
+  height: 112px;
+}
+
+/* a grid of posters */
+body.mxu.mxu-phone.mxu-tablet .activity .mapping--grid {
+  padding-left: calc(var(--mxu-side) - var(--mxu-gap) / 2);
+  padding-right: calc(var(--mxu-side) - var(--mxu-gap) / 2);
+}
+
+body.mxu.mxu-phone.mxu-tablet .mapping--grid.cols--6 > * {
+  width: calc(100% / var(--mxu-cols));
+  padding: 0 calc(var(--mxu-gap) / 2) 22px;
+}
+
+/* ------------------------------------------------------------------ settings: a column in the middle */
+
+body.mxu.mxu-phone.mxu-tablet .settings__body .scroll__content {
+  padding-left: max(8px, calc(50vw - 340px));
+  padding-right: max(8px, calc(50vw - 340px));
+}
+
+body.mxu.mxu-phone.mxu-tablet .settings.mxu-folder .settings__head {
+  padding: 0 max(8px, calc(50vw - 332px)) !important;
+}
+
+/* ------------------------------------------------------------------ the picker, our sheets, Lampa's windows */
+
+body.mxu.mxu-phone.mxu-tablet .selectbox__content {
+  top: 50% !important;
+  bottom: auto !important;
+  left: 50% !important;
+  right: auto !important;
+  width: 520px !important;
+  max-height: min(82vh, 760px) !important;
+  padding: 20px 20px 22px;
+  border-radius: 28px !important;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -48%) !important;
+  transition: transform 0.24s var(--mxu-ease), opacity 0.2s, visibility 0s 0.24s;
+}
+
+body.mxu.mxu-phone.mxu-tablet.selectbox--open .selectbox__content {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, -50%) !important;
+  transition-delay: 0s;
+}
+
+body.mxu.mxu-phone.mxu-tablet .selectbox__head {
+  padding: 0 !important;
+}
+
+body.mxu.mxu-phone.mxu-tablet .selectbox__head::before,
+body.mxu.mxu-phone.mxu-tablet .mxu-sheet__handle {
+  display: none;
+}
+
+body.mxu.mxu-phone.mxu-tablet .selectbox__title {
+  font-size: 20px !important;
+}
+
+body.mxu.mxu-phone.mxu-tablet .selectbox__body > .scroll {
+  max-height: calc(min(82vh, 760px) - 104px);
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+body.mxu.mxu-phone.mxu-tablet .selectbox__body > .scroll > .scroll__content {
+  padding: 4px 0;
+}
+
+/* Lampa's tail after every scrolled list: a window ends with its own edge */
+body.mxu.mxu-phone.mxu-tablet .selectbox__body > .scroll > .scroll__content > .scroll__body::after,
+body.mxu.mxu-phone.mxu-tablet .modal__body > .scroll > .scroll__content > .scroll__body::after {
+  display: none;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-sheet {
+  align-items: center;
+  justify-content: center;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-sheet__box {
+  width: 520px;
+  box-sizing: border-box;
+  padding: 24px;
+  border-radius: 28px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .modal:not(.modal--full) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5, 4, 8, 0.62);
+}
+
+body.mxu.mxu-phone.mxu-tablet .modal:not(.modal--full) .modal__content {
+  display: flex;
+  flex-direction: column;
+  width: 560px;
+  max-width: 100%;
+  max-height: 100%;
+  margin: 0;
+  padding: 24px;
+  box-sizing: border-box;
+  border-radius: 28px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .noty {
+  left: calc(50% - 240px);
+  right: calc(50% - 240px);
+  bottom: calc(102px + env(safe-area-inset-bottom, 0px));
+}
+
+/* the text of a window: its own room is enough */
+body.mxu.mxu-phone.mxu-tablet .modal:not(.modal--full) .modal__head {
+  margin-bottom: 14px;
+}
+
+/* as high as its words, and a list that scrolls when the screen is lower (Lampa counts it from a window at the top) */
+body.mxu.mxu-phone.mxu-tablet .modal:not(.modal--full) .modal__body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+body.mxu.mxu-phone.mxu-tablet .modal:not(.modal--full) .modal__body > .scroll {
+  min-height: 0;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+body.mxu.mxu-phone.mxu-tablet .modal:not(.modal--full) .modal__body > .scroll > .scroll__content {
+  padding: 0;
+  max-height: none !important;
+}
+
+body.mxu.mxu-phone.mxu-tablet .modal__footer {
+  padding-top: 4px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .modal .simple-button {
+  margin-right: 0;
+  justify-content: center;
+}
+
+/* auto-search's window: words as large as the other ones here, on the window's own edge */
+body.mxu.mxu-phone.mxu-tablet .mxa-wait {
+  padding: 4px 0 8px;
+  font-size: 16px;
+}
+
+/* ------------------------------------------------------------------ the downloads (player-ui): a column, a window */
+
+body.mxu.mxu-phone.mxu-tablet .mxd-page {
+  box-sizing: border-box;
+  max-width: 760px;
+  padding: 36px 20px 130px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxd-page .mxd-hero {
+  aspect-ratio: auto;
+  height: min(50vh, 400px);
+  margin: 0;
+  border-radius: 20px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxd-page .mxd-play {
+  flex: 0 0 auto;
+  min-width: 260px;
+  padding: 0 28px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxd-sheet {
+  box-sizing: border-box;
+  max-width: 520px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxd-sheet__grip {
+  visibility: hidden;
+}
+
+/* ------------------------------------------------------------------ search */
+
+body.mxu.mxu-phone.mxu-tablet .search .head-backward {
+  padding-left: var(--mxu-side);
+  padding-top: calc(20px + env(safe-area-inset-top, 0px));
+}
+
+body.mxu.mxu-phone.mxu-tablet .search .head-backward__title,
+body.mxu.mxu-phone.mxu-tablet .mxu-more__title {
+  font-size: 34px;
+  line-height: 42px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .search__body {
+  padding: 16px var(--mxu-side) 120px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .search .simple-keyboard-input {
+  height: 52px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .search__sources,
+body.mxu.mxu-phone.mxu-tablet .search__results {
+  margin-left: calc(-1 * var(--mxu-side));
+  margin-right: calc(-1 * var(--mxu-side));
+}
+
+body.mxu.mxu-phone.mxu-tablet .search__sources .scroll__content {
+  padding: 0 var(--mxu-side) !important;
+}
+
+/* ------------------------------------------------------------------ a title's page: upright the picture is on top */
+
+body.mxu.mxu-phone.mxu-tablet .full-start__background {
+  display: none;
+}
+
+body.mxu.mxu-phone.mxu-tablet .full-start-new {
+  position: relative;
+  padding: 0 0 34px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .full-start-new__body {
+  display: block;
+}
+
+body.mxu.mxu-phone.mxu-tablet .full-start-new__left {
+  width: auto;
+  margin: 0;
+}
+
+body.mxu.mxu-phone.mxu-tablet .full-start-new__poster {
+  height: min(50vh, 72vw);
+}
+
+body.mxu.mxu-phone.mxu-tablet .full-start-new__right {
+  margin: -170px 0 0;
+  padding: 0 var(--mxu-side) !important;
+  background: linear-gradient(180deg, rgba(9, 8, 13, 0) 0, #09080d 166px) !important;
+}
+
+body.mxu.mxu-phone.mxu-tablet .full-start-new__title {
+  max-width: 720px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-fsub {
+  font-size: 16px;
+  line-height: 22px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .full-start__rate > div:not(:first-child) {
+  font-size: 11.5px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .full-start-new__buttons {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .full-start-new__buttons > .full-start__button {
+  flex: 0 0 72px;
+  font-size: 13px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .full-start-new__buttons > .full-start__button > svg {
+  width: 54px;
+  height: 54px;
+  padding: 15px;
+  border-radius: 27px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .full-start-new__buttons > .full-start__button.button--play {
+  flex: 0 0 auto;
+  min-width: 260px;
+  height: 54px;
+  margin-right: 8px !important;
+  padding: 0 28px;
+  font-size: 17px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .full-descr {
+  padding-left: var(--mxu-side);
+  padding-right: var(--mxu-side);
+}
+
+/* whole: Lampa cuts it at 41% of the window's height and dims its last fifth, however short it is */
+body.mxu.mxu-phone.mxu-tablet .full-descr__text {
+  max-width: 720px;
+  max-height: none;
+  font-size: 17px;
+  line-height: 26px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* a season's episodes */
+body.mxu.mxu-phone.mxu-tablet .full-episode--small {
+  width: calc(var(--mxu-card) * 1.5);
+}
+
+/* ------------------------------------------------------------------ a film on its way */
+
+body.mxu.mxu-phone.mxu-tablet .media-loading {
+  font-size: 18px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .media-loading__title {
+  font-size: var(--mxu-t3);
+}
+
+body.mxu.mxu-phone.mxu-tablet .media-loading__logo {
+  max-width: 480px;
+  max-height: 180px;
+}
+
+/* ------------------------------------------------------------------ the releases: upright the list has the whole width */
+
+body.mxu.mxu-phone.mxu-tablet .explorer__card {
+  padding-left: var(--mxu-side);
+}
+
+body.mxu.mxu-phone.mxu-tablet .explorer__files-head {
+  padding-left: var(--mxu-side);
+  padding-right: var(--mxu-side);
+}
+
+body.mxu.mxu-phone.mxu-tablet .explorer-list,
+body.mxu.mxu-phone.mxu-tablet .explorer__files .torrent-list {
+  padding-left: var(--mxu-side);
+  padding-right: var(--mxu-side);
+}
+
+@media (orientation: portrait) {
+  body.mxu.mxu-phone.mxu-tablet .explorer__left {
+    display: none;
+  }
+
+  body.mxu.mxu-phone.mxu-tablet .explorer__files {
+    width: 100%;
+  }
+}
+
+/* sideways: the words on the left, the picture melts into the room from the right */
+@media (orientation: landscape) {
+  body.mxu.mxu-phone.mxu-tablet .mxu-hero {
+    height: min(76vh, 56vw);
+  }
+
+  body.mxu.mxu-phone.mxu-tablet .mxu-slide__shade {
+    background:
+      linear-gradient(90deg, rgba(9, 8, 13, 0.92) 0%, rgba(9, 8, 13, 0.6) 34%, rgba(9, 8, 13, 0) 66%),
+      linear-gradient(180deg, rgba(9, 8, 13, 0.6) 0%, rgba(9, 8, 13, 0) 22%, rgba(9, 8, 13, 0) 56%, #09080d calc(100% - 4px));
+  }
+
+  body.mxu.mxu-phone.mxu-tablet .mxu-slide__body {
+    width: min(560px, 50%);
+  }
+
+  body.mxu.mxu-phone.mxu-tablet .mxu-slide__descr {
+    -webkit-line-clamp: 3;
+  }
+
+  body.mxu.mxu-phone.mxu-tablet .full-start-new {
+    min-height: min(68vh, 52vw);
+    display: flex;
+    align-items: flex-end;
+  }
+
+  body.mxu.mxu-phone.mxu-tablet .full-start-new__left {
+    position: absolute;
+    top: 0;
+    left: 24%;
+    right: 0;
+    bottom: 0;
+  }
+
+  body.mxu.mxu-phone.mxu-tablet .full-start-new__poster {
+    height: 100%;
+  }
+
+  body.mxu.mxu-phone.mxu-tablet .full-start-new__poster::after {
+    background:
+      linear-gradient(90deg, #09080d 0%, rgba(9, 8, 13, 0.7) 22%, rgba(9, 8, 13, 0) 60%),
+      linear-gradient(180deg, rgba(9, 8, 13, 0.5) 0%, rgba(9, 8, 13, 0) 22%, rgba(9, 8, 13, 0) 60%, #09080d calc(100% - 4px));
+  }
+
+  body.mxu.mxu-phone.mxu-tablet .full-start-new__right {
+    margin: 0;
+    background: none !important;
+  }
+
+  body.mxu.mxu-phone.mxu-tablet .full-start-new__title {
+    max-width: 640px;
+  }
+}
+
+/* a low window that lies (a browser with its bars on a tablet of 800px): the banner's words keep clear of the header */
+@media (orientation: landscape) and (max-height: 719px) {
+  body.mxu.mxu-phone.mxu-tablet {
+    --mxu-t1: 50px;
+    --mxu-t2: 42px;
+    --mxu-t3: 34px;
+  }
+
+  body.mxu.mxu-phone.mxu-tablet .mxu-slide__descr {
+    -webkit-line-clamp: 2;
+  }
+}
+
+/* half of a tablet's screen, 481 to 600px wide: the phone's look, whose title page and windows lean on Lampa's rules
+   for 480px */
+@media (min-width: 481px) {
+  body.mxu.mxu-phone.orientation--portrait:not(.mxu-tablet) .full-start-new__body {
+    display: block;
+  }
+
+  body.mxu.mxu-phone.orientation--portrait:not(.mxu-tablet) .full-start-new__left {
+    width: auto;
+    margin: -1.5em;
+  }
+
+  body.mxu.mxu-phone.orientation--portrait:not(.mxu-tablet) .full-start-new__right {
+    margin-left: -1.5em;
+    margin-right: -1.5em;
+  }
+
+  body.mxu.mxu-phone.orientation--portrait:not(.mxu-tablet) .modal:not(.modal--full) .modal__content {
+    position: fixed;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    max-width: 100%;
+    border-radius: 2em 2em 0 0;
+  }
+
+  /* Lampa counts the room under the window's top edge, as if the window hung there */
+  body.mxu.mxu-phone.orientation--portrait:not(.mxu-tablet) .modal:not(.modal--full) .modal__body > .scroll > .scroll__content {
+    max-height: 60vh !important;
+  }
+}

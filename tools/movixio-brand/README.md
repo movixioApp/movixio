@@ -16,7 +16,20 @@ node sheet.mjs out.html                  # a page with the whole set, to look at
   only for «now / new / playing».
 - `map.mjs`: which of Lampa's drawings gets which icon. Sprite symbols by their id, inline ones by a checksum of the
   drawing. `null` = left as it is.
-- `start/`: the start screen (the same as in the Android and home-screen apps).
+- `start/`: the cover a viewer sees until the site is ready (`welcome.html`, `brand.css`) and its handler, `boot.js`:
+  the cover opens when Movixio's look has drawn its first screen, not by a timer; a part that did not come is asked for
+  again, then the viewer gets «Попробовать ещё раз». `window.MxBoot.wait()` says the look runs, `.ready()` opens the
+  cover, `.plain()` says the look is not coming (a site without it, an old browser), so Lampa shows as it is.
+
+`apply.mjs` also takes `dash.js` out of what Lampa loads at every start: only an MPEG-DASH film (`.mpd`) needs it, and it
+is asked for with the first one.
+
+`test/boot.mjs` walks the way in (a first visit, a slow or a broken network, a site without the look, phone, PC, TV) with
+the local files over a running site:
+
+```sh
+PLAYWRIGHT=<…/node_modules/playwright> node test/boot.mjs <lampa-main after apply.mjs> [name] [--shots=<dir>]
+```
 
 The image build runs `apply.mjs --strict`. When a new version of Lampa brings a drawing `map.mjs` does not know, the
 build stops and prints it: add a line to `map.mjs` (and an icon, if none fits).

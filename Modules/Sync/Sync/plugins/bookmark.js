@@ -1,6 +1,14 @@
 (function(){
     'use strict';
 
+    // The viewer's language: tools/i18n/i18n.js, on our page before any plugin. A Lampa without it reads the Russian text.
+    function T(s, v) {
+      if (window.MxT) return window.MxT.T(s, v);
+      s = s.split('##')[0];
+      for (var k in v) s = s.split('{' + k + '}').join(v[k]);
+      return s;
+    }
+
     function whenReady(callback) {
       if (typeof window === 'undefined') return;
 
@@ -44,7 +52,9 @@
                 xhr.onreadystatechange = function(){
                     if (xhr.readyState === 4){
                         if (callback) callback(xhr.status, xhr.responseText);
+						// i18n-off: the event's name has a Russian letter in it
 						Lampa.Listener.send('lampac', {name: 'bookmark_importСompleted', value: body, path: path});
+						// i18n-on
                     }
                 };
                 xhr.onerror = function(){
@@ -152,19 +162,174 @@
         }
 
 
-        var _rowDirty = false;
+        // «Продолжить просмотр» of an open page follows the history IN PLACE. It used to rebuild the whole page
+        // (Lampa.Activity.refresh) after every title watched, after every start (the /list answer) and on every
+        // return to the tab after ten minutes: the page blinked, loaded again and lost the place on it.
+        var ROW = 'lampac_continue_all';
 
-        // Re-render the on-screen "Продолжить просмотр" line. The main/category screen builds that line
-        // once from Favorite.history; new watches (and freshly pulled history) update the data but not the
-        // already-rendered line — so rebuild the active screen when it is main/category.
-        function refreshContinueRow() {
+        /** The section an open page is: 'movie', 'tv' or 'anime' (Lampa's own names); the main page: ''. */
+        function sectionOf(params, screen) {
+          var url = screen === 'category' && params ? params.url : '';
+          return url === 'movie' || url === 'tv' || url === 'anime' ? url : '';
+        }
+
+        /** Does a title belong to a section? Lampa's own rule: a series from Japan is anime, not a series. */
+        function belongs(card, section) {
+          if (!section) return true;
+          var serial = !!(card.number_of_seasons || card.first_air_date);
+          if (section === 'movie') return !serial;
+          var name = String(card.original_name || card.name || '');
+          var japan = card.original_language === 'ja' || (Lampa.Utils.containsJapanese ? Lampa.Utils.containsJapanese(name) : /[\u3040-\u30ff]/.test(name));
+          return serial && japan === (section === 'anime');
+        }
+
+        /** What the row shows: everything in the history that is neither finished nor thrown away; in a section, what
+         *  belongs to it. */
+        function continueCards(section) {
+          var history = Lampa.Favorite.get({ type: 'history' }) || [];
+          var out = {};
+          ['viewed', 'thrown'].forEach(function (type) {
+            (Lampa.Favorite.get({ type: type }) || []).forEach(function (c) { if (c) out[c.id] = true; });
+          });
+          return history.filter(function (c) { return c && c.id && !out[c.id] && belongs(c, section); }).slice(0, 20);
+        }
+
+        function rowLine(page) {
+          for (var i = 0; i < page.items.length; i++) {
+            if (page.items[i] && page.items[i].data && page.items[i].data.lampac_continue) return page.items[i];
+          }
+          return null;
+        }
+
+        function node(item) {
+          return item && item.render ? item.render(true) : null;
+        }
+
+        /** Changes the page above what is on the screen without moving it: `change` adds or removes a row at `at`. */
+        function keepPlace(page, at, change) {
+          var html = page.scroll.render(true);
+          var above = at && at.getBoundingClientRect().top < html.getBoundingClientRect().top;
+          if (!above || !page.scroll.shift) return change();
+          // the row under it, which stays: how far it moved is how far to scroll
+          var next = at.nextElementSibling || at;
+          var was = next.getBoundingClientRect().top;
+          html.style.overflowAnchor = 'none'; // the browser's own correction would add to ours
+          change();
+          var moved = next.getBoundingClientRect().top - was;
+          if (moved) page.scroll.shift(moved);
+          setTimeout(function () { html.style.overflowAnchor = ''; }, 300);
+        }
+
+        /** The cards of the row: those that stay are moved, not drawn again. */
+        function fillRow(page, line, cards) {
+          var body = line.scroll.body(true);
+          var had = {};
+          var tail = []; // Lampa's «ещё», if the row has one
+          line.items.forEach(function (item) {
+            if (item.data && item.data.id) had[item.data.id] = item;
+            else tail.push(item);
+          });
+          var shown = Math.min(cards.length, Math.max(line.view || 0, line.items.length - tail.length, 1));
+          var next = [];
+          line.data.results = cards;
+          cards.slice(0, shown).forEach(function (card) {
+            var item = had[card.id];
+            if (item) delete had[card.id];
+            else {
+              var count = line.items.length;
+              line.emit('createAndAppend', card);
+              item = line.items.length > count ? line.items.pop() : null;
+            }
+            if (item) next.push(item);
+          });
+          Object.keys(had).forEach(function (id) { had[id].destroy(); });
+          next = next.concat(tail);
+          line.items.length = 0;
+          next.forEach(function (item, i) {
+            line.items.push(item);
+            if (body.children[i] !== node(item)) body.insertBefore(node(item), body.children[i] || null);
+          });
+          // the row opens at its newest card; a remote that stands on a card of it now stays on that card
+          var at = 0;
+          if (Lampa.Controller.own(line)) line.items.forEach(function (item, i) { if (node(item) === line.last) at = i; });
+          line.active = at;
+          line.last = node(line.items[at]);
+          if (at) line.scroll.update(line.last, !(line.params.items && line.params.items.align_left));
+          else line.scroll.reset();
+          Lampa.Layer.visible(line.scroll.render(true));
+          // a remote stands on this row: its set of cards is new
+          if (Lampa.Controller.own(line)) line.toggle();
+        }
+
+        function dropRow(page, line) {
+          var i = page.items.indexOf(line);
+          var own = Lampa.Controller.own(line);
+          keepPlace(page, node(line), function () {
+            page.items.splice(i, 1);
+            line.destroy();
+          });
+          if (page.active > i || page.active >= page.items.length) page.active = Math.max(0, page.active - 1);
+          if (own && page.items[page.active]) page.items[page.active].toggle();
+        }
+
+        /** Where the row stands: first, or where the viewer put it (Lampa's editor of the main page). -1: hidden. */
+        function rowPlace(screen) {
+          if (!Lampa.Storage.get('content_rows_' + ROW, 'true')) return -1;
+          if (screen !== 'main') return 0;
+          var place = 0;
+          var all = Lampa.Storage.get('content_rows_main_order', '{}') || {};
+          Object.keys(all).forEach(function (profile) {
+            var one = all[profile] || {};
+            if ((one.hidden || []).indexOf(ROW) >= 0) place = -1;
+            else if (place >= 0) place = Math.max(place, (one.order || []).indexOf(ROW));
+          });
+          return place;
+        }
+
+        /** The first title ever watched: the page was built without the row. */
+        function addRow(page, act, cards) {
+          if (act.genres || act.keywords) return; // Lampa puts no rows of ours there
+          var place = rowPlace(act.component);
+          if (place < 0 || place >= page.items.length) return; // hidden, or its turn has not come yet
+          var after = node(page.items[place]);
+          var count = page.items.length;
+          var keep = page.fragment;
+          page.fragment = document.createDocumentFragment();
+          page.emit('createAndAppend', { results: cards, title: T('Продолжить просмотр'), lampac_continue: true });
+          var box = page.fragment;
+          page.fragment = keep;
+          if (page.items.length === count) return;
+          page.items.splice(place, 0, page.items.pop());
+          if (page.active >= place) page.active++;
+          keepPlace(page, after, function () { after.parentNode.insertBefore(box, after); });
+          Lampa.Layer.visible(page.scroll.render(true));
+        }
+
+        var rowWaits = false;
+
+        function playerOpened() {
+          try { return !!(Lampa.Player.opened && Lampa.Player.opened()); } catch (e) { return false; }
+        }
+
+        /** Brings the row of the open page (the main one or a section) in line with the history. */
+        function syncRow() {
           try {
             var act = Lampa.Activity.active && Lampa.Activity.active();
-            if (act && (act.component === 'main' || act.component === 'category')) {
-              _rowDirty = false;
-              setTimeout(function () { try { Lampa.Activity.refresh(); } catch (e) {} }, 300);
+            if (!act || !act.activity || (act.component !== 'main' && act.component !== 'category')) return;
+            var page = act.activity.component;
+            if (!page || !page.items || !page.scroll || typeof page.emit !== 'function') return; // an old Lampa: with the next page
+            rowWaits = !page.items.length; // not built yet: after its first rows
+            if (rowWaits) return;
+            var line = rowLine(page);
+            var cards = continueCards(sectionOf(act, act.component));
+            if (!line) {
+              if (cards.length) addRow(page, act, cards);
+              return;
             }
-          } catch (e) {}
+            var ids = function (list) { return (list || []).map(function (c) { return c.id; }).join(); };
+            if (!cards.length) dropRow(page, line);
+            else if (ids(cards) !== ids(line.data.results)) fillRow(page, line, cards);
+          } catch (e) { console.log('Bookmark', 'row:', e.message); }
         }
 
         function applyBookmarks(data) {
@@ -206,7 +371,7 @@
           Lampa.Storage.set('favorite', data);
           if (Lampa.Favorite.read) Lampa.Favorite.read(true);
           else Lampa.Favorite.init();
-          refreshContinueRow();
+          if (!playerOpened()) syncRow();
         }
 
         function sendAdd(action, event){
@@ -257,23 +422,31 @@
             if (!favorite || !favorite.listener || !favorite.listener.follow) return;
 
             favorite.listener.follow('add', function(event){
-                _rowDirty = true;
                 if (event.card.received != true) sendNew(event);
             });
 
             favorite.listener.follow('added', function(event){
-                _rowDirty = true;
                 if (event.card.received != true) sendAdded(event);
             });
 
             favorite.listener.follow('remove', function(event){
-                _rowDirty = true;
                 if (event.card.received != true) sendRemove(event);
             });
 
-            // Returning to main/category after watching → rebuild so the new item shows without a reload.
+            // Back on the page: the row is right before the page is drawn. (A change made on the page itself, such as
+            // «Убрать из ряда», waits for this too: the card stays under the hand that pressed it.)
             Lampa.Listener.follow('activity', function(e){
-                if (e.type === 'start' && _rowDirty) refreshContinueRow();
+                if (e.type === 'start') syncRow();
+            });
+            Lampa.Listener.follow('line', function(e){
+                if (rowWaits && e.type === 'create') {
+                    rowWaits = false;
+                    setTimeout(syncRow, 0);
+                }
+            });
+            // Played from the page itself («Смотреть» of its banner): the page never left
+            if (Lampa.Player && Lampa.Player.listener) Lampa.Player.listener.follow('destroy', function(){
+                setTimeout(syncRow, 0);
             });
         }
 
@@ -297,22 +470,15 @@
             try { Lampa.Storage.set('content_rows_continue_watch', 'false'); } catch (e) {}
 
             Lampa.ContentRows.add({
-              name: 'lampac_continue_all',
-              title: 'Продолжить просмотр',
+              name: ROW,
+              title: T('Продолжить просмотр'),
               index: 0,
               screen: ['main', 'category'],
               call: function (params, screen) {
                 try {
-                  var history = Lampa.Favorite.get({ type: 'history' }) || [];
-                  var viewed = Lampa.Favorite.get({ type: 'viewed' }) || [];
-                  var thrown = Lampa.Favorite.get({ type: 'thrown' }) || [];
-                  var results = history.filter(function (e) {
-                    return e && e.id &&
-                      !viewed.find(function (v) { return v.id == e.id; }) &&
-                      !thrown.find(function (t) { return t.id == e.id; });
-                  }).slice(0, 20);
-                  if (!results.length) return;
-                  return function (call) { call({ results: results, title: 'Продолжить просмотр' }); };
+                  var section = sectionOf(params, screen);
+                  if (!continueCards(section).length) return;
+                  return function (call) { call({ results: continueCards(section), title: T('Продолжить просмотр'), lampac_continue: true }); };
                 } catch (e) { return; }
               }
             });
