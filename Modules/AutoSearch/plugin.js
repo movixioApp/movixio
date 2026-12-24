@@ -17,8 +17,11 @@
  *    «Дорожки» change it. After a choice by hand the person is asked, as before.
  *  - «Назад» in the player: the card (Lampa's file list behind the player was never seen, it is closed too).
  *  - The player's «Серии» (tools/player-ui) list every season and episode of the series, not just the release's files
- *    («Автопоиск в списке серий», on by default): an episode the playing release lacks closes the player and plays
- *    the way «Смотреть» does for it (fromPlayer).
+ *    («Автопоиск в списке серий», on by default): an episode the playing release lacks is found, opened in TorrServer
+ *    and checked while the player stays open over the paused picture; then the video changes the way it does between
+ *    two episodes of one release (hopEpisode). The next episode after a release's last one goes the same way.
+ *  - A video that is lost while it plays (the release died, TorrServer let it go, 404): the same release is added again
+ *    and goes on from the same second, then the next checked one does; three times at most (rescue).
  *  - Settings → «Автопоиск»: off = everything opens the old way; which voice to look for first; the full list.
  *
  * ES5; every step is guarded: a failure here must never stop Lampa. */
@@ -785,22 +788,11 @@
     var token = Math.random();
     run = { token: token, card: card, key: v.key || p.key, stream: stream, ep: p.ep, until: Date.now() + PICK_TTL, retries: retries || 0, view: v };
     session = newSession(card, v.key || p.key, p.ep, v, stream.hash);
+    session.retries = retries || 0;
     keepRelease(card, stream.hash);
-    var release = {
-      title: stream.title || titleOf(card),
-      Title: stream.title || '',
-      MagnetUri: stream.magnet,
-      Link: '',
-      poster: posterOf(card),
-      Tracker: stream.tracker || '',
-      Size: stream.size || 0,
-      Seeders: stream.seeders || 0
-    };
+    var release = releaseOf(card, stream);
     document.body.classList.add('mxa-auto');
-    // the same as a press in Lampa's release list (src/watch.js of movixio-ui remembers the release from it)
-    try {
-      Lampa.Listener.send('torrent', { type: 'onenter', element: release, item: null, mx_auto: true });
-    } catch (e) { /* no listener */ }
+    tellRelease(card, release);
     Lampa.Torrent.start(release, card);
     // no «loading» window: TorrServer is not set up (Lampa says how) or Android handed it to its own torrent app
     if (!decorate(card, stream, token)) finish();
@@ -814,6 +806,27 @@
         if (s.hash) menu();
       });
     }
+  }
+
+  /** The release the way Lampa's own list has it. */
+  function releaseOf(card, stream) {
+    return {
+      title: stream.title || titleOf(card),
+      Title: stream.title || '',
+      MagnetUri: stream.magnet,
+      Link: '',
+      poster: posterOf(card),
+      Tracker: stream.tracker || '',
+      Size: stream.size || 0,
+      Seeders: stream.seeders || 0
+    };
+  }
+
+  /** The same as a press in Lampa's release list: src/watch.js of movixio-ui remembers the release from it. */
+  function tellRelease(card, release) {
+    try {
+      Lampa.Listener.send('torrent', { type: 'onenter', element: release, item: null, card: card, mx_auto: true });
+    } catch (e) { /* no listener */ }
   }
 
   /** Lampa's empty «loading» window while TorrServer opens the release: what is opening and how long it takes. */
@@ -881,30 +894,34 @@
         if (c && c.name === 'modal') Lampa.Controller.back();
         else Lampa.Modal.close();
       } catch (e) { /* closed */ }
-      var last = r.retries >= 2;
-      var p = page && page.card.id === r.card.id ? page : null;
-      if (!p) {
-        stopPage();
-        p = page = newPage(r.card);
-      }
-      if (!p.ep) p.ep = r.ep;
-      p.view = null;
-      renderChip();
-      Lampa.Noty.show(last ? T('Раздача не открылась. Удерживайте «Смотреть», чтобы выбрать другую вручную') :
-        nohash ? T('Раздача не ответила — включаем следующую') : T('Раздача не отдала список файлов — включаем следующую'));
-      // the server drops it either way: the next «Смотреть» does not open the same dead release
-      api('fail', { key: r.key, hash: r.stream.hash, e: r.ep ? r.ep.e : '' }, function (v) {
-        if (page !== p) return;
-        take(p, v);
-        if (last) return follow(p);
-        if (fits(v, isSerial(r.card) ? p.ep : null) && v.pick.hash !== r.stream.hash) return launch(r.card, p, v, v.pick, r.retries + 1);
-        if (working(v)) return wait(r.card, p, playButton(), r.retries + 1, T('Автопоиск · следующая раздача'));
-        Lampa.Controller.toggle('content');
-        manual(playButton(), T('Других подходящих раздач нет — выберите вручную'));
-      }, function () {
-        Lampa.Noty.show(T('Сервер автопоиска не ответил'));
-      }, 10000);
+      nextRelease(r, nohash ? T('Раздача не ответила — включаем следующую') : T('Раздача не отдала список файлов — включаем следующую'));
     }), 0);
+  }
+
+  /** The card is on screen again and its release did not open: the server is told, the next one plays. */
+  function nextRelease(r, note) {
+    var last = r.retries >= 2;
+    var p = page && page.card.id === r.card.id ? page : null;
+    if (!p) {
+      stopPage();
+      p = page = newPage(r.card);
+    }
+    if (!p.ep) p.ep = r.ep;
+    p.view = null;
+    renderChip();
+    Lampa.Noty.show(last ? T('Раздача не открылась. Удерживайте «Смотреть», чтобы выбрать другую вручную') : note);
+    // the server drops it either way: the next «Смотреть» does not open the same dead release
+    api('fail', { key: r.key, hash: r.stream.hash, e: r.ep ? r.ep.e : '' }, function (v) {
+      if (page !== p) return;
+      take(p, v);
+      if (last) return follow(p);
+      if (fits(v, isSerial(r.card) ? p.ep : null) && v.pick.hash !== r.stream.hash) return launch(r.card, p, v, v.pick, r.retries + 1);
+      if (working(v)) return wait(r.card, p, playButton(), r.retries + 1, T('Автопоиск · следующая раздача'));
+      Lampa.Controller.toggle('content');
+      manual(playButton(), T('Других подходящих раздач нет — выберите вручную'));
+    }, function () {
+      Lampa.Noty.show(T('Сервер автопоиска не ответил'));
+    }, 10000);
   }
 
   function finish() {
@@ -1052,6 +1069,7 @@
 
   function onPlayerStart(data) {
     if (!data) return;
+    guardStart(data);
     var s = session;
     if (!s || (page && String(page.card.id) !== String(s.card.id))) s = adopt(data) || s;
     if (!s) return;
@@ -1113,6 +1131,8 @@
   function onPlayerDestroy() {
     if (session && session.timer) clearTimeout(session.timer);
     if (session) session.timer = 0;
+    guardStop();
+    dropHop(); // closed while an episode was being looked for: nothing opens after that
   }
 
   /** The server goes on checking the other releases: the menu takes them as they come. */
@@ -1217,17 +1237,19 @@
     net.silent(Lampa.Torserver.url() + '/torrents', ok, fail, JSON.stringify(body));
   }
 
-  function filesOf(hash, n, ok, fail) {
+  /** The release's files, asked until TorrServer has them; needed() false: nobody waits for them any more. */
+  function filesOf(hash, n, ok, fail, needed) {
+    if (needed && !needed()) return;
     torrents({ action: 'get', hash: hash }, safe(function (json) {
       if (json && json.file_stats && json.file_stats.length) return ok(json.file_stats);
       if (n >= 30) return fail(T('нет списка файлов'));
       setTimeout(safe(function () {
-        filesOf(hash, n + 1, ok, fail);
+        filesOf(hash, n + 1, ok, fail, needed);
       }), 700);
     }), safe(function () {
       if (n >= 30) return fail(T('TorrServer не ответил'));
       setTimeout(safe(function () {
-        filesOf(hash, n + 1, ok, fail);
+        filesOf(hash, n + 1, ok, fail, needed);
       }), 900);
     }));
   }
@@ -1457,6 +1479,658 @@
     return true;
   }
 
+  // ------------------------------------------------------------------ the open player: another release in place
+  //
+  // An episode the playing release lacks (player-ui's «Серии», the one after its last) and a video that is lost: the
+  // player stays, the picture is paused, player-ui says what is going on («Включаем серию», «Восстанавливаем видео»).
+  // The release is found (or the same one added again), opened in TorrServer and its file read a little; only then the
+  // video changes, the way Lampa itself changes episodes (PlayerPlaylist «select»). What went wrong before that leaves
+  // the player as it was. player-ui reads hopState() at every 'mx-auto-hop' event.
+
+  var HOP_SEARCH = 60000; // the search for a release
+  var HOP_OPEN = 45000; // one release: its hash, its files, the first bytes of the file
+  var HOP_TRIES = 3; // releases tried in a row
+  var RESCUE_MAX = 3; // rescues of one video in a row
+  var RESCUE_FRESH = 600000; // a video that played this long after a rescue starts the count again
+  var VIDEO = /\.(mkv|mp4|avi|m4v|mov|ts|m2ts|webm|wmv|flv|mpg|mpeg|vob|ogm|divx)$/i;
+  var SUBS = /\.(srt|vtt|ass|ssa|sub)$/i;
+
+  var hop = null; // { kind: 'episode' | 'rescue', card, ep, at, began, stage: 'search' | 'open' | 'failed', step, … }
+  var saves = { key: '', n: 0, at: 0 };
+
+  function video() {
+    try {
+      return Lampa.PlayerVideo.video() || null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function ourPlayer() {
+    return !!window.lampac_player_ui_active;
+  }
+
+  /** The player is open and plays torrents itself (an external player can't be switched from here). */
+  function inPlayer() {
+    try {
+      if (!Lampa.Player.opened() || !playdata()) return false;
+      var where = Lampa.Storage.field('player_torrent');
+      return !where || where === 'inner' || where === 'lampa' || where === 'ios';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function hopEvent() {
+    try {
+      var e = document.createEvent('Event');
+      e.initEvent('mx-auto-hop', false, false);
+      window.dispatchEvent(e);
+    } catch (x) { /* nobody listens */ }
+  }
+
+  function hopState() {
+    var h = hop;
+    if (!h) return null;
+    return {
+      kind: h.kind,
+      kicker: h.stage === 'failed' ? T('Видео не отвечает') : h.kind === 'rescue' ? T('Восстанавливаем видео') : T('Включаем серию'),
+      title: h.ep ? epText(h.ep) : titleOf(h.card),
+      step: h.step,
+      began: h.began,
+      failed: h.stage === 'failed'
+    };
+  }
+
+  function say(h, step) {
+    if (hop !== h || h.step === step) return;
+    h.step = step;
+    hopEvent();
+  }
+
+  function newHop(kind, card, ep, at) {
+    dropHop();
+    var h = hop = { kind: kind, card: card, ep: ep, at: at || 0, began: Date.now(), until: 0, stage: '', step: '', key: '', view: null,
+      bad: {}, told: {}, tries: 0, silent: 0, resume: false, timer: 0, giveup: null };
+    h.timer = setInterval(safe(function () {
+      if (hop !== h || h.stage === 'failed' || !h.until || Date.now() < h.until) return;
+      if (h.stage === 'open') hopBad(h, h.hash);
+      else hopFail(h, T('Автопоиск не успел найти раздачу'));
+    }), 1000);
+    return h;
+  }
+
+  function dropHop() {
+    var h = hop;
+    if (!h) return;
+    hop = null;
+    clearInterval(h.timer);
+    hopEvent();
+  }
+
+  /** «Отмена», «Назад» over the wait: the episode that played goes on; a lost video has nothing to go on with. */
+  function cancelHop() {
+    var h = hop;
+    if (!h) return false;
+    dropHop();
+    if (h.kind === 'rescue') Lampa.Player.close();
+    else if (h.resume) Lampa.PlayerVideo.play();
+    return true;
+  }
+
+  function retryHop() {
+    var h = hop;
+    if (!h || h.stage !== 'failed') return;
+    dropHop();
+    saves.n = 0;
+    rescue({ at: h.at });
+  }
+
+  function hopFail(h, why) {
+    if (hop !== h) return;
+    if (h.kind === 'episode') {
+      dropHop();
+      if (h.resume) Lampa.PlayerVideo.play();
+      Lampa.Noty.show(T('{why}. {ep} не включилась', { why: why, ep: epText(h.ep) }));
+      return;
+    }
+    // an app can hand the file to another player (gst.js asks); elsewhere the person decides: again or close
+    if (h.giveup && (!ourPlayer() || window.AndroidJS)) {
+      dropHop();
+      return h.giveup();
+    }
+    h.stage = 'failed';
+    h.step = '';
+    say(h, why);
+    if (!ourPlayer()) Lampa.Noty.show(why);
+  }
+
+  function hopEpisode(card, ep) {
+    var v = video();
+    var h = newHop('episode', card, ep, 0);
+    h.resume = !!v && !v.paused && !v.ended;
+    if (h.resume) Lampa.PlayerVideo.pause();
+    hopAsk(h);
+    return true;
+  }
+
+  function hopAsk(h) {
+    if (hop !== h) return;
+    if (h.stage !== 'search') {
+      h.stage = 'search';
+      h.until = Date.now() + HOP_SEARCH;
+    }
+    say(h, stepText(null));
+    prepare(h.card, h.ep, true, function (v) {
+      hopView(h, v);
+    });
+  }
+
+  function hopView(h, v) {
+    if (hop !== h || h.stage !== 'search') return;
+    if (v && v.key) h.key = v.key;
+    var pick = hopPick(h, v);
+    if (pick) return hopOpen(h, v, pick);
+    // the server still names the release that has just failed here: it is told, and gives the next one
+    if (ready(v) && h.bad[v.pick.hash] && !h.told[v.pick.hash]) return hopTell(h, v.pick.hash);
+    if (!v && h.silent++ > 3) return hopFail(h, T('Сервер автопоиска не ответил'));
+    if (v && !working(v)) return hopFail(h, (!ready(v) && serverText(v.step)) || T('Подходящих раздач нет'));
+    if (v) say(h, stepText(v));
+    setTimeout(safe(function () {
+      if (hop !== h || h.stage !== 'search') return;
+      if (!h.key) return hopAsk(h);
+      api('state', { key: h.key, e: h.ep ? h.ep.e : '', tier: tierOf(h.card) }, function (nv) {
+        if (nv && nv.state === 'none') return hopAsk(h); // the server forgot it: ask again
+        hopView(h, nv);
+      }, function () {
+        hopView(h, null);
+      }, 8000);
+    }), WAIT_POLL);
+  }
+
+  /** The release to open: the server's pick, else another checked one that has the episode. */
+  function hopPick(h, v) {
+    if (fits(v, h.ep) && !h.bad[v.pick.hash]) return v.pick;
+    if (!v || working(v)) return null;
+    return first(v.ladder, function (st) {
+      return st.hash && st.magnet && !h.bad[st.hash] && has(st, h.ep);
+    });
+  }
+
+  function hopTell(h, hash) {
+    h.told[hash] = true;
+    h.stage = 'search';
+    h.until = Date.now() + HOP_SEARCH;
+    api('fail', { key: h.key, hash: hash, e: h.ep ? h.ep.e : '' }, function (v) {
+      if (v && v.state === 'none') return hopAsk(h);
+      hopView(h, v);
+    }, function () {
+      hopView(h, null);
+    }, 10000);
+  }
+
+  /** This release did not open here: the next one, a few at most. */
+  function hopBad(h, hash) {
+    if (hop !== h) return;
+    if (hash) h.bad[hash] = true;
+    h.pass = 0; // what is still on its way for that release says nothing now
+    // a release picked by hand, or auto-search off: there is no other one to take by itself
+    if (++h.tries >= HOP_TRIES || !on() || !searchable(h.card) || (isSerial(h.card) && !h.ep)) return hopFail(h, T('Раздача не отвечает'));
+    say(h, T('Раздача не ответила — включаем следующую'));
+    if (h.key && hash) return hopTell(h, hash);
+    h.stage = '';
+    hopAsk(h);
+  }
+
+  function hopOpen(h, v, stream) {
+    h.view = v;
+    var pass = opening(h, stream.hash);
+    say(h, streamLine(stream));
+    added(h, pass, stream, function (hash, files) {
+      var f = fileFor(stream, files, h.ep);
+      if (!f) return hopBad(h, stream.hash);
+      lineup(h.card, stream, hash, files, function (list) {
+        if (!pass()) return;
+        var item = first(list, function (x) {
+          return x.id === f.id;
+        });
+        if (!item) return hopBad(h, stream.hash);
+        alive(item, pass, function () {
+          var was = session;
+          var s = newSession(h.card, v.key || h.key, h.ep, v, hash);
+          // «Назад» goes to the page, not to the file list of the release that played before
+          s.list = !!(was && was.list) || !!document.querySelector('.modal .torrent-files');
+          if (was && was.timer) clearTimeout(was.timer);
+          session = s;
+          keepRelease(h.card, hash);
+          swap(h, list, item, h.at);
+          tellRelease(h.card, releaseOf(h.card, stream));
+          try {
+            Lampa.Listener.send('torrent_file', { type: 'onenter', element: item, item: null, items: list, params: { movie: h.card, files: files }, mx_auto: true });
+          } catch (e) { /* no listener */ }
+        }, function () {
+          hopBad(h, stream.hash);
+        });
+      });
+    });
+  }
+
+  /** The release is being opened; the function given back says whether that is still what the hop waits for. */
+  function opening(h, hash) {
+    var id = h.pass = Math.random();
+    h.stage = 'open';
+    h.hash = hash;
+    h.until = Date.now() + HOP_OPEN;
+    return function () {
+      return hop === h && h.pass === id;
+    };
+  }
+
+  /** TorrServer gets the release (again) and gives its files. */
+  function added(h, pass, stream, done) {
+    var bad = safe(function () {
+      if (pass()) hopBad(h, stream.hash);
+    });
+    Lampa.Torserver.hash({
+      title: stream.title || titleOf(h.card),
+      link: stream.magnet,
+      poster: posterOf(h.card),
+      data: { lampa: true, movie: h.card }
+    }, safe(function (json) {
+      if (!pass()) return;
+      var hash = String((json && json.hash) || stream.hash).toLowerCase();
+      filesOf(hash, 0, safe(function (files) {
+        if (pass()) done(hash, files);
+      }), bad, pass);
+    }), bad);
+  }
+
+  /** The file gives its first bytes: through /gst/ its probe (gst.js's own cache is warm then), else the stream itself. */
+  function alive(item, pass, ok, bad) {
+    var tries = 0;
+    var go = safe(function () {
+      if (!pass()) return;
+      var no = safe(function (left) {
+        if (!pass()) return;
+        // a release just added has not read the file's head yet: a few tries within the stage's time
+        if (left !== false && ++tries < 6) return setTimeout(go, 2000);
+        bad();
+      });
+      var yes = safe(function () {
+        if (pass()) ok();
+      });
+      var raw = item.url_orig || item.url;
+      if (!item.url_orig) return touch(String(raw).replace('&preload', '&play'), yes, no);
+      var net = new Lampa.Reguest();
+      net.timeout(HOP_OPEN);
+      net.native(account(host() + '/gst/probe?linkencode=' + encodeURIComponent(Lampa.Base64.encode(raw))), function (r) {
+        var g = window.lampac_gst;
+        var probe = r;
+        try {
+          if (typeof r === 'string') probe = JSON.parse(r);
+        } catch (e) { /* not a probe */ }
+        if (!probe || !probe.tracks) return no();
+        // a picture this browser can't show: another release, at once
+        if (g && typeof g.blocked === 'function' && g.blocked(probe)) return no(false);
+        yes();
+      }, no, false, { dataType: 'text' });
+    });
+    go();
+  }
+
+  function sameOrigin(url) {
+    var a = document.createElement('a');
+    a.href = url;
+    return a.protocol + '//' + a.host === location.protocol + '//' + location.host;
+  }
+
+  /** The stream's first bytes. A TorrServer elsewhere is not asked: its answers need not be readable from here. */
+  function touch(url, ok, bad) {
+    if (!sameOrigin(url)) return ok();
+    var x = new XMLHttpRequest();
+    var over = false;
+    var end = function (fn) {
+      if (over) return;
+      over = true;
+      fn();
+    };
+    x.open('GET', url, true);
+    x.timeout = HOP_OPEN;
+    x.setRequestHeader('Range', 'bytes=0-65535');
+    x.setRequestHeader('Cache-Control', 'no-cache'); // the browser's copy of these bytes says nothing about TorrServer
+    x.onprogress = function () {
+      if (x.status !== 200 && x.status !== 206) return;
+      end(ok); // it flows: a server without ranges must not send the whole film here
+      if (x.status === 200) x.abort();
+    };
+    x.onload = function () {
+      end(x.status === 200 || x.status === 206 ? ok : bad);
+    };
+    x.onerror = x.ontimeout = function () {
+      end(bad);
+    };
+    x.send();
+  }
+
+  function flat(item) {
+    var copy = {};
+    for (var k in item) if (k !== 'playlist') copy[k] = item[k];
+    return copy;
+  }
+
+  /** The release's videos as Lampa's own file list makes them for the player: episodes with their names, stills, progress. */
+  function lineup(card, stream, hash, files, done) {
+    var order = function (p) {
+      return p.replace(/\d+/g, function (m) {
+        return m.length > 3 ? m : ('000' + m).slice(-4);
+      });
+    };
+    var plays = [];
+    each(files, function (f) {
+      if (VIDEO.test(f.path || '')) plays.push({ id: f.id, path: f.path, length: f.length });
+    });
+    plays.sort(function (a, b) {
+      return order(a.path).localeCompare(order(b.path));
+    });
+    var ts = Lampa.Torserver;
+    if (typeof ts.clearFileName === 'function') ts.clearFileName(plays);
+    var serial = isSerial(card);
+    // Lampa's parser reads the card's full form; a card from a row of the main page is shorter
+    var movie = {};
+    for (var k in card) movie[k] = card[k];
+    movie.original_title = originalOf(card) || titleOf(card);
+    if (serial && !movie.number_of_seasons) movie.number_of_seasons = 1;
+    var audio = voiceIndex(stream.audio, card, stream.voice);
+    var seasons = [];
+    each(plays, function (f) {
+      var info = {};
+      try {
+        info = ts.parse({ movie: movie, files: plays, filename: f.path_human || f.path, path: f.path }) || {};
+      } catch (e) { /* no numbers */ }
+      // the server read the episodes when it checked the release: its numbers win
+      var known = first(stream.episodes, function (x) {
+        return x[2] === f.id;
+      });
+      f.season = serial ? (known ? known[0] : info.season) || 0 : 0;
+      f.episode = serial ? (known ? known[1] : info.episode) || 0 : 0;
+      f.hashed = info.hash;
+      if (f.season && f.episode && seasons.indexOf(f.season) < 0) seasons.push(f.season);
+    });
+    var made = false;
+    var make = safe(function (data) {
+      if (made) return;
+      made = true;
+      var out = [];
+      each(plays, function (f) {
+        out.push(lineItem(card, hash, files, f, data && data[f.season], audio));
+      });
+      done(out);
+    });
+    if (!seasons.length || !Lampa.Api || !Lampa.Api.seasons) return make(null);
+    setTimeout(make, 4000); // the names can wait for the next time, the video can't
+    try {
+      Lampa.Api.seasons(card, seasons, make);
+    } catch (e) {
+      make(null);
+    }
+  }
+
+  function lineItem(card, hash, files, f, season, audio) {
+    var numbered = f.season > 0 && f.episode > 0;
+    var tl = Lampa.Timeline;
+    var view = numbered ? tl.watchedEpisode(card, f.season, f.episode, true) :
+      tl.view(f.hashed || Lampa.Utils.hash(f.path), !isSerial(card) && tl.link ? tl.link(card) : null);
+    var ep = numbered && season ? first(season.episodes, function (x) {
+      return x.episode_number === f.episode;
+    }) : null;
+    var raw = Lampa.Torserver.stream(f.path, hash, f.id).replace('&preload', '&play');
+    var out = playable(raw, audio);
+    var item = {
+      id: f.id, path: f.path, path_human: f.path_human, folder_name: f.folder_name, length: f.length,
+      exe: f.path.split('.').pop().toLowerCase(),
+      season: f.season, episode: f.episode,
+      title: String((ep && ep.name) || (isSerial(card) ? f.path_human : titleOf(card)) || f.path).replace(/<[^>]*>?/gm, ''),
+      first_title: titleOf(card), card: card,
+      size: Lampa.Utils.bytesToSize(f.length),
+      url: out.url,
+      timeline: view,
+      subtitle: f.episode ? Lampa.Lang.translate('torrent_serial_episode') + ': ' + f.episode : '',
+      subtitles: subsFor(f, files, hash),
+      viewed: function (time) {
+        if (Lampa.Storage.field('torrserver_tracktimecode')) Lampa.Torserver.viewedSet(hash, f.id, time);
+      }
+    };
+    item.fname = item.title;
+    var minutes = (ep && ep.runtime) || runtimeOf(card);
+    if (view && !view.duration && minutes) view.duration = minutes * 60;
+    if (ep && (ep.still_path || ep.img)) item.img = item.thumbnail = ep.still_path ? Lampa.Api.img(ep.still_path) : ep.img;
+    if (out.gst) {
+      item.url_orig = raw;
+      item.hls_type = 'hlsjs';
+      item.hls_manifest_timeout = 90000;
+    } else {
+      item.torrent_hash = hash;
+    }
+    return item;
+  }
+
+  /** The subtitle files that lie beside the video under its name. */
+  function subsFor(f, files, hash) {
+    var name = f.path.split('/').pop().replace(/\.[^.]+$/, '');
+    var out = [];
+    each(files, function (x) {
+      var path = x.path || '';
+      if (!SUBS.test(path) || path.split('/').pop().indexOf(name) !== 0) return;
+      out.push({ label: path.split('/').slice(1, -1).join(' - '), url: Lampa.Torserver.stream(path, hash, x.id).replace('&preload', '&play'), index: out.length });
+    });
+    return out.length ? out : false;
+  }
+
+  /** The video changes the way Lampa changes episodes. at: the second to go on from (a rescue). */
+  function swap(h, list, item, at) {
+    var start = flat(item);
+    start.playlist = list; // gst.js keeps the list a play came with, not the last release's
+    if (at > 5) startAt(start, at);
+    dropHop();
+    Lampa.PlayerPlaylist.set(list);
+    Lampa.PlayerPlaylist.listener.send('select', { playlist: list, item: start, position: list.indexOf(item) });
+  }
+
+  function startAt(item, at) {
+    var tl = item.timeline = item.timeline || {};
+    var percent = tl.percent;
+    tl.time = at;
+    // Lampa may ask «Продолжить с …?» or start from the beginning by its setting: a rescued video just goes on
+    if (Lampa.Storage.field('player_timecode') === 'ask') {
+      tl.percent = 0;
+      setTimeout(function () {
+        if (!tl.percent) tl.percent = percent;
+      }, 1500);
+    }
+    var n = 0;
+    var timer = setInterval(safe(function () {
+      var v = video();
+      var there = v && v.duration > 0 && v.currentTime > 0;
+      if (++n > 120 || (there && v.currentTime >= at - 5)) return clearInterval(timer);
+      if (!there || v.currentTime > at) return;
+      if (n < 4) return; // Lampa's own way first
+      clearInterval(timer);
+      v.currentTime = Math.min(at, v.duration - 5);
+    }), 500);
+  }
+
+  // ------------------------------------------------------------------ a lost video
+
+  /**
+   * The video that plays is lost (gst.js: the stream did not start or stalled for good; guardTick: a direct one).
+   * o: { at: seconds, cold: it never started, data: its play data, giveup: what to do when nothing helps }.
+   * true: taken care of here. The same release is added again first (TorrServer may have let it go), then others.
+   */
+  function rescue(o) {
+    o = o || {};
+    if (hop) return true;
+    var pd = playdata();
+    if (!pd || !Lampa.Player.opened()) return reopen(o);
+    var hash = streamIds(pd);
+    if (!hash || !inPlayer() || !canTorrent()) return false;
+    var card = pd.card || (session && session.card) || activeCard();
+    if (!card || !card.id) return false;
+    var v = video();
+    var ep = isSerial(card) && Number(pd.season) && Number(pd.episode) ? { s: Number(pd.season), e: Number(pd.episode) } : null;
+    var key = cardKey(card) + (ep ? ' ' + ep.s + 'x' + ep.e : '');
+    if (saves.key !== key || Date.now() - saves.at > RESCUE_FRESH) saves = { key: key, n: 0, at: 0 };
+    saves.at = Date.now();
+    var h = newHop('rescue', card, ep, o.at || (v && v.currentTime) || 0);
+    h.giveup = o.giveup || null;
+    var s = session && String(session.card.id) === String(card.id) ? session : null;
+    if (s && s.key && (!ep || !s.ep || s.ep.s === ep.s)) h.key = s.key;
+    log('rescue', key, 'n=' + (saves.n + 1), 'at=' + Math.round(h.at));
+    if (++saves.n > RESCUE_MAX) hopFail(h, T('Раздача не отвечает'));
+    // auto-search picked it and it never started, or it was brought back once already: the next release
+    else if ((saves.n > 1 || (o.cold && s && byHash(s.view, hash))) && on()) hopBad(h, hash);
+    else again(h, pd, hash);
+    return true;
+  }
+
+  /** The same release and file once more, from the same second. */
+  function again(h, pd, hash) {
+    var raw = rawOf(pd);
+    var known = byHash(session && session.view, hash);
+    var stream = { hash: hash, title: (known && known.title) || '', magnet: (known && known.magnet) || linkOf(h.card, hash) || 'magnet:?xt=urn:btih:' + hash };
+    var pass = opening(h, hash);
+    say(h, T('Раздача пропала — подключаем её снова…'));
+    if (!raw) return hopBad(h, hash);
+    added(h, pass, stream, function () {
+      var item = flat(pd);
+      var g = window.lampac_gst;
+      if (/\/gst\/(start\.m3u8|\d+\/)/.test(String(pd.url)) && g) {
+        item.url_orig = raw;
+        item.url = g.startUrl(raw, Number((String(pd.url).match(/[?&]audio=(\d+)/) || [])[1]) || 0);
+        item.hls_type = 'hlsjs';
+        item.hls_manifest_timeout = 90000;
+      } else if (!/\/(gst|abr)\//.test(String(pd.url))) {
+        item.url = raw; // not its «&preload» form: that one answers 200 for a file that gives nothing
+      }
+      alive(item, pass, function () {
+        var list = [];
+        try {
+          each(Lampa.PlayerPlaylist.get(), function (x) {
+            list.push(flat(x));
+          });
+        } catch (e) { /* no list */ }
+        swap(h, list.length ? list : [flat(item)], item, h.at);
+      }, function () {
+        hopBad(h, hash);
+      });
+    });
+  }
+
+  /** TorrServer's own link of what plays ('' when it can't be told). */
+  function rawOf(pd) {
+    var src = [pd.url_orig, pd.url];
+    for (var i = 0; i < src.length; i++) {
+      var u = String(src[i] || '');
+      var m = u.match(/[?&]linkencode=([^&#\s]+)/);
+      try {
+        if (m) u = Lampa.Base64.decode(decodeURIComponent(m[1]));
+      } catch (e) { /* not ours */ }
+      if (/[?&]link=[0-9a-fA-F]{40}/.test(u) || /\/gst\/[0-9a-fA-F]{40}\//.test(u)) return u.replace(/&(preload|stat|m3u)/g, '&play');
+    }
+    return '';
+  }
+
+  /** The magnet movixio-ui keeps for a release the person watches. */
+  function linkOf(card, hash) {
+    try {
+      var r = window.mx_watch.get(card);
+      return r && r.hash === hash ? r.link || '' : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  /** gst.js could not open the file auto-search pressed (its player is closed again, the card is on screen): the next
+   *  release, as when TorrServer does not take one. */
+  function reopen(o) {
+    var s = session;
+    if (!s || !on() || !o.data) return false;
+    var stream = byHash(s.view, s.first);
+    var card = activeCard();
+    if (!stream || streamIds(o.data) !== stream.hash || !card || String(card.id) !== String(s.card.id)) return false;
+    session = null;
+    nextRelease({ card: s.card, key: s.key, stream: stream, ep: s.ep, retries: s.retries || 0 }, T('Раздача не ответила — включаем следующую'));
+    return true;
+  }
+
+  // Direct streams (an MP4, the app's own player) have nobody to look after them; gst.js looks after its own.
+  var GUARD_START = 45000;
+  var GUARD_STALL = 25000;
+  var guard = null; // { timer, at: the last time something moved, pos, end, moved, asked, checked }
+
+  function guardStop() {
+    if (guard) clearInterval(guard.timer);
+    guard = null;
+  }
+
+  function guardStart(data) {
+    guardStop();
+    if (data.iptv || data.tv || !streamIds(data) || !inPlayer()) return;
+    guard = { at: Date.now(), pos: -1, end: -1, moved: false, asked: 0, checked: false };
+    guard.timer = setInterval(safe(guardTick), 1000);
+  }
+
+  function bufferEnd(v) {
+    try {
+      return v.buffered.length ? v.buffered.end(v.buffered.length - 1) : 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  function guardTick() {
+    var g = guard;
+    var pd = playdata();
+    var v = video();
+    if (!g || !pd) return guardStop();
+    var now = Date.now();
+    if (hop || !v || document.hidden || /\/(gst|abr)\//.test(String(pd.url))) {
+      g.at = now;
+      return;
+    }
+    if (v.error && !g.checked) {
+      g.checked = true;
+      var lost = safe(function () {
+        if (guard === g) rescue({ at: v.currentTime || 0, cold: !g.moved });
+      });
+      // 2: the network gave the stream up; 4 says both «no such file» and «can't play it»: the stream is asked
+      if (v.error.code === 2) return lost();
+      if (v.error.code === 4) touch(String(pd.url).replace('&preload', '&play'), function () {}, lost);
+      return;
+    }
+    if (g.checked) return;
+    var pos = v.currentTime || 0;
+    var end = bufferEnd(v);
+    if (pos !== g.pos || end > g.end + 0.2 || (v.paused && (g.moved || v.readyState >= 2))) {
+      if (g.pos >= 0 && pos > g.pos) g.moved = true;
+      g.pos = pos;
+      g.end = end;
+      g.at = now;
+      g.asked = 0;
+      return;
+    }
+    if (now - g.at < (g.moved ? GUARD_STALL : GUARD_START)) return;
+    // a slow release that still loads gets more time, twice
+    var hash = streamIds(pd);
+    g.at = now - (g.moved ? GUARD_STALL : GUARD_START) + 15000;
+    var late = g.asked++ >= 2;
+    torrents({ action: 'get', hash: hash }, safe(function (json) {
+      if (guard !== g || (!late && json && json.download_speed > 65536)) return;
+      rescue({ at: v.currentTime || 0, cold: !g.moved });
+    }), safe(function () {
+      if (guard === g) rescue({ at: v.currentTime || 0, cold: !g.moved });
+    }));
+  }
+
   // ------------------------------------------------------------------ an episode chosen in the player's «Серии»
 
   /** player-ui lists every season of the series in its «Серии» (not only the release's files) when this is true. */
@@ -1464,13 +2138,22 @@
     return !!card && on() && episodesOn() && isSerial(card) && searchable(card) && canTorrent();
   }
 
-  /** An episode of the player's full list that the playing release lacks: the player closes (TimeCode keeps the
-   *  place), then the series' page runs «Смотреть» for that episode: the release at once when it is ready, else the
-   *  wait window. The page is the one under the player, else it is opened (the player came from an online source,
-   *  from a release chosen by hand, from «Продолжить»); a release list Lampa left behind the player goes first. */
+  /** The next episode, which the playing release lacks, is close: its release is found and checked beforehand. */
+  function warm(card, s, e) {
+    var ep = { s: parseInt(s, 10), e: parseInt(e, 10) };
+    if (!fullList(card) || !(ep.s > 0 && ep.e > 0)) return false;
+    prepare(card, ep, true, function () {});
+    return true;
+  }
+
+  /** An episode of the player's full list that the playing release lacks: it changes in the open player. Where the
+   *  player can't be switched from here (an external one) the old way: the player closes (TimeCode keeps the place),
+   *  the series' page runs «Смотреть» for that episode. The page is the one under the player, else it is opened; a
+   *  release list Lampa left behind the player goes first. */
   function fromPlayer(card, s, e) {
     var ep = { s: parseInt(s, 10), e: parseInt(e, 10) };
     if (!fullList(card) || !(ep.s > 0 && ep.e > 0)) return false;
+    if (ourPlayer() && inPlayer()) return hopEpisode(card, ep);
     try {
       Lampa.Player.close();
     } catch (x) { /* closed already */ }
@@ -1564,6 +2247,11 @@
     fullList: fullList,
     fromPlayer: fromPlayer,
     voiceIndex: voiceIndex,
+    hop: hopState,
+    cancelHop: cancelHop,
+    retryHop: retryHop,
+    rescue: rescue,
+    warm: warm,
     view: function () {
       return page ? page.view : null;
     },

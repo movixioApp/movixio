@@ -128,6 +128,14 @@
         if (/audio track|контейнер|кодек|не воспроизв|не декодир/.test(r)) return false;
         return r === '' || r === 'probe' || /probe|timeout|таймаут|502|bad gateway|gateway|не удаётся открыть|network|sourceurl|requesturi/.test(r);
     }
+    // Сколько раз ждать холодный торрент: файл, который открыл «Автопоиск», после второй неудачи меняют на следующую
+    // раздачу (lostStream), выбранный руками ждут дольше.
+    function gstPatience(src) {
+        try {
+            var s = window.mx_auto && window.mx_auto.rescue && window.mx_auto.session();
+            return s && s.first && String(src).toLowerCase().indexOf(s.first) !== -1 ? 2 : 5;
+        } catch (e) { return 5; }
+    }
     // Человекочитаемое сообщение вместо сырого «probe» (иначе показывается «probe. В браузере не декодируется…»).
     function gstReadableReason(reason) {
         var r = String(reason || '').toLowerCase();
@@ -730,7 +738,7 @@
 
                 function _gstAdd() {
                 Lampa.Loading.start(function () { _cancelled = true; },
-                    _addAttempt === 0 ? T('Получение потока…') : T('Буферизация торрента… {n} из 6', { n: _addAttempt + 1 }));
+                    _addAttempt === 0 ? T('Получение потока…') : T('Буферизация торрента… {n} из {m}', { n: _addAttempt + 1, m: gstPatience(src) + 1 }));
 
                 var network = new Lampa.Reguest();
                 network.timeout(40000);
@@ -744,8 +752,9 @@
                     if (!json || !json.id || !json.hls) {
                         var _r0 = (json && (json.error || json.message)) || '';
                         // «probe»/буферизация: торрент ещё грузится -> повторяем; постоянные причины -> внешний плеер
-                        if (_addAttempt < 5 && gstTransientProbe(_r0)) { _addAttempt++; setTimeout(function () { if (!_cancelled) _gstAdd(); }, 6000 + _addAttempt * 2000); return; }
-                        offerExternal(src, e.data, gstReadableReason(_r0));
+                        if (_addAttempt < gstPatience(src) && gstTransientProbe(_r0)) { _addAttempt++; setTimeout(function () { if (!_cancelled) _gstAdd(); }, 6000 + _addAttempt * 2000); return; }
+                        if (gstTransientProbe(_r0)) lostStream(src, e.data, gstReadableReason(_r0), 0);
+                        else offerExternal(src, e.data, gstReadableReason(_r0));
                         return;
                     }
 
@@ -924,8 +933,10 @@
                     } catch (e) {}
                     // «probe»/таймаут = холодный торрент ещё буферизуется -> ретрай (до 5 раз с ростом паузы);
                     // постоянные причины (нет аудио / контейнер / кодек) -> сразу внешний плеер с понятным текстом.
-                    if (_addAttempt < 5 && gstTransientProbe(reason)) { _addAttempt++; setTimeout(function () { if (!_cancelled) _gstAdd(); }, 6000 + _addAttempt * 2000); return; }
-                    offerExternal(src, e.data, reason ? gstReadableReason(reason) : T('Файл не удаётся открыть'));
+                    if (_cancelled) return;
+                    if (_addAttempt < gstPatience(src) && gstTransientProbe(reason)) { _addAttempt++; setTimeout(function () { if (!_cancelled) _gstAdd(); }, 6000 + _addAttempt * 2000); return; }
+                    if (gstTransientProbe(reason)) lostStream(src, e.data, reason ? gstReadableReason(reason) : T('Файл не удаётся открыть'), 0);
+                    else offerExternal(src, e.data, reason ? gstReadableReason(reason) : T('Файл не удаётся открыть'));
                 });
                 }   // ===== конец _gstAdd =====
                 _gstAdd();
@@ -1010,6 +1021,23 @@
             if (window.AndroidJS && typeof AndroidJS.openPlayer === 'function') AndroidJS.openPlayer(u, JSON.stringify(payload));
             else Lampa.Noty.show(T('Внешний плеер доступен только в приложении Lampa'));
         } catch (e) { try { Lampa.Noty.show(T('Не удалось открыть внешний плеер')); } catch (er) {} }
+    }
+    // The stream is lost (a dead release, TorrServer let it go, the task can't be made again), not «this device can't
+    // decode it»: AutoSearch adds the release again or takes the next one, in the open player and from the same second.
+    // Nothing to look after there (no plugin, not its play): the old way, the external player or a message.
+    function lostStream(directTs, data, reason, at) {
+        if (_fbOffered) return;
+        var a = window.mx_auto, v = null;
+        try { v = document.querySelector('video'); } catch (e) {}
+        var played = Math.max(at || 0, (v && v.currentTime) || 0);
+        try {
+            if (a && typeof a.rescue === 'function') {
+                clearStallWatch(); clearManifestRetry();
+                if (_fbPoll) { clearInterval(_fbPoll); _fbPoll = null; }
+                if (a.rescue({ at: played, cold: played < 1, data: data, giveup: function () { offerExternal(directTs, data, reason); } })) return;
+            }
+        } catch (e) {}
+        offerExternal(directTs, data, reason);
     }
     function offerExternal(directTs, data, reason) {
         if (_fbOffered) return; _fbOffered = true;
@@ -1100,8 +1128,9 @@
                 var ct = v.currentTime || 0;
                 if (ct > lastT + 0.05) { lastT = ct; lastProgress = Date.now(); }              // реальный прогресс воспроизведения
                 if (ct > 1 && v.readyState >= 2 && !v.error) { disarmFallback(); return; }     // реально пошло — снять
+                if (v.error && v.error.code === 2) { lostStream(directTs, data, T('Воспроизведение зависло'), ct); return; }      // сеть оборвала поток, кодек ни при чём
                 if (v.error) { offerAbrOrExternal(directTs, data, T('Браузер не смог декодировать кодек')); return; }             // ошибка декодера
-                if (Date.now() - lastProgress > 30000) { offerExternal(directTs, data, T('Воспроизведение не началось за 30 секунд')); return; } // 30с без прогресса
+                if (Date.now() - lastProgress > 30000) { lostStream(directTs, data, T('Воспроизведение не началось за 30 секунд'), ct); return; } // 30с без прогресса
             } catch (e) {}
         }, 2000);
     }
@@ -1172,9 +1201,11 @@
     function recoverDeadTask(resumeAt) {
         if (!_gstRecover) { clearStallWatch(); return; }
         clearStallWatch();
-        if (_recoverN >= 3) {                 // не зацикливаться
-            try { console.log('[lampac gst] застой: восстановление не помогло (3x) -> внешний плеер'); } catch (e) {}
-            offerExternal(_gstRecover.src, _gstRecover.data, T('Воспроизведение зависло'));
+        // новая задача по той же ссылке один раз уже не помогла -> дело в раздаче: её подключит заново (или возьмёт
+        // следующую) «Автопоиск»; без него, как раньше, три попытки и внешний плеер
+        if (_recoverN >= (window.mx_auto && window.mx_auto.rescue ? 1 : 3)) {                 // не зацикливаться
+            try { console.log('[lampac gst] застой: восстановление не помогло (' + _recoverN + 'x)'); } catch (e) {}
+            lostStream(_gstRecover.src, _gstRecover.data, T('Воспроизведение зависло'), resumeAt);
             return;
         }
         _recoverN++;
@@ -1183,9 +1214,9 @@
         var net = new Lampa.Reguest(); net.timeout(40000);
         net.native(account('{localhost}/gst/add?linkencode=' + encodeURIComponent(Lampa.Base64.encode(rec.src))), function (response) {
             var json = typeof response === 'string' ? JSON.parse(response) : response;
-            // [FIX #3] плеер закрыли за время пересоздания (до 40с) -> не переоткрывать, освободить задачу
-            if (_playerClosed) { try { if (json && json.id) releaseGstTask(json.id); } catch (e) {} return; }
-            if (!json || !json.id || !json.hls) { offerExternal(rec.src, rec.data, T('Не удалось перезапустить поток')); return; }
+            // [FIX #3] плеер закрыли (или включили другую серию) за время пересоздания (до 40с) -> не переоткрывать, освободить задачу
+            if (_playerClosed || _gstRecover !== rec) { try { if (json && json.id) releaseGstTask(json.id); } catch (e) {} return; }
+            if (!json || !json.id || !json.hls) { lostStream(rec.src, rec.data, T('Не удалось перезапустить поток'), resumeAt); return; }
             taskId = json.id;
             var d = rec.data;
             d.url_orig = rec.src;
@@ -1198,7 +1229,7 @@
             armStallWatch(rec.src, rec.audioIndex, d);       // перевзвести на свежей задаче
             armAutoplayUnblock();
             armManifestRetry(rec.src, rec.audioIndex, d);    // если и эта попытка не стартует за 7с — следующая (до 3)
-        }, function () { offerExternal(rec.src, rec.data, T('Не удалось перезапустить поток')); });
+        }, function () { if (!_playerClosed && _gstRecover === rec) lostStream(rec.src, rec.data, T('Не удалось перезапустить поток'), resumeAt); });
     }
 
     // ===== Авто-ретрай при «холодном» торренте =====
@@ -1605,7 +1636,8 @@
         Lampa.PlayerVideo.listener.follow('subs', function (e) { try { keepSubs(e && e.subs); } catch (x) {} });
         Lampa.Player.listener.follow('destroy', function () { _gstTracksSeq++; _gstSwitchSeq++; stopGstSwitch(); _gstSwitchSeek = 0; _gstList = null; _gstSubs = null; _gstKeepSub = -1; });
         // fork: API для abr.js (⚡ сжатие): «Оригинал» MKV-торрента идёт через /gst/ с выбранной дорожкой
-        window.lampac_gst = { wants: gstWants, startUrl: gstStartUrl };
+        // blocked(probe): the reason this browser surely can't show the picture ('' or null: it can, or it isn't known)
+        window.lampac_gst = { wants: gstWants, startUrl: gstStartUrl, blocked: hevcDecodeBlockReason };
 
         // Красивый плейлист серий (кадр + прогресс) при открытии панели «Плейлист».
         if (typeof Lampa.Select !== 'undefined' && Lampa.Select.listener && Lampa.Select.listener.follow) {

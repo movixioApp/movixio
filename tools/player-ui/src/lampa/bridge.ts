@@ -73,6 +73,21 @@ export interface Together {
   title: string;
 }
 
+/** Another release is on its way into the open player (Modules/AutoSearch, mx_auto.hop()). */
+export interface Hop {
+  /** An episode the playing release lacks, or a lost video that is being brought back. */
+  kind: 'episode' | 'rescue';
+  /** "Включаем серию" */
+  kicker: string;
+  /** "2 сезон, 3 серия", or the film. */
+  title: string;
+  /** What is being done now. */
+  step: string;
+  began: number;
+  /** Nothing helped: the person decides (again, or close). */
+  failed: boolean;
+}
+
 /** Chromecast: 'none' hides the button (no Cast SDK, or no receiver on the network). */
 export type CastPhase = 'none' | 'off' | 'connecting' | 'on';
 
@@ -120,6 +135,7 @@ export interface Snapshot {
   together: Together | null;
   /** A one-off message for a toast. */
   notice: { text: string; n: number } | null;
+  hop: Hop | null;
 }
 
 const initial: Snapshot = {
@@ -127,6 +143,7 @@ const initial: Snapshot = {
   muted: false, rate: 1, title: '', info: '', name: '', logo: '', hasTracks: false, hasSubs: false, lists: 0,
   quality: '', hasFlow: false, hasPlaylist: false, canNext: false, canPrev: false, nextTitle: '', nextImg: '',
   pip: false, fullscreen: false, skip: null, marks: [], cast: 'none', castDevice: '', remote: false, poster: '', hdr: '', together: null, notice: null,
+  hop: null,
 };
 
 let state: Snapshot = initial;
@@ -434,17 +451,49 @@ function itemImage(it: any): string {
   return img && !/img_broken/.test(String(img)) ? String(img) : '';
 }
 
+/** The next episode when the playing release has no more: auto-search finds it (searchEpisode). */
+let beyond: { s: number; e: number } | null = null;
+
+/** The episode after the playing one by the series' seasons, out already; null: that was the last one. */
+function afterPlaying(): { s: number; e: number } | null {
+  const { s, e } = playingSE;
+  if (!s || !e || !fullEpisodes()) return null;
+  const seasons = cardSeasons();
+  const here = seasons.find((x) => x.n === s);
+  const known = seasonCache[cardKey() + ':' + s];
+  const count = Math.max(here ? here.count : 0, ...Object.keys(known || {}).map(Number));
+  // a season of unknown length: its next number is a guess auto-search would spend a minute on
+  if (!count) return null;
+  const next = e < count ? { s, e: e + 1 } : seasons.filter((x) => x.n > s).map((x) => ({ s: x.n, e: 1 }))[0];
+  if (!next) return null;
+  const meta = (seasonCache[cardKey() + ':' + next.s] || {})[next.e];
+  return airedEpisode(next.s, next.e, meta ? meta.date : '') ? next : null;
+}
+
 function readPlaylist() {
   const { list, pos } = playlist();
   const next = pos >= 0 ? list[pos + 1] : null;
+  // not over a list Lampa couldn't number: whether the release has the next one can't be told
+  beyond = !next && !list.some((it) => it && !Number(it.season)) ? afterPlaying() : null;
   set({
     // the full list («Автопоиск в списке серий») has every season even when the release is one file
     hasPlaylist: list.length > 1 || fullEpisodes(),
     canPrev: list.length > 1 && pos > 0,
-    canNext: !!next,
-    nextTitle: next ? episodeTitle(next) : '',
+    canNext: !!next || !!beyond,
+    nextTitle: next ? episodeTitle(next) : beyond ? episodeName(beyond.s, beyond.e) || placeText(beyond.s, beyond.e) : '',
     nextImg: next ? itemImage(next) : '',
   });
+}
+
+/** Five minutes before the end the next episode's release is looked for, so that the change takes seconds. */
+const WARM_BEFORE = 300;
+let warmed = '';
+function warmBeyond(time: number, duration: number) {
+  if (!beyond || !(duration > 0) || duration - time > WARM_BEFORE) return;
+  const key = cardKey() + ' ' + beyond.s + 'x' + beyond.e;
+  if (warmed === key) return;
+  warmed = key;
+  try { const a = W.mx_auto; if (a && a.warm) a.warm(playingCard, beyond.s, beyond.e); } catch (e) { /* it is looked for when its time comes */ }
 }
 
 export interface Episode {
@@ -628,7 +677,7 @@ export function fullEpisodes(): boolean {
   }
 }
 
-/** An episode the playing release lacks: auto-search closes the player and plays it the way «Смотреть» does. */
+/** An episode the playing release lacks: auto-search finds its release and changes the video in this player (hop). */
 export function searchEpisode(season: number, episode: number): boolean {
   const a = W.mx_auto;
   try {
@@ -784,6 +833,10 @@ function onTogether() { set({ together: readTogether() }); }
  *  plugin puts back anything that gets past (a key Lampa owns). `start`: a video the browser held back may still
  *  start when the room plays - that is catching up, not driving. */
 let lockSaidAt = 0;
+function lockedNow(): boolean {
+  const t = state.together;
+  return !!t && t.inRoom && !t.control;
+}
 function locked(start = false): boolean {
   const t = state.together;
   if (!t || !t.inRoom || t.control) return false;
@@ -863,9 +916,16 @@ export const actions = {
     // in the app the small window is the app's own (the WebView has none)
     if (!nativePip()) Lampa.PlayerPanel.listener.send('pip', {});
   },
-  next() { if (!locked()) Lampa.PlayerPanel.listener.send('next', {}); },
+  next() {
+    if (locked()) return;
+    if (beyond) searchEpisode(beyond.s, beyond.e);
+    else Lampa.PlayerPanel.listener.send('next', {});
+  },
   prev() { if (!locked()) Lampa.PlayerPanel.listener.send('prev', {}); },
   close() { Lampa.Player.close(); },
+  /** The wait for another release: given up (the episode that played goes on), or started once more. */
+  hopCancel() { const a = W.mx_auto; if (a && a.cancelHop) a.cancelHop(); },
+  hopRetry() { const a = W.mx_auto; if (a && a.retryHop) a.retryHop(); },
   speed(value: string) {
     if (locked()) return;
     Lampa.PlayerPanel.listener.send('speed', { speed: value });
@@ -998,7 +1058,9 @@ export function attach(data: any, player: HTMLElement) {
   const seq = ++nameSeq;
   if (tt.episode && !state.name) {
     seasonMeta([tt.season || 1], () => {
-      if (seq === nameSeq && state.open) set({ name: episodeName(tt.season, tt.episode) });
+      if (seq !== nameSeq || !state.open) return;
+      set({ name: episodeName(tt.season, tt.episode) });
+      readPlaylist(); // the season's length and dates are known now: whether there is a next episode
     });
   }
   readMedia();
@@ -1044,6 +1106,12 @@ function isOurVideo(e: Event) {
   return e.target === video();
 }
 
+function readHop() {
+  let hop: Hop | null = null;
+  try { const a = W.mx_auto; hop = (a && a.hop && a.hop()) || null; } catch (e) { hop = null; }
+  set({ hop: state.open ? hop : null });
+}
+
 /** One-time subscriptions to Lampa's player events. */
 export function wire() {
   if (wired) return;
@@ -1058,17 +1126,24 @@ export function wire() {
       paused: v ? !!v.paused : state.paused,
       buffered: v ? bufferedEnd(v) : 0,
     });
+    warmBeyond(Number(e.current) || 0, Number(e.duration) || 0);
   });
   V.follow('play', () => { if (!remote) set({ paused: false, ended: false }); });
   V.follow('pause', () => { if (!remote) set({ paused: true }); });
   V.follow('canplay', () => { readMedia(); readPanel(); });
   V.follow('loadeddata', () => { readMedia(); readPlaylist(); });
-  V.follow('ended', () => { if (!remote) set({ ended: true }); });
+  V.follow('ended', () => {
+    if (remote) return;
+    set({ ended: true });
+    // Lampa plays on by itself within the release only
+    if (beyond && !state.hop && field('playlist_next') && !lockedNow()) searchEpisode(beyond.s, beyond.e);
+  });
   ['tracks', 'subs', 'levels', 'translate'].forEach((n) => V.follow(n, () => setTimeout(readPanel, 0)));
   document.addEventListener('fullscreenchange', onFullscreen);
   document.addEventListener('webkitfullscreenchange', onFullscreen);
   window.addEventListener('lampac-introskip', onSkip);
   window.addEventListener('lampac-wt', onTogether);
+  window.addEventListener('mx-auto-hop', readHop);
   // media events don't bubble, but they do pass the capture phase of their ancestors
   const media = (e: Event) => { if (state.open && isOurVideo(e)) readMedia(); };
   ['volumechange', 'ratechange', 'progress'].forEach((n) => document.addEventListener(n, media, true));

@@ -174,6 +174,17 @@ test('cardLine: the wide card of «Продолжить просмотр»', () 
   assert.deepEqual(core.cardLine(null, view, true), { text: '', percent: 0 });
 });
 
+test('lastEpisode, lastLine: a series watched through an online source', () => {
+  const at = { '1:3': { percent: 97, time: 2400, duration: 2460, updated: 10 }, '2:7': { percent: 40, time: 1000, duration: 2500, updated: 30 }, '1:9': { percent: 95, updated: 20 } };
+  const seen = (s, e) => at[s + ':' + e] || null;
+  const last = core.lastEpisode(2, seen);
+  assert.deepEqual([last.s, last.e], [2, 7]);
+  assert.deepEqual(core.lastLine(last), { text: '2 сезон, 7 серия · осталось 25 мин', percent: 40 });
+  assert.deepEqual(core.lastLine(core.lastEpisode(1, seen)), { text: '1 сезон, 9 серия · просмотрена', percent: 0 });
+  assert.equal(core.lastEpisode(3, () => null), null);
+  assert.deepEqual(core.lastLine({ s: 1, e: 2, v: { percent: 30 } }), { text: '1 сезон, 2 серия', percent: 30 }); // an old bare mark
+});
+
 test('viewLine: a film by Lampa\'s own position', () => {
   assert.deepEqual(core.viewLine({ time: 1200, duration: 4080, percent: 29.4 }, false), { text: 'Фильм · осталось 48 мин', percent: 29 });
   assert.deepEqual(core.viewLine({ time: 4000, duration: 4080, percent: 98 }, false), { text: 'Фильм', percent: 0 });

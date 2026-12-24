@@ -454,6 +454,18 @@ body.mxu.mxu-desk .mvx-head-host:empty {
   display: none;
 }
 
+/* a plugin's page (movixio-ui.js, guestPage): its head stands under the bar, the page under the head as under Lampa's own */
+body.mxu.mxu-desk .mxu-guest > .mvx-head-host {
+  display: block;
+  box-sizing: border-box;
+  min-height: calc(var(--mvx-top-h) + 12px);
+  padding-top: calc(var(--mvx-top-h) + 12px);
+}
+
+body.mxu.mxu-desk .mxu-guest > .activity__body > div > .scroll > .scroll__content {
+  padding-top: 1.5em !important;
+}
+
 /* a page without a list of Lampa's: «Загрузки» scrolls under its head, an empty page is as tall as its note */
 body.mxu.mxu-desk .mvx-head-plain {
   box-sizing: border-box;

@@ -177,10 +177,16 @@ computer, or everyone), and a device puts only its own on the page: half of them
 
 Tests: `node --test test/watch-core.test.mjs` (the memory's logic).
 
+Plugins find Lampa as they know it. A page that is not ours (`OWN_PAGES`) gets the class `mxu-guest`: it stands under our
+bar, not beneath it, and ends at the screen's edge. Lampa sizes such a page's lists by its own head, which we hide, and by
+what the plugin gave to `Scroll.minus(el)`, so `guestLayer()` adds our bar to the height of that element. Buttons that a
+plugin puts in Lampa's head are lines of «Ещё» (`plugHeads()`); a section of the settings opened by `Lampa.Settings.create`
+is chosen in our list too; a catalogue written for the old grid (`.category-full` with cards) gets the new one.
+
 What makes this page slow, learnt the hard way: a selector by a part of an attribute (`[style*=…]`) and a neighbour rule
 without a name on its left (`.x > div + div`, `.x ~ *`) restyle the whole page at every change of a row, `quickRules()`
 rewrites those of Lampa and of the plugins; `backdrop-filter` inside another one costs 100 ms a frame without a graphics
-card. And Lampa binds the mouse to new items only when nothing was removed in the same change: `bindReplaced()`.
+card, and under the marks of every poster it took half of a graphics card while the page scrolled (3440×1440). And Lampa binds the mouse to new items only when nothing was removed in the same change: `bindReplaced()`.
 
 A visit as people make it: `node test/random-title.mjs [https://<host>/] [phone,side,tablet,pc,tv]` opens the site as each
 of these devices, takes a random title (a card of the main page, the search, or a line of a file with titles people have

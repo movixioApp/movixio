@@ -174,7 +174,7 @@
 
   function onTorrent(e) {
     if (!e || e.type !== 'onenter' || !e.element) return;
-    var card = activeCard();
+    var card = e.card || activeCard(); // AutoSearch changes the release in an open player: its card, whatever page is under it
     if (!card || !card.id) return;
     var el = e.element;
     pendingRelease = { card: card.id, title: el.Title || el.title || '', link: el.MagnetUri || el.Link || '', at: Date.now() };

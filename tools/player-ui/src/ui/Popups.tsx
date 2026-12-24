@@ -438,7 +438,7 @@ function seasonRows(n: number, list: Episode[], meta: SeasonMeta, full: boolean,
   return rows;
 }
 
-/** The playlist's episode plays at once; one the release lacks is found by auto-search (the player closes for it). */
+/** The playlist's episode plays at once; one the release lacks is found by auto-search (this player waits for it). */
 function pickRow(r: EpRow, onDone: () => void) {
   if (r.item) {
     if (!r.item.current) playEpisode(r.item);

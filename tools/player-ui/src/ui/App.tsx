@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { isTv } from '../dl/util';
 import { N, T } from '../i18n';
-import { actions, field, keysAllowed, storage, store, type Snapshot } from '../lampa/bridge';
+import { actions, field, keysAllowed, storage, store, type Hop, type Snapshot } from '../lampa/bridge';
 import { startCast } from '../lampa/cast';
 import * as I from './icons';
 import { AudioSubsPopup, CastPopup, EpisodesPopup, EpisodesTv, SettingsPopup, TogetherPopup, type ShareDevice } from './Popups';
@@ -239,6 +239,49 @@ function NextUp({ s, onHide }: { s: Snapshot; onHide(): void }) {
   );
 }
 
+/**
+ * Another release on its way into this player (Modules/AutoSearch): the picture waits under a shade, what is being done
+ * and for how long is said over it, and the way out is one press. The video then changes by itself.
+ */
+function HopScreen({ hop }: { hop: Hop }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (hop.failed) return undefined;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [hop.failed]);
+  const seconds = Math.max(0, Math.round((now - hop.began) / 1000));
+  const btn = (key: string, label: string, run: () => void, primary?: boolean) => (
+    <button
+      type="button"
+      tabIndex={-1}
+      data-tv={key}
+      className={cls('lpx-hop__btn', primary && 'is-primary')}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={(e) => { e.stopPropagation(); run(); }}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div className={cls('lpx-hop', hop.kind === 'rescue' && 'lpx-hop--lost')} onClick={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
+      <div className="lpx-hop__box" role="status" aria-live="polite">
+        {!hop.failed && <div className="lpx-hop__spin"><I.Spinner /></div>}
+        <div className="lpx-hop__kicker">{hop.kicker}</div>
+        <div className="lpx-hop__title">{hop.title}</div>
+        <div className="lpx-hop__step">
+          {hop.step}
+          {!hop.failed && seconds > 2 && <span className="lpx-hop__time">{T('{n} с##секунды', { n: seconds })}</span>}
+        </div>
+        <div className="lpx-hop__btns">
+          {hop.failed && btn('hop-retry', T('Повторить'), actions.hopRetry, true)}
+          {btn('hop-cancel', hop.kind === 'episode' ? T('Отмена') : T('Закрыть'), actions.hopCancel)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ TV
 
 /** A button the remote's focus lands on: an icon, with its name for the ones that open a panel. */
@@ -416,6 +459,19 @@ export function App() {
     } else openPopup('together');
   }, [offer]);
 
+  // another release is on its way: the panels go, and the «next episode» countdown does not start over after it
+  const hopping = !!s.hop;
+  useEffect(() => {
+    if (!hopping) return undefined;
+    openPopup(null);
+    setNextHidden(true);
+    cancelScrub();
+    if (tv) return undefined;
+    // the phone's and the browser's Back, Esc and Enter mean the wait now, not the player under it
+    claim((k) => hopKey(k), () => actions.hopCancel());
+    return () => release();
+  }, [hopping, tv, openPopup]);
+
   // messages from the cast module (a receiver that couldn't open the video, a failed connection)
   useEffect(() => {
     if (s.notice) setToast({ text: s.notice.text, n: s.notice.n });
@@ -478,9 +534,20 @@ export function App() {
 
   // ---------------------------------------------------------------- TV remote (ui/tv.ts)
 
+  /** A key while another release is on its way. */
+  const hopKey = (k: TvKey): boolean => {
+    if (k === 'back') actions.hopCancel();
+    else if (k === 'enter') {
+      if (tv) press();
+      else if (store.get().hop?.failed) actions.hopRetry();
+    } else if (tv && (k === 'left' || k === 'right' || k === 'up' || k === 'down')) move(k);
+    return true;
+  };
+
   const scope = (): HTMLElement | null => {
     const root = rootRef.current;
     if (!root) return null;
+    if (store.get().hop) return root.querySelector<HTMLElement>('.lpx-hop');
     return popupRef.current ? root.querySelector<HTMLElement>('.lpx-pop') : root;
   };
 
@@ -591,6 +658,7 @@ export function App() {
     const st = store.get();
     const root = rootRef.current;
     if (!st.open || !root || k === 'stop') return false;
+    if (st.hop) return hopKey(k);
     if (k === 'playpause' || k === 'play' || k === 'pause') {
       if (k === 'playpause' || (k === 'play') === st.paused) actions.playPause();
       showTv();
@@ -647,7 +715,7 @@ export function App() {
 
   // whatever re-rendered (a new list, the controls back), the focus mark goes with its key
   useLayoutEffect(() => {
-    if (tv && visible) refocus();
+    if (tv && (visible || hopping)) refocus();
   });
 
   if (!s.open) return null;
@@ -705,7 +773,7 @@ export function App() {
 
   const remaining = s.duration > 0 ? s.duration - s.time : Infinity;
   const credits = !!s.skip && s.skip.type === 'credits';
-  const showNext = s.canNext && !nextHidden && s.duration > 0 && (credits || remaining <= 20) && !s.ended;
+  const showNext = s.canNext && !hopping && !nextHidden && s.duration > 0 && (credits || remaining <= 20) && !s.ended;
   const level = s.muted ? 0 : s.volume;
   const tracks = s.hasTracks || s.hasSubs;
   const sheetOpen = (kind: PopupKind) => popup === kind && !leaving;
@@ -720,7 +788,7 @@ export function App() {
       ref={rootRef}
       className={cls(
         'lpx', visible && 'lpx--visible', touch && 'lpx--touch', phone && 'lpx--phone', tv && 'lpx--tv', s.paused && 'lpx--paused',
-        s.loading && 'lpx--loading', leaving && (phone ? 'lpx--sheet-out' : 'lpx--pop-out'), tv && popup === 'episodes' && 'lpx--tvep',
+        s.loading && 'lpx--loading', hopping && 'lpx--hop', leaving && (phone ? 'lpx--sheet-out' : 'lpx--pop-out'), tv && popup === 'episodes' && 'lpx--tvep',
       )}
       onPointerDown={onPointerDown}
       onPointerMove={(e) => { if (e.pointerType === 'mouse') wake(); }}
@@ -738,7 +806,7 @@ export function App() {
           />
         : <TopBar s={s} tv={tv} />}
 
-      {s.loading && !s.remote && <div className="lpx-loader"><I.Spinner /></div>}
+      {s.loading && !s.remote && !hopping && <div className="lpx-loader"><I.Spinner /></div>}
 
       {ripple && (
         <div key={ripple.n} className={'lpx-ripple lpx-ripple--' + ripple.side} onAnimationEnd={() => setRipple(null)}>
@@ -825,6 +893,7 @@ export function App() {
       {popup === 'episodes' && (tv ? <EpisodesTv title={s.title} onDone={closeTv} /> : <EpisodesPopup title={s.title} onDone={closePopup} />)}
       {popup === 'cast' && <CastPopup s={s} onClose={closePopup} />}
       {popup === 'together' && <TogetherPopup s={s} device={device} onClose={tv ? closeTv : closePopup} />}
+      {s.hop && <HopScreen hop={s.hop} />}
     </div>
   );
 }

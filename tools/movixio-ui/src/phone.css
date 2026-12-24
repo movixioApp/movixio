@@ -378,6 +378,16 @@ body.mxu.mxu-phone:not(.mxu-main):not(.mxu-full) .activity--active .scroll.layer
   padding-bottom: 18px;
 }
 
+/* a plugin's page of several parts (movixio-ui.js, guestPage): whole under the header, each list to the screen's end */
+body.mxu.mxu-phone .activity.mxu-guest {
+  box-sizing: border-box;
+  padding-top: calc(var(--mxu-head-h, 60px) - 4em + 6px);
+}
+
+body.mxu.mxu-phone:not(.mxu-main):not(.mxu-full) .activity--active.mxu-guest .scroll.layer--wheight:not(.scroll--horizontal) {
+  padding-bottom: 0;
+}
+
 /* a row goes sideways only: a finger that crossed «Топ-10» pushed it up by its numbers' height and cut the posters */
 body.mxu.mxu-phone .scroll--horizontal {
   overflow-y: hidden;
@@ -826,6 +836,11 @@ body.mxu.mxu-phone .settings.mxu-folder .settings-param.mxu-gap {
   margin-top: 14px;
 }
 
+/* what a plugin put into its row itself: a line of its own under the name, as in Lampa */
+body.mxu.mxu-phone .settings.mxu-folder .settings-param > :not([class*="settings-param__"]):not([class*="mxu-"]) {
+  grid-column: 1 / -1;
+}
+
 body.mxu.mxu-phone .settings.mxu-folder .settings-param.focus,
 body.mxu.mxu-phone .settings.mxu-folder .settings-param.hover {
   background: var(--mxu-s1);
@@ -1221,6 +1236,100 @@ body.mxu.mxu-phone .selectbox-item.focus:not(.selectbox-item--checked) .selectbo
   font-size: 15px;
   line-height: 22px;
   color: var(--mxu-soft);
+}
+
+/* ------------------------------------------------------------------ a line to type into, the extensions */
+
+/* Lampa.Input (a server's address, a plugin's question; lineWindow): a window in the screen's upper part, the phone's
+   keyboard comes up under it. Lampa's was a grey screen with small letters in its middle */
+body.mxu.mxu-phone .settings-input.mxu-line {
+  z-index: 60;
+  align-items: flex-start;
+  justify-content: center;
+  padding: calc(76px + env(safe-area-inset-top, 0px)) 16px 16px;
+  box-sizing: border-box;
+  background: rgba(9, 8, 13, 0.82);
+}
+
+body.mxu.mxu-phone .mxu-line .settings-input__content {
+  box-sizing: border-box;
+  flex: 0 1 520px;
+  width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 22px 20px 20px;
+  border-radius: 22px;
+  background: #1b1922;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 24px 60px rgba(0, 0, 0, 0.5);
+}
+
+body.mxu.mxu-phone .mxu-line .settings-input__title {
+  margin: 0 0 16px;
+  font: 800 20px/26px var(--mxu-display);
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-phone .mxu-line .simple-keyboard {
+  width: auto;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  background: none;
+}
+
+body.mxu.mxu-phone .mxu-line .simple-keyboard-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 50px;
+  margin: 0;
+  padding: 0 16px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--mxu-text);
+  font: 500 16px/1.4 var(--mxu-text-font); /* smaller: an iPhone zooms the page in on it */
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+body.mxu.mxu-phone .mxu-line .simple-keyboard-input:focus {
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+body.mxu.mxu-phone .mxu-line .simple-keyboard-buttons {
+  position: static;
+  padding: 16px 0 0;
+  font-size: 15px;
+}
+
+body.mxu.mxu-phone .mxu-line .simple-keyboard-buttons > div {
+  flex: 1 1 0;
+  margin: 0;
+  padding: 14px 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--mxu-text);
+  font: 600 15px/20px var(--mxu-text-font);
+  text-align: center;
+}
+
+body.mxu.mxu-phone .mxu-line .simple-keyboard-buttons > div + div {
+  margin-left: 10px;
+}
+
+body.mxu.mxu-phone .mxu-line .simple-keyboard-buttons > .simple-keyboard-buttons__enter {
+  background: var(--mxu-text);
+  color: var(--mxu-bg);
+}
+
+body.mxu.mxu-phone .extensions {
+  background: var(--mxu-bg);
+}
+
+body.mxu.mxu-phone .extensions .head-backward__title {
+  font: 800 22px/30px var(--mxu-display);
+  color: var(--mxu-text);
 }
 
 /* ------------------------------------------------------------------ search */
@@ -2028,6 +2137,28 @@ body.mxu.mxu-phone .settings.mxu-folder .settings-param__status {
 /* a wide card («В высоком качестве») is 364px: on a 360px phone its end was off the screen */
 body.mxu.mxu-phone .card--wide {
   width: min(34.3em, calc(100vw - 40px));
+}
+
+/* «Продолжить просмотр»: the wide cards of a computer (tv.css has their parts, wideCard makes them): the still, the
+   title, which episode comes next, how far it got. --u is the size their parts are counted in */
+body.mxu.mxu-phone .mxu-line--continue .card.mxu-wide {
+  --u: 0.68px;
+  width: clamp(210px, 62vw, 264px);
+}
+
+body.mxu.mxu-phone .mxu-line--continue .card.mxu-wide .card__view {
+  margin-bottom: 0;
+  padding-bottom: 56.25%;
+  border-radius: 14px;
+}
+
+body.mxu.mxu-phone .card.mxu-wide .card__view > :not(.mxu-wide__box) {
+  visibility: hidden; /* Lampa's poster and its badges */
+}
+
+body.mxu.mxu-phone .card.mxu-wide .card__title,
+body.mxu.mxu-phone .card.mxu-wide .card__age {
+  display: none;
 }
 
 /* a long description fades out: the facts under it stood right on its last line */

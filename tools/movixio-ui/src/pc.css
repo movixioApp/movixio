@@ -372,6 +372,11 @@ body.mxu.mxu-pc .mxu-ft-page .full-start__button {
   transition: transform 200ms var(--mxu-ease), background-color 200ms ease, color 200ms ease, box-shadow 200ms var(--mxu-ease);
 }
 
+/* a plugin's button beside «Смотреть» (movixio-ui.js, plugButtons): it does not grow under the mouse */
+body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-page .full-start__button.mxu-plug > svg + span {
+  display: none;
+}
+
 body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-page .full-start__button:active,
 body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-page .full-start__button.focus:active,
 body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-page .full-start__button.button--play:hover:active,
@@ -575,6 +580,18 @@ body.mxu.mxu-pc .mxu-ft-seasons {
   right: calc(24 * var(--u));
 }
 
+/* a row that is not Lampa's own (the extensions', a plugin's), a low one: buttons, words */
+.mxu-pc-row--low > .mxu-pc-arr {
+  width: 32px;
+  height: 32px;
+  margin-top: -16px;
+}
+
+.mxu-pc-row--low > .mxu-pc-arr svg {
+  width: 18px;
+  height: 18px;
+}
+
 /* the arrow that has just taken the row to its end: out of sight, but the next press is still its own */
 body.mxu.mxu-pc:not(.mxu-kbd) .mxu-pc-arr.is-off.is-late {
   pointer-events: auto;
@@ -648,6 +665,41 @@ body.mxu.mxu-pc .mxu-line .simple-keyboard-input {
   outline: none;
 }
 
+/* the microphone (Lampa's: where the browser can listen): at the line's end; Lampa hung the buttons under it */
+body.mxu.mxu-pc .mxu-line .simple-keyboard-mic {
+  order: 1;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  margin: 0 0 0 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--mxu-text);
+  cursor: pointer;
+}
+
+body.mxu.mxu-pc .mxu-line .simple-keyboard-mic > svg {
+  width: 24px;
+  height: 24px;
+}
+
+body.mxu.mxu-pc .mxu-line .simple-keyboard-mic.record {
+  background: var(--mxu-plate, #f4f2f7);
+  color: #d92d20;
+}
+
+body.mxu.mxu-pc .mxu-line .simple-keyboard--with-mic .simple-keyboard-input {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+body.mxu.mxu-pc .mxu-line .simple-keyboard--with-mic .simple-keyboard-buttons {
+  position: static;
+  order: 2;
+  flex: 1 0 100%;
+}
+
 body.mxu.mxu-pc .mxu-line .simple-keyboard-input:focus {
   border-color: rgba(255, 255, 255, 0.5);
 }
@@ -689,6 +741,7 @@ body.mxu.mxu-pc .mxu-line .settings-input__links {
 /* Lampa's page is in quirks mode: there a bare «:hover» matches links only, so the row is named */
 @media (hover: hover) and (pointer: fine) {
   body.mxu.mxu-pc:not(.mxu-kbd) .items-line__body:hover > .mxu-pc-arr:not(.is-off),
+  body.mxu.mxu-pc:not(.mxu-kbd) .mxu-pc-row:hover > .mxu-pc-arr:not(.is-off),
   body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-seasons:hover > .mxu-pc-arr:not(.is-off),
   body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-tabs__clip:hover > .mxu-pc-arr:not(.is-off),
   body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-rowbox:hover > .mxu-pc-arr:not(.is-off) {

@@ -303,8 +303,14 @@ body.mxu.mxu-phone.mxu-tablet .search__results .items-line .scroll--horizontal >
   padding-right: var(--mxu-side);
 }
 
-body.mxu.mxu-phone.mxu-tablet .items-line .card:not(.card--wide):not(.card--collection) {
+body.mxu.mxu-phone.mxu-tablet .items-line .card:not(.card--wide):not(.card--collection):not(.mxu-wide) {
   width: var(--mxu-card);
+}
+
+/* «Продолжить просмотр»: nearly two posters wide */
+body.mxu.mxu-phone.mxu-tablet .mxu-line--continue .card.mxu-wide {
+  --u: 0.8px;
+  width: clamp(240px, calc(var(--mxu-card) * 1.8), 340px);
 }
 
 body.mxu.mxu-phone.mxu-tablet .items-line .mapping--line > *:not(:first-child) {

@@ -523,6 +523,27 @@ body.mxu.mxu-tv .mxu-list-page .activity__body > div > .scroll > .scroll__conten
   padding-top: calc(54 * var(--u));
 }
 
+/* a plugin's page (movixio-ui.js, guestPage): the name over it, the page under the name as under Lampa's head */
+body.mxu.mxu-tv:not(.mxu-desk) .mxu-guest-name {
+  box-sizing: border-box;
+  height: calc(112 * var(--u));
+  padding: calc(44 * var(--u)) calc(96 * var(--u)) 0 1.5em;
+  font: 800 calc(40 * var(--u)) / calc(48 * var(--u)) var(--mxu-display);
+  color: var(--mxu-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.mxu.mxu-tv:not(.mxu-desk) .mxu-guest-name:empty {
+  height: calc(28 * var(--u));
+}
+
+body.mxu.mxu-tv.mxu-desk .mxu-guest-name,
+body.mxu:not(.mxu-tv) .mxu-guest-name {
+  display: none;
+}
+
 body.mxu.mxu-tv .mxu-list-head {
   max-width: calc(1400 * var(--u));
   padding: 0 0 calc(28 * var(--u)) calc(40 * var(--u));
@@ -1138,7 +1159,7 @@ body.mxu.mxu-tv .card.mxu-wide .card__age {
   z-index: 2;
   padding: calc(5 * var(--u)) calc(14 * var(--u));
   border-radius: calc(20 * var(--u));
-  background: var(--mxu-plate);
+  background: var(--mxu-plate, #f4f2f7);
   color: var(--mxu-bg);
   font: 600 calc(17 * var(--u)) / 1.2 var(--mxu-text-font);
 }
@@ -2804,6 +2825,20 @@ body.mxu.mxu-tv .settings__body .settings-param__descr {
   opacity: 1;
 }
 
+/* a row's light (a server's, a plugin's): it stood on the words */
+body.mxu.mxu-tv .settings__body .settings-param__status {
+  left: calc(10 * var(--u));
+  top: 50%;
+  width: calc(10 * var(--u));
+  height: calc(10 * var(--u));
+  margin-top: calc(-5 * var(--u));
+}
+
+/* what a plugin put into its row itself: a line of its own under the name, as in Lampa */
+body.mxu.mxu-tv .settings__body .settings-param > :not([class*="settings-param__"]):not([class*="mxu-"]) {
+  grid-column: 1 / -1;
+}
+
 body.mxu.mxu-tv .settings__body .settings-param__value {
   grid-column: 2;
   grid-row: 1 / span 2;
@@ -3196,7 +3231,8 @@ body.mxu.mxu-tv .search__keypad {
   padding: 0 !important;
 }
 
-body.mxu.mxu-tv .search__keypad .simple-keyboard {
+body.mxu.mxu-tv .search__keypad .simple-keyboard,
+body.mxu.mxu-tv .settings-input .simple-keyboard {
   width: auto !important;
   margin: 0 !important;
   padding: 0 !important;
@@ -3204,11 +3240,13 @@ body.mxu.mxu-tv .search__keypad .simple-keyboard {
   background: none !important;
 }
 
-body.mxu.mxu-tv .search__keypad .hg-row {
+body.mxu.mxu-tv .search__keypad .hg-row,
+body.mxu.mxu-tv .settings-input .hg-row {
   margin: 0 0 calc(8 * var(--u)) !important;
 }
 
-body.mxu.mxu-tv .search__keypad .hg-button {
+body.mxu.mxu-tv .search__keypad .hg-button,
+body.mxu.mxu-tv .settings-input .hg-button {
   height: calc(64 * var(--u)) !important;
   margin: 0 calc(8 * var(--u)) 0 0 !important;
   padding: 0 !important;
@@ -3221,21 +3259,25 @@ body.mxu.mxu-tv .search__keypad .hg-button {
   transition: transform 150ms var(--mxu-ease);
 }
 
-body.mxu.mxu-tv .search__keypad .hg-button:last-child {
+body.mxu.mxu-tv .search__keypad .hg-button:last-child,
+body.mxu.mxu-tv .settings-input .hg-button:last-child {
   margin-right: 0 !important;
 }
 
-body.mxu.mxu-tv .search__keypad .hg-button svg {
+body.mxu.mxu-tv .search__keypad .hg-button svg,
+body.mxu.mxu-tv .settings-input .hg-button svg {
   width: calc(28 * var(--u));
   height: calc(28 * var(--u));
 }
 
-body.mxu.mxu-tv .search__keypad .hg-button.hg-functionBtn {
+body.mxu.mxu-tv .search__keypad .hg-button.hg-functionBtn,
+body.mxu.mxu-tv .settings-input .hg-button.hg-functionBtn {
   background: rgba(255, 255, 255, 0.06) !important;
   color: var(--mxu-text-2) !important;
 }
 
-body.mxu.mxu-tv .search__keypad .hg-button.focus {
+body.mxu.mxu-tv .search__keypad .hg-button.focus,
+body.mxu.mxu-tv .settings-input .hg-button.focus {
   position: relative;
   z-index: 1;
   transform: scale(1.08);
@@ -3244,9 +3286,62 @@ body.mxu.mxu-tv .search__keypad .hg-button.focus {
 }
 
 /* the signs of «erase», «space» and the language are white pictures: on the white plate nobody saw which key it was */
-body.mxu.mxu-tv .search__keypad .hg-button.focus::after {
+body.mxu.mxu-tv .search__keypad .hg-button.focus::after,
+body.mxu.mxu-tv .settings-input .hg-button.focus::after {
   -webkit-filter: invert(1);
   filter: invert(1);
+}
+
+/* a line to type into (Lampa.Input: a server's address, a plugin's question): Lampa's grey window in our colours */
+body.mxu.mxu-tv .settings-input,
+body.mxu.mxu-tv .settings-input__content {
+  background: var(--mxu-bg);
+}
+
+body.mxu.mxu-tv .settings-input__title {
+  margin-bottom: calc(20 * var(--u));
+  font: 800 calc(44 * var(--u)) / 1.2 var(--mxu-display);
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-tv .settings-input__input {
+  min-height: calc(88 * var(--u));
+  margin-bottom: calc(28 * var(--u));
+  padding: calc(20 * var(--u)) calc(28 * var(--u));
+  box-sizing: border-box;
+  border: 0;
+  border-radius: calc(20 * var(--u));
+  background: var(--mxu-s1);
+  font: 500 calc(34 * var(--u)) / calc(48 * var(--u)) var(--mxu-text-font);
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-tv .settings-input__links {
+  padding: calc(16 * var(--u)) calc(28 * var(--u));
+  background: rgba(255, 255, 255, 0.06);
+  font: 500 calc(24 * var(--u)) / 1.3 var(--mxu-text-font);
+  color: var(--mxu-text-2);
+}
+
+/* the set's own keyboard: the line itself */
+body.mxu.mxu-tv:not(.mxu-pc) .mxu-line .simple-keyboard-input {
+  box-sizing: border-box;
+  height: calc(88 * var(--u));
+  padding: 0 calc(28 * var(--u));
+  border-radius: calc(20 * var(--u));
+  background: var(--mxu-s1);
+  font: 500 calc(34 * var(--u)) / 1.2 var(--mxu-text-font);
+  color: var(--mxu-text);
+}
+
+/* the extensions («Расширения»): Lampa's page over everything, on our ground and clear of the screen's edges */
+body.mxu.mxu-tv .extensions {
+  background: var(--mxu-bg);
+}
+
+body.mxu.mxu-tv:not(.mxu-pc) .extensions {
+  box-sizing: border-box;
+  padding: 0 calc(40 * var(--u));
 }
 
 body.mxu.mxu-tv .search__history {

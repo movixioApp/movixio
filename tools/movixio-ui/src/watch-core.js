@@ -207,6 +207,34 @@
     return { text: parts.join(' · '), percent: percent };
   }
 
+  /**
+   * The episode touched last by Lampa's own positions (an online source: no torrent to remember), as nextEpisode picks
+   * it, for a card that knows how many seasons there are and not how long they are.
+   * seen(s, e) → { percent, time, duration, updated } or null. → { s, e, v } or null
+   */
+  function lastEpisode(seasons, seen) {
+    var best = null;
+    var stamp = -1;
+    for (var s = 1; s <= Math.min(num(seasons) || 1, 60); s++) {
+      for (var e = 1; e <= 60; e++) {
+        var v = seen(s, e);
+        if (!v || !(v.percent > 0) || num(v.updated) < stamp) continue;
+        stamp = num(v.updated);
+        best = { s: s, e: e, v: v };
+      }
+    }
+    return best;
+  }
+
+  /** … as a line of the wide card: "2 сезон, 7 серия · осталось 21 мин" and the bar, a finished one "… · просмотрена". */
+  function lastLine(last) {
+    var parts = [episodeText(last)];
+    if (watched(last.v)) return { text: parts.concat(T('просмотрена')).join(' · '), percent: 0 };
+    var left = (last.v.duration || 0) - (last.v.time || 0);
+    if (last.v.time > 0 && left >= 60) parts.push(T('осталось {time}', { time: duration(left) }));
+    return { text: parts.join(' · '), percent: Math.min(100, Math.round(last.v.percent)) };
+  }
+
   /** A position of Lampa's own (a film watched without a remembered torrent): the same line. */
   function viewLine(v, serial) {
     var parts = [serial ? T('Сериал') : T('Фильм')];
@@ -272,6 +300,8 @@
     label: label,
     cardLine: cardLine,
     viewLine: viewLine,
+    lastEpisode: lastEpisode,
+    lastLine: lastLine,
     magnet: magnet,
     nextEpisode: nextEpisode
   };

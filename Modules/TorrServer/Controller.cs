@@ -267,15 +267,16 @@ public class TorrServerController : BaseController
         }
 
         // "wipe" removes every torrent; the other /torrents actions are Lampa's (add, get, list, rem, drop)
-        if (AdminConfigured && HttpMethods.IsPost(Request.Method) && absPath.Equals("/torrents", StringComparison.OrdinalIgnoreCase))
+        if (HttpMethods.IsPost(Request.Method) && absPath.Equals("/torrents", StringComparison.OrdinalIgnoreCase))
         {
             Request.EnableBuffering();
             string torrentsJson;
             using (var reader = new StreamReader(Request.Body, Encoding.UTF8, false, leaveOpen: true))
                 torrentsJson = await reader.ReadToEndAsync(HttpContext.RequestAborted).ConfigureAwait(false);
             Request.Body.Position = 0;
+            Releases.Remember(torrentsJson);
 
-            if (Regex.IsMatch(torrentsJson, "\"action\"\\s*:\\s*\"wipe\"", RegexOptions.IgnoreCase) && !AdminAuthorized())
+            if (AdminConfigured && Regex.IsMatch(torrentsJson, "\"action\"\\s*:\\s*\"wipe\"", RegexOptions.IgnoreCase) && !AdminAuthorized())
             {
                 AdminChallenge();
                 return;
@@ -375,9 +376,10 @@ public class TorrServerController : BaseController
             #endregion
         }
 
-        var request = CreateProxyHttpRequest(HttpContext, new Uri(servUri));
+        var response = await Forward(new Uri(servUri), absPath).ConfigureAwait(false);
+        if (response == null)
+            return;
 
-        var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, HttpContext.RequestAborted).ConfigureAwait(false);
         string mediaType = response.Content?.Headers.ContentType?.MediaType;
         if (HttpMethods.IsGet(Request.Method) && response.StatusCode == HttpStatusCode.OK
             && (mediaType == "application/vnd.apple.mpegurl" || mediaType == "application/x-mpegurl"
@@ -392,6 +394,50 @@ public class TorrServerController : BaseController
     }
     #endregion
 
+
+    #region Forward
+    /// <summary>
+    /// The answer of TorrServer, or null when it gave none and the viewer has been told (502, 504). A stream does not
+    /// break because TorrServer let its release go or is starting again (ModInit starts it 10 seconds after it fell):
+    /// the release is added again, the request waits. So does a request to open a release.
+    /// </summary>
+    async Task<HttpResponseMessage> Forward(Uri uri, string absPath)
+    {
+        string release = HttpMethods.IsGet(Request.Method) || HttpMethods.IsHead(Request.Method)
+            ? Releases.HashOf(absPath, Request.Query["link"].ToString())
+            : null;
+        bool torrents = Request.Body.CanSeek && absPath.Equals("/torrents", StringComparison.OrdinalIgnoreCase);
+
+        for (int attempt = 0; ; attempt++)
+        {
+            if (torrents)
+                Request.Body.Position = 0;
+
+            try
+            {
+                await Releases.Ensure(release, httpClient, HttpContext.RequestAborted).ConfigureAwait(false);
+                return await httpClient.SendAsync(CreateProxyHttpRequest(HttpContext, uri), HttpCompletionOption.ResponseHeadersRead, HttpContext.RequestAborted).ConfigureAwait(false);
+            }
+            catch (HttpRequestException) when (!HttpContext.RequestAborted.IsCancellationRequested)
+            {
+                Releases.Forgotten();
+                if ((release == null && !torrents) || attempt >= 7)
+                {
+                    Response.StatusCode = StatusCodes.Status502BadGateway;
+                    return null;
+                }
+            }
+            catch (OperationCanceledException) when (!HttpContext.RequestAborted.IsCancellationRequested)
+            {
+                // no answer within the client's 30 seconds: the release has nobody to give it
+                Response.StatusCode = StatusCodes.Status504GatewayTimeout;
+                return null;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(2), HttpContext.RequestAborted).ConfigureAwait(false);
+        }
+    }
+    #endregion
 
     #region CreateProxyHttpRequest
     HttpRequestMessage CreateProxyHttpRequest(HttpContext context, Uri uri)

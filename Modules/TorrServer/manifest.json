@@ -4,6 +4,7 @@
     "Controller.cs",
     "MediaAccess.cs",
     "ModInit.cs",
-    "ModuleConf.cs"
+    "ModuleConf.cs",
+    "Releases.cs"
   ]
 }

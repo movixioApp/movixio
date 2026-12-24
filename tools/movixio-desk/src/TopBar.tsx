@@ -24,6 +24,7 @@ const GROUPS: [string, string][] = [
   ['watch', T('Смотреть')],
   ['find', T('Подобрать')],
   ['mine', T('Моё')],
+  ['plug', T('Расширения')], // the plugins' buttons of Lampa's own top bar
   ['service', T('Служебное')],
 ];
 

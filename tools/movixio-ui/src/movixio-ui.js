@@ -1291,12 +1291,12 @@
     var t = line.querySelector('.items-line__title');
     var text = t ? (t.textContent || '').replace(/\s+/g, ' ').trim() : '';
     if (text === TOP_TITLE) line.classList.add('mxu-line--top');
-    if (tv && text && continueTitles().indexOf(text) >= 0) line.classList.add('mxu-line--continue');
+    if (text && continueTitles().indexOf(text) >= 0) line.classList.add('mxu-line--continue');
   }
 
   function markLines() {
     each(qa('.activity--active .items-line:not(.mxu-seen)'), markLine);
-    if (tv) wideCards();
+    wideCards();
   }
 
   /** Lampa makes a row or a card of it: it gets its look before it is on the page. A row that Sync adds to an open
@@ -1306,7 +1306,7 @@
     var line = e.line.render(true);
     if (!line || !line.classList) return;
     if (!line.classList.contains('mxu-seen')) markLine(line);
-    if (tv && line.classList.contains('mxu-line--continue')) {
+    if (line.classList.contains('mxu-line--continue')) {
       each(e.items || [], function (it) {
         var card = it && it.render ? it.render(true) : null;
         if (card && card.card_data && !card.classList.contains('mxu-wide')) wideCard(card);
@@ -3638,6 +3638,10 @@
       rows += rowHtml('menu:' + sections.length, ico ? ico.innerHTML : '', text, '');
       sections.push(m);
     });
+    each(plugHeads(), function (h) {
+      rows += rowHtml('menu:' + sections.length, h.icon, h.title, '');
+      sections.push(h.el);
+    });
     // after the canvas's groups, before «Прочее»: the first screen stays the canvas's settings
     var sectionsHtml = groupHtml(T('Разделы'), rows);
 
@@ -4181,6 +4185,84 @@
     }
   }
 
+  // The window «Вход через Telegram» (Modules/UserAccount asks the server every 3 s whether the bot has confirmed the
+  // code). Closing it opened Lampa's menu, whatever it was opened from: on a phone the sheet «Меню» lay over the open
+  // settings. It gives the screen back to what was under it; after the sign-in, to the page under the settings too.
+  var LOGIN_ASK_MS = 3600; // one more question to the server fits in
+
+  function loginWindow() {
+    var modal = Lampa.Modal;
+    if (!modal || !modal.open || modal.open.mxu) return;
+    var orig = modal.open;
+    var shut = modal.close;
+    var last = null; // the window on the screen
+    modal.open = function (params) {
+      var status = params && params.html && params.html.find ? params.html.find('.tg-status') : null;
+      if (status && status.length && params.onBack) last = loginFrom(params, status);
+      return orig.apply(this, arguments);
+    };
+    modal.open.mxu = true;
+    // closed and not by the person: the bot said yes (the page starts again in a second)
+    modal.close = function () {
+      var from = last;
+      last = null;
+      var out = shut.apply(this, arguments);
+      if (from && !from.left) {
+        setTimeout(safe(function () {
+          if (!loggedIn()) return;
+          if (from.was) Lampa.Controller.toggle(from.was);
+          closeLayers();
+        }), 0);
+      }
+      return out;
+    };
+  }
+
+  function loginFrom(params, status) {
+    var from = { was: (Lampa.Controller.enabled() || {}).name, left: false };
+    var close = params.onBack;
+    var backAt = 0; // from Telegram
+    var asked = false;
+    var seen = function () {
+      if (document.hidden || from.left) return;
+      if (!document.body.contains(status[0])) {
+        document.removeEventListener('visibilitychange', seen);
+        return;
+      }
+      backAt = Date.now();
+      asked = false;
+      status.text(T('Проверяем вход…'));
+      setTimeout(function () {
+        if (status.text() === T('Проверяем вход…')) status.text(T('Ожидание подтверждения…'));
+      }, LOGIN_ASK_MS);
+    };
+    var leave = safe(function () {
+      if (from.left || !document.body.contains(status[0])) return;
+      from.left = true;
+      document.removeEventListener('visibilitychange', seen);
+      var C = Lampa.Controller;
+      var toggle = C.toggle;
+      C.toggle = function (name) {
+        if (name !== 'menu') return toggle.apply(this, arguments);
+        return from.was && (C.enabled() || {}).name !== from.was ? toggle.call(this, from.was) : undefined;
+      };
+      try {
+        close();
+      } finally {
+        C.toggle = toggle;
+      }
+    });
+    document.addEventListener('visibilitychange', seen);
+    // back in a hurry from Telegram: the answer is on its way, closed now the sign-in would be lost; once more closes
+    params.onBack = function () {
+      var wait = backAt + LOGIN_ASK_MS - Date.now();
+      if (wait <= 0 || asked) return leave();
+      asked = true;
+      setTimeout(leave, wait);
+    };
+    return from;
+  }
+
   /** «Ещё»: the settings' root; from a folder, one step back to it. */
   function openMore() {
     if (layerOpen('search--open')) {
@@ -4354,7 +4436,9 @@
     scanQueued = false;
     markLines();
     rowsNone();
+    oldGrid();
     listHead();
+    guestPage();
     if (component() === 'main') {
       ensureHero();
       ensureCollections();
@@ -4379,6 +4463,7 @@
     }
     if (searching) searchSwitch();
     if (component() === 'actor') personPage();
+    if (pc && component() === 'full') plugButtons();
     if (phone) {
       if (!layerOpen('settings--open')) settingsAt = '';
       ensureTabs();
@@ -4448,6 +4533,110 @@
       if (top && node && node.parentNode === grid && top.parentNode === grid && node.offsetTop <= top.offsetTop + 4) return update.call(this, head, false);
       return update.call(this, el, center);
     };
+  }
+
+  // ------------------------------------------------------------------ a plugin's page
+
+  // Lampa's own pages, each with its place in this look. Any other one is a plugin's, written for Lampa's screen: it
+  // starts under the head, a list of it (Scroll.minus) ends with the window, its name is in the head. Here the head is
+  // another one (a computer's top bar, a phone's, none on a TV), so the page gets the same from us: guestPage.
+  var OWN_PAGES = ['main', 'full', 'category', 'category_full', 'actor', 'person', 'favorite', 'torrents', 'mytorrents', 'relise',
+    'nocomponent', 'timetable', 'subscribes', 'company', 'feed', 'bookmarks', 'episodes', 'myperson', 'ai_facts',
+    'ai_recommendations', 'discuss', 'recomend', 'watch_history', 'friend', 'player'];
+
+  /** A catalogue by Lampa's old class (InteractionCategory, .category-full: a poster 12.75em wide, whatever the page's
+   *  width): the columns of Lampa's present grid, so all of this look's rules for a grid are its rules too. */
+  function oldGrid() {
+    var act = activeBody();
+    if (!act) return;
+    each(act.querySelectorAll('.category-full:not(.mapping--grid)'), function (g) {
+      var first = g.firstElementChild;
+      if (!first || !first.classList.contains('card') || g.querySelector('.card--wide, .card--collection, .card--broad')) return;
+      g.classList.add('mapping--grid', 'cols--6');
+    });
+  }
+
+  /** A plugin's button beside «Смотреть». Lampa writes a button's name on it while it is in focus: under a mouse the row
+   *  moved, and the next press fell past the button it was meant for. A computer keeps such a button round, its name is
+   *  the hint. */
+  function plugButtons() {
+    var act = activeBody();
+    each(act ? act.querySelectorAll('.full-start-new__buttons > .full-start__button:not(.mxu-plug)') : [], function (b) {
+      if (/(^|\s)(button--(play|book|options|reaction|subscribe|mx-\S*)|mxu-\S*|mxw-\S*)/.test(b.className)) return;
+      b.classList.add('mxu-plug');
+      var name = (b.textContent || '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+      if (name && !b.getAttribute('title')) b.setAttribute('title', name);
+    });
+  }
+
+  /** One list from the page's top to its end: on a computer and a phone it goes under the glass of the head and has its
+   *  room there already (desk.css, phone.css). */
+  function oneList(page) {
+    var only = page.children.length === 1 && page.firstElementChild;
+    return !!only && only.classList.contains('scroll') && !only.classList.contains('scroll--horizontal');
+  }
+
+  /** How much lower than Lampa's own head a plugin's page begins (Lampa takes only its head off a list's height). */
+  function guestRoom(act) {
+    var body = act.querySelector('.activity__body');
+    var head = document.querySelector('.head');
+    var top = 0;
+    for (var el = body; el; el = el.offsetParent) top += el.offsetTop; // not a rectangle: a page that slides in is on its way
+    return Math.max(0, top - (head ? head.getBoundingClientRect().height : 0));
+  }
+
+  /** Lampa sizes a list by the window less its head less what the page gave as `mheight` (Scroll.minus). Ours is one
+   *  more thing to take off, asked at every sizing, so a turned phone and a resized window are right too. */
+  function guestLayer(el, act) {
+    if (el.__mxuRoom) return false;
+    el.__mxuRoom = true;
+    var own = el.mheight;
+    var box = {
+      getBoundingClientRect: function () {
+        var r = own && own.getBoundingClientRect ? own.getBoundingClientRect().height : 0;
+        return { height: r + (act.classList.contains('mxu-guest') ? guestRoom(act) : 0) };
+      }
+    };
+    try {
+      Object.defineProperty(el, 'mheight', { configurable: true, get: function () { return box; }, set: function (v) { own = v; } });
+    } catch (e) {
+      return false;
+    }
+    return true;
+  }
+
+  function guestPage() {
+    var act = activeBody();
+    var a = {};
+    try {
+      a = Lampa.Activity.active() || {};
+    } catch (e) { /* old Lampa */ }
+    if (!act || !a.component || OWN_PAGES.indexOf(a.component) >= 0) return;
+    var body = act.querySelector('.activity__body');
+    var page = body && body.firstElementChild;
+    if (!page || !page.firstElementChild) return;
+    var guest = !act.classList.contains('mxu-list-page') && !page.classList.contains('mxd-activity') && !body.querySelector('.explorer') &&
+      !page.querySelector(':scope > .empty') && (tv && !desk || !oneList(page));
+    var was = act.classList.contains('mxu-guest');
+    act.classList.toggle('mxu-guest', guest);
+    if (guest && tv && !desk) guestName(act, pageName(a));
+    var fresh = guest !== was;
+    if (guest) each(act.querySelectorAll('.layer--wheight'), function (el) { if (guestLayer(el, act)) fresh = true; });
+    if (fresh) {
+      // a computer's head of the page is drawn a moment later (the bundle): sized once more with it
+      try { Lampa.Layer.update(act); } catch (e) { /* older Lampa */ }
+      if (guest && desk) setTimeout(safe(function () { if (document.body.contains(act)) Lampa.Layer.update(act); }), 60);
+    }
+  }
+
+  /** A TV has no head: the page's name stands over the page (a computer's is deskHeadHost, a phone's is in the head). */
+  function guestName(act, name) {
+    var el = act.querySelector(':scope > .mxu-guest-name');
+    if (!el) {
+      el = make('div', 'mxu-guest-name');
+      act.insertBefore(el, act.firstChild);
+    }
+    if (el.textContent !== name) el.textContent = name;
   }
 
   /** The panel of the active rows page (it lives in the page, so Lampa's back keeps it with the page). */
@@ -4615,6 +4804,17 @@
     }
   }
 
+  /** All of Lampa's positions at once: a row asks for thousands, Timeline.view tells its listeners about each. */
+  function lastSeen(d) {
+    var name = d.original_name || d.original_title;
+    if (!name || !Lampa.Timeline || !Lampa.Timeline.filename) return null;
+    var all = Lampa.Storage.get(Lampa.Timeline.filename(), '{}') || {};
+    return window.MxWatchCore.lastEpisode(d.number_of_seasons, function (s, e) {
+      var v = all[Lampa.Utils.hash([s, s > 10 ? ':' : '', e, name].join(''))];
+      return typeof v === 'number' ? { percent: v } : v;
+    });
+  }
+
   function wideLine(d) {
     var core = window.MxWatchCore;
     var serial = !!(d.name || d.first_air_date || d.number_of_seasons);
@@ -4623,7 +4823,9 @@
     var t = r ? core.target(r, timeline) : null;
     if (t) return core.cardLine(t, timeline, serial);
     if (!serial && Lampa.Utils && Lampa.Utils.hash) return core.viewLine(timeline(Lampa.Utils.hash(d.original_title || d.title || '')), false);
-    // a series watched without a remembered torrent (an online source): how many seasons it has
+    // a series watched without a remembered torrent (an online source): the episode by its own positions
+    var last = serial && lastSeen(d);
+    if (last) return core.lastLine(last);
     var n = parseInt(d.number_of_seasons, 10);
     return { text: T('Сериал') + (n > 0 ? ' · ' + Tn(n, SEASONS) : ''), percent: 0 };
   }
@@ -4704,9 +4906,44 @@
     each(qa('.activity--active .mxu-line--continue .card:not(.mxu-wide)'), wideCard);
   }
 
-  // A «Продолжить» card's own menu (hold OK, a right click, its «⋯»): go on, its page, mark it watched, take it out of
-  // the row. Both are Lampa's own lists («Просмотрено», «Брошено»): Lampa's row and Sync's skip them, Sync carries them
-  // to the other devices, «Моё» shows them. Lampa's own menu of the card (bookmarks, lists) stays at the end.
+  function wideStart() {
+    document.addEventListener('hover:long', safe(onContinueLong), true);
+    try {
+      Lampa.Listener.follow('activity', safe(function (e) { if (e && e.type === 'start') setTimeout(safe(wideFresh), 0); }));
+      if (Lampa.Player && Lampa.Player.listener) Lampa.Player.listener.follow('destroy', function () { setTimeout(safe(wideFresh), 0); });
+    } catch (e) { /* old Lampa */ }
+  }
+
+  /** Lampa opens a long press's menu while the finger is still down: where the menu came up under it, lifting the finger
+   *  chose the line that lay there («Отметить просмотренным» on a tablet and on a phone held sideways). */
+  function longRelease() {
+    var down = false;
+    var held = false;
+    var upAt = 0;
+    document.addEventListener('touchstart', function () { down = true; }, { capture: true, passive: true });
+    document.addEventListener('hover:long', function () { held = down; }, true);
+    each(['touchend', 'touchcancel'], function (type) {
+      document.addEventListener(type, function (e) {
+        if (e.touches && e.touches.length) return;
+        down = false;
+        if (!held) return;
+        held = false;
+        upAt = Date.now();
+        if (e.cancelable) e.preventDefault(); // no click comes of it
+      }, { capture: true, passive: false });
+    });
+    document.addEventListener('click', function (e) {
+      if (!e.isTrusted || Date.now() - upAt > 350) return;
+      upAt = 0;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    }, true);
+  }
+
+  // A «Продолжить» card's own menu (hold OK, a long press, a right click, its «⋯»): go on, its page, mark it watched,
+  // take it out of the row. Both are Lampa's own lists («Просмотрено», «Брошено»): Lampa's row and Sync's skip them,
+  // Sync carries them to the other devices, «Моё» shows them. Lampa's own menu of the card (bookmarks, lists) stays at
+  // the end.
 
   var contPass = false;
 
@@ -5456,10 +5693,28 @@
     return true;
   }
 
+  /** A section opened past our list (a plugin's Settings.create('its name')): the list and the name follow it. One that
+   *  is not in the list says its own name, and the list's section is drawn anew when it is asked for. */
+  function tvsFollow(name) {
+    if (tvs.nested || name === tvs.shown || !tvs.list || !settingsOpen()) return;
+    tvs.shown = name;
+    if (tvs.folders[name]) {
+      tvs.focus = name;
+      tvsHead(name);
+      tvsScroll(tvsItem(name));
+      return;
+    }
+    var own = Lampa.SettingsApi && Lampa.SettingsApi.getComponent && Lampa.SettingsApi.getComponent(name);
+    if (!own || !own.name) return;
+    folderNames[name] = own.name;
+    tvsHead(name);
+  }
+
   /** A section opened on the right: its switches, player-ui's cards in «Плеер». */
   function onTvSettings(e) {
     if (!tv || !e || !e.name || e.name === 'main') return;
     tvs.nested = !!(e.params && e.params.onBack);
+    tvsFollow(e.name);
     var root = e.body && e.body[0] ? e.body[0] : e.body;
     if (!root || !root.querySelector) return;
     var comp = root.querySelector('.scroll__body > div');
@@ -5705,6 +5960,28 @@
     return found;
   }
 
+  // Lampa's head buttons and ours: each has its place in this look. Any other one is a plugin's (Head.addIcon, or put
+  // there with jQuery): the head's icons are not shown here, so those open from «Ещё».
+  var HEAD_OWN = /(^|\s)(open--(search|settings|profile|friends|localaccount|broadcast|notice)|notice--icon|full--screen|mxd-head-\S*|mxu-\S*)(\s|$)/;
+
+  /** [{ el, title, icon }]: the plugins' head buttons that are shown now (a page's filter comes and goes with it). */
+  function plugHeads() {
+    var out = [];
+    var wt = wtButton();
+    each(qa('.head .head__action'), function (b) {
+      if (b === wt || HEAD_OWN.test(b.className) || b.classList.contains('hide') || b.style.display === 'none') return;
+      var name = b.getAttribute('title') || b.getAttribute('aria-label') || b.getAttribute('data-title') || b.textContent || '';
+      name = name.replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '').slice(0, 60);
+      if (!name) name = b.classList.contains('head__settings') ? T('Фильтр') : T('Кнопка расширения');
+      var pic = b.querySelector('svg, img');
+      if (!b.__mxuHead) b.__mxuHead = 'h:' + (++headSeen);
+      out.push({ el: b, key: b.__mxuHead, title: name, icon: pic ? pic.outerHTML : '' });
+    });
+    return out;
+  }
+
+  var headSeen = 0;
+
   function profileButton() {
     return document.querySelector('.head .open--localaccount') || document.querySelector('.head .open--profile:not(.hide)');
   }
@@ -5778,6 +6055,7 @@
     });
     var bell = document.querySelector('.head .notice--icon');
     if (bell && !bell.classList.contains('hide')) items.push({ title: T('Уведомления'), el: bell });
+    each(plugHeads(), function (h) { items.push({ title: h.title, el: h.el, icon: h.icon, template: h.icon ? 'selectbox_icon' : '' }); });
     // opened by the mouse (a computer: the rail under the pointer, not the remote's open menu): back to the page
     var back = pc && !document.body.classList.contains('menu--open') ? 'content' : 'menu';
     Lampa.Select.show({
@@ -6013,7 +6291,7 @@
     new MutationObserver(look).observe(document.body, { childList: true });
     look();
     // which setting the line is for: Lampa's window has no name
-    if (pc) document.addEventListener('hover:enter', safe(rememberParam), true);
+    if (pc || phone) document.addEventListener('hover:enter', safe(rememberParam), true);
   }
 
   function lineWindow(el) {
@@ -6028,17 +6306,17 @@
     });
     var no = el.querySelector('.simple-keyboard-buttons__cancel');
     if (no) no.addEventListener('click', cancel, true);
-    if (!pc) return;
     el.classList.add('mxu-line');
+    if (!pc && !phone) return;
     if (settingsOpen() && picked.name && Date.now() - picked.at < 1000 && !el.querySelector('.settings-input__title')) {
       el.querySelector('.settings-input__content').insertAdjacentHTML('afterbegin', '<div class="settings-input__title">' + esc(picked.name) + '</div>');
     }
-    el.addEventListener('mousedown', function (e) { if (e.target === el) cancel(e); });
+    el.addEventListener(pc ? 'mousedown' : 'click', function (e) { if (e.target === el) cancel(e); });
     el.addEventListener('keydown', function (e) { if (e.keyCode === 27) cancel(e); }, true);
     // the addresses kept in Lampa («Избранное»): the arrow down opens them, a mouse had no way there
     var links = el.querySelector('.settings-input__links:not(.hide)');
     if (links) links.addEventListener('click', safe(function () { Lampa.Controller.move('down'); }));
-    input.focus();
+    if (pc) input.focus();
   }
 
   /** A press of the mouse: a card opened from a list leaves the page's place at it (pcOpened); beside the settings'
@@ -6268,7 +6546,67 @@
     box.Scroll.wheel(px);
     var ms = glideTo(box, -(box.Scroll.vieport().position || 0), function () { return from; }, [[body, aside ? moveX : moveY]]);
     clearTimeout(box.__mxGlideT);
-    box.__mxGlideT = setTimeout(function () { box.classList.remove('mxu-glide'); }, ms + 40);
+    box.__mxGlideT = setTimeout(safe(function () {
+      box.classList.remove('mxu-glide');
+      boxTell(box, true);
+    }), ms + 40);
+    if (Date.now() - (box.__mxTold || 0) > 150) {
+      box.__mxTold = Date.now();
+      setTimeout(safe(function () { boxTell(box, false); }), 0);
+    }
+  }
+
+  /** What Lampa does when its own transition of a list ends (the glide has none, Lampa waited for it for ever): what came
+   *  into view gets drawn, at rest the list's owner hears of its end (a plugin's next page of channels). */
+  function boxTell(box, rest) {
+    if (!document.body.contains(box)) return;
+    try {
+      if (!Lampa.Storage.field('animation')) return; // told already, at once
+    } catch (e) { /* old Lampa */ }
+    var S = box.Scroll;
+    try {
+      if (typeof S.onScroll === 'function') S.onScroll(-(S.vieport().position || 0));
+      else deskVisible(box);
+      if (!rest) return;
+      if (typeof S.onEnd === 'function' && typeof S.isEnd === 'function' && S.isEnd()) S.onEnd();
+      if (typeof S.onAnimateEnd === 'function') S.onAnimateEnd();
+    } catch (e) { /* the list went */ }
+  }
+
+  /** The list of Lampa's under the pointer that goes up and down, else null; 'own': something there scrolls by itself (a
+   *  plugin's block with a scrollbar): the browser's work. */
+  function pcListAt(t, top) {
+    for (var el = t; el && el.nodeType === 1 && el !== top; el = el.parentNode) {
+      if (el.Scroll && el.classList.contains('scroll')) {
+        if (!el.classList.contains('scroll--horizontal')) return el;
+      } else if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return 'own';
+    }
+    return null;
+  }
+
+  /** A page a plugin made may have several lists side by side (channels, their programme) or something of its own that
+   *  the wheel turns: the one under the pointer goes. false: the page's one list, as on any page of Lampa's. */
+  function pcPageWheel(e, dy) {
+    var act = activeBody();
+    var page = deskScrollEl();
+    var at = act && pcListAt(e.target, act);
+    if (at === 'own') {
+      e.stopPropagation();
+      return true;
+    }
+    if (at && at !== page) {
+      // a list within the page's list: its own way first, at its end the page goes on
+      var S = at.Scroll;
+      var pos = -(S.vieport().position || 0);
+      var stuck = page && page.contains(at) && (dy < 0 ? pos < 1 : typeof S.isEnd === 'function' && S.isEnd());
+      if (stuck) return false;
+      pcStop(e);
+      boxWheel(at, Math.max(-600, Math.min(600, dy)));
+      return true;
+    }
+    // beside the lists of a page that has more than one: nothing of ours, whoever made the page may listen there
+    return !at && !!page && !page.contains(e.target) && qa('.activity__body .scroll:not(.scroll--horizontal)', act).length > 1 &&
+      !act.querySelector('.explorer__files-body');
   }
 
   /** The wheel in a window (the settings, a picker, a notice, the extensions, the menu): its list goes as far as the
@@ -6360,6 +6698,7 @@
         boxWheel(col, Math.max(-400, Math.min(400, dy)));
         return;
       }
+      if (!over && pcPageWheel(e, dy)) return;
       // the desk look: the page glides with the wheel (not a row a notch)
       if (deskWheel(Math.max(-600, Math.min(600, dy)))) pcStop(e);
       return;
@@ -6393,7 +6732,19 @@
     var body = line && line.querySelector('.items-line__body');
     var sc = body && body.querySelector('.scroll--horizontal');
     if (sc && sc.Scroll && sc.parentNode === body) return { box: body, sc: sc };
-    return null;
+    // any other list of Lampa's that goes sideways: the extensions' rows, a plugin's
+    var side = !line && t.closest('.scroll--horizontal');
+    if (!side || !side.Scroll || !side.parentNode || !side.closest('.activity--active, .extensions, .modal, .search')) return null;
+    // the arrows' place: the row's own box, or the row itself where that box holds more than it (a plugin's row put
+    // straight into a long list had them in the middle of the list, far below the screen)
+    var alone = Array.prototype.every.call(side.parentNode.children, function (c) { return c === side || c.classList.contains('mxu-pc-arr'); });
+    var home = alone ? side.parentNode : side;
+    if (!home.classList.contains('mxu-pc-row')) {
+      home.classList.add('mxu-pc-row');
+      if (getComputedStyle(home).position === 'static') home.style.position = 'relative';
+    }
+    home.classList.toggle('mxu-pc-row--low', side.offsetHeight < 110);
+    return { box: home, sc: side };
   }
 
   /** Where a row stands: how far it has slid (at), how far it can (max), how wide its window is (page). */
@@ -6443,7 +6794,8 @@
   }
 
   function pcPitch(r) {
-    var cards = qa('.card, .mxu-fep, .mxu-fcard, .mxu-fperson', r.box);
+    var cards = r.box.classList.contains('mxu-pc-row') ? r.sc.querySelector('.scroll__body').children :
+      qa('.card, .mxu-fep, .mxu-fcard, .mxu-fperson', r.box);
     return cards.length > 1 ? cards[1].offsetLeft - cards[0].offsetLeft : 0;
   }
 
@@ -7059,6 +7411,7 @@
       var ico = it.querySelector('.menu__ico');
       out.push({ key: key, action: a, title: title, icon: ico ? ico.innerHTML : '', group: deskSecGroup(a, it, title) });
     });
+    each(plugHeads(), function (h) { out.push({ key: h.key, action: '', title: h.title, icon: h.icon, group: 'plug' }); });
     return out;
   }
 
@@ -7067,6 +7420,7 @@
     each(qa('.menu .menu__item'), function (it) {
       if (!found && deskSecKey(it) === key) found = it;
     });
+    each(plugHeads(), function (h) { if (h.key === key) found = h.el; });
     if (!found) return;
     closeLayers();
     press(found);
@@ -7197,7 +7551,7 @@
   // ---- a page's head: its name, and on a catalog page the filters (the bundle draws it into the host)
 
   var deskHeadEl = null;
-  var DESK_HEAD_SKIP = ['main', 'full', 'player', 'iptv'];
+  var DESK_HEAD_SKIP = ['main', 'full', 'player'];
 
   /** The page's head: { title, cat, back } (cat: a catalog page's filters; a person's page has its own name: «Назад»
    *  alone) or null where the page has its own. */
@@ -7226,7 +7580,9 @@
   function deskHeadHost() {
     var info = deskHeadInfo();
     var act = activeBody();
-    var body = info && act && (act.querySelector('.activity__body .scroll__body') || deskPlainPage(act));
+    // a plugin's page (guestPage): over it, not in the first of its lists
+    var guest = !!act && act.classList.contains('mxu-guest');
+    var body = info && act && (guest ? act : act.querySelector('.activity__body .scroll__body') || deskPlainPage(act));
     if (!body) {
       if (deskHeadEl && !document.body.contains(deskHeadEl)) {
         deskHeadEl = null;
@@ -7236,9 +7592,10 @@
     }
     var host = body.querySelector(':scope > .mvx-head-host');
     if (!host) {
-      host = make('div', 'mvx-head-host');
+      host = act.querySelector('.mvx-head-host') || make('div', 'mvx-head-host'); // it was in the page's list till the page grew
+      if (host.parentNode) host.parentNode.classList.remove('mvx-head-list', 'mvx-head-plain');
       body.insertBefore(host, body.firstChild);
-      body.classList.add('mvx-head-list');
+      if (!guest) body.classList.add('mvx-head-list');
     }
     if (host !== deskHeadEl) {
       deskHeadEl = host;
@@ -8812,13 +9169,10 @@
       try {
         Lampa.Controller.listener.follow('toggle', safe(onToggle));
         Lampa.Listener.follow('activity', safe(function (e) { if (e && e.type === 'start') setTimeout(safe(railActive), 0); }));
-        Lampa.Listener.follow('activity', safe(function (e) { if (e && e.type === 'start') setTimeout(safe(wideFresh), 0); }));
-        if (Lampa.Player && Lampa.Player.listener) Lampa.Player.listener.follow('destroy', function () { setTimeout(safe(wideFresh), 0); });
         Lampa.Listener.follow('activity', safe(onHeroBack));
         Lampa.Listener.follow('activity', safe(onFtBack));
       } catch (e) { /* old Lampa */ }
       document.addEventListener('hover:focus', safe(onCardFocus), true);
-      document.addEventListener('hover:long', safe(onContinueLong), true);
       try {
         Lampa.Settings.listener.follow('open', safe(onTvSettings));
       } catch (e) { /* old Lampa */ }
@@ -8836,6 +9190,8 @@
         Lampa.Search.listener.follow('close', safe(offTvSearch));
       } catch (e) { /* old Lampa */ }
     }
+    safe(wideStart)();
+    safe(loginWindow)();
     safe(bindReplaced)();
     safe(keyKeepsFocus)();
     safe(quickRules)();
@@ -8892,6 +9248,7 @@
       each(['pointerdown', 'touchstart'], function (type) {
         document.addEventListener(type, safe(rememberParam), { capture: true, passive: true });
       });
+      safe(longRelease)();
     }
 
     var target = document.querySelector('.activitys') || document.body;
