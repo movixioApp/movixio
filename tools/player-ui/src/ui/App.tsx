@@ -3,21 +3,24 @@ import { isTv } from '../dl/util';
 import { N, T } from '../i18n';
 import { actions, field, keysAllowed, storage, store, type Hop, type Snapshot } from '../lampa/bridge';
 import { startCast } from '../lampa/cast';
+import type { Hold } from './hold';
 import * as I from './icons';
-import { AudioSubsPopup, CastPopup, EpisodesPopup, EpisodesTv, SettingsPopup, TogetherPopup, type ShareDevice } from './Popups';
+import { AudioSubsPopup, CastPopup, EpisodesPopup, EpisodesTv, SettingsPopup, TogetherPopup, warmEpisodes, type ShareDevice } from './Popups';
 import { Timeline } from './Timeline';
-import { claim, find, focusables, mark, next as nextFocus, release, reveal, type Dir, type TvKey } from './tv';
-import { cls, useSnapshot } from './util';
+import { claim, find, focusables, held, mark, next as nextFocus, release, reveal, sinceKey, type Dir, type TvKey } from './tv';
+import { cls, useSnapshot, type Pace } from './util';
 import { VolumeControl } from './Volume';
 
 type PopupKind = 'audio' | 'settings' | 'episodes' | 'cast' | 'together' | null;
 type TvPanel = 'episodes' | 'audio' | 'settings' | 'together';
+/** TV: what the last key did, in the middle of the picture for a moment. */
+type Pulse = 'play' | 'pause' | 'back' | 'forward';
 
 const IDLE_MS = 3000;
 /** A TV is watched from a sofa: the controls stay a little longer after the last key. */
 const IDLE_TV_MS = 5000;
-/** The arrows move a preview along the bar; the player seeks once they rest this long (or on OK). */
-const SCRUB_COMMIT_MS = 900;
+/** A held arrow with no more word from the remote (its key up got lost) counts as let go. */
+const HOLD_LOST_MS = 900;
 const SHEET_OUT_MS = 220;
 /** A popup on a big screen fades out a little quicker than it came in (0.2s, styles.css .lpx-pop). */
 const POP_OUT_MS = 150;
@@ -326,20 +329,14 @@ function TvBtn({ k, label, icon, text, className, onClick }: { k: string; label:
   );
 }
 
-/** TV bottom row: play, the panels by name | watching together, settings, the next episode. Volume, full screen and
- *  casting are the TV's. In a room someone else drives, play shows it is theirs and the episodes go. */
+/** TV bottom row: the panels by name | watching together, settings, the next episode. Play and pause are OK on the seek
+ *  bar (or with nothing open); volume, full screen and casting are the TV's. In a room someone else drives the
+ *  episodes go. */
 function TvBar({ s, tracks, onOpen }: { s: Snapshot; tracks: boolean; onOpen(kind: TvPanel): void }) {
   const locked = lockedOf(s);
   return (
     <div className="lpx-bar lpx-bar--tv">
       <div className="lpx-group">
-        <TvBtn
-          k="play"
-          label={s.paused ? T('Смотреть##плеер') : T('Пауза')}
-          icon={s.paused ? <I.Play /> : <I.Pause />}
-          className={playLockedOf(s) ? 'is-locked' : undefined}
-          onClick={actions.playPause}
-        />
         {s.hasPlaylist && !locked && <TvBtn k="episodes" text label={T('Серии')} icon={<I.Episodes />} onClick={() => onOpen('episodes')} />}
         {tracks && <TvBtn k="audio" text label={T('Аудио и субтитры')} icon={<I.AudioSubs />} onClick={() => onOpen('audio')} />}
       </div>
@@ -366,7 +363,8 @@ function TvBar({ s, tracks, onOpen }: { s: Snapshot; tracks: boolean; onOpen(kin
 // ------------------------------------------------------------------ root
 
 export function App() {
-  const s = useSnapshot();
+  const pace = useRef<Pace>('all');
+  const s = useSnapshot(pace);
   const [popup, setPopup] = useState<PopupKind>(null);
   const [leaving, setLeaving] = useState(false);
   const [awake, setAwake] = useState(true);
@@ -379,18 +377,24 @@ export function App() {
   const [tv] = useState(isTv);
   const [touch] = useState(() => !tv && touchDevice());
   const [phone, setPhone] = useState(() => touch && phoneSize());
-  // TV: Back hid the controls (they stay hidden even on pause until another key), and where the arrows have moved
-  // the bar to so far
+  // TV: Back (or playing on) hid the controls, they stay hidden even on pause until another key; an arrow held down;
+  // the sign of what a key did
   const [tvHidden, setTvHidden] = useState(false);
-  const [preview, setPreview] = useState<number | null>(null);
+  const [hold, setHold] = useState<Hold | null>(null);
+  const [pulse, setPulse] = useState<{ kind: Pulse; n: number; again: boolean } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  // key: the focused thing; row: the last button on the bar; opener: the button a panel came from; parent: the menu
-  // row a sub-menu came from
-  const focus = useRef({ key: 'play', row: 'play', opener: '', parent: '' });
-  const scrubRef = useRef<{ target: number; n: number; t: number; timer: number } | null>(null);
+  // key: the focused thing; row: the last button on the bar since the controls came up; opener: the button a panel came
+  // from; parent: the menu row a sub-menu came from
+  const focus = useRef({ key: 'seek', row: '', opener: '', parent: '' });
+  const holdRef = useRef<Hold | null>(null);
+  const holdWatch = useRef(0);
   const popBack = useRef<(() => boolean) | null>(null);
+  // the episodes over the whole screen move by themselves (Popups.tsx EpisodesTv)
+  const popNav = useRef<((k: Dir | 'enter') => void) | null>(null);
+  const leavingRef = useRef(false);
   const visibleRef = useRef(false);
   const tvKey = useRef<(k: TvKey) => boolean>(() => false);
+  const letGo = useRef<() => void>(() => undefined);
   const idle = useRef(0);
   const clickTimer = useRef(0);
   const leaveTimer = useRef(0);
@@ -399,6 +403,7 @@ export function App() {
   const popupRef = useRef<PopupKind>(null);
   const phoneRef = useRef(phone);
   popupRef.current = popup;
+  leavingRef.current = leaving;
   phoneRef.current = phone;
 
   const wake = useCallback(() => {
@@ -426,6 +431,8 @@ export function App() {
   useEffect(() => {
     openPopup(null);
     setNextHidden(false);
+    setTvHidden(false);
+    endHold(false);
     wake();
   }, [session, wake, openPopup]);
 
@@ -444,12 +451,20 @@ export function App() {
     clearTimeout(idle.current);
     clearTimeout(clickTimer.current);
     clearTimeout(leaveTimer.current);
-    if (scrubRef.current) clearTimeout(scrubRef.current.timer);
+    clearInterval(holdWatch.current);
   }, []);
 
   // a receiver playing: the screen here is its remote, the controls stay
-  const visible = s.open && !(tv && tvHidden) && (awake || s.paused || !!popup || scrub || preview !== null || overControls || s.remote);
+  const visible = s.open && !(tv && tvHidden) && (awake || s.paused || !!popup || scrub || !!hold || overControls || s.remote);
   visibleRef.current = visible;
+  pace.current = !tv ? 'all' : visible && popup !== 'episodes' ? 'second' : 'rare';
+
+  const warm = tv && visible && s.hasPlaylist;
+  useEffect(() => {
+    if (!warm) return undefined;
+    const t = window.setTimeout(warmEpisodes, 500);
+    return () => clearTimeout(t);
+  }, [warm, session]);
 
   // Lampa lifts subtitles above its own panel; ours lifts them above our controls
   useEffect(() => {
@@ -488,7 +503,7 @@ export function App() {
     if (!hopping) return undefined;
     openPopup(null);
     setNextHidden(true);
-    cancelScrub();
+    endHold(false);
     if (tv) return undefined;
     // the phone's and the browser's Back, Esc and Enter mean the wait now, not the player under it
     claim((k) => hopKey(k), () => actions.hopCancel());
@@ -586,6 +601,7 @@ export function App() {
   /** The focus where it is, or (it went away: a panel opened or changed) on the row a sub-menu came from, the chosen /
    *  playing item, else the first. */
   const refocus = () => {
+    if (popupRef.current === 'episodes' && !store.get().hop) return;
     const sc = scope();
     if (!sc) return;
     const cur = find(sc, focus.current.key);
@@ -593,7 +609,7 @@ export function App() {
     const all = focusables(sc);
     const pick = popupRef.current
       ? find(sc, focus.current.parent) || all.find((e) => e.classList.contains('is-current') || e.classList.contains('is-selected')) || all[0]
-      : find(sc, focus.current.row) || find(sc, 'play') || all[0];
+      : find(sc, focus.current.row) || find(sc, 'seek') || all[0];
     if (pick) {
       setFocus(pick);
       if (popupRef.current) reveal(pick, false);
@@ -602,10 +618,12 @@ export function App() {
 
   const later = (fn: () => void, ms = 40) => window.setTimeout(fn, ms);
 
-  const showTv = (key?: string) => {
+  /** The controls come up with the focus on the seek bar. */
+  const showTv = () => {
     setTvHidden(false);
     wake();
-    if (key) focus.current.key = key;
+    if (!visibleRef.current) focus.current.row = '';
+    focus.current.key = 'seek';
     later(refocus);
   };
 
@@ -615,40 +633,49 @@ export function App() {
     setAwake(false);
   };
 
-  const commitScrub = () => {
-    const sc = scrubRef.current;
-    if (!sc) return;
-    clearTimeout(sc.timer);
-    scrubRef.current = null;
-    setPreview(null);
-    actions.seek(sc.target);
+  const flash = (kind: Pulse) => setPulse((old) => ({ kind, n: Date.now(), again: !!old && old.kind === kind }));
+
+  /** Play or pause; true: it plays now. */
+  const turn = (): boolean => {
+    const st = store.get();
+    actions.playPause();
+    if (playLockedOf(st)) return false;  // it said who drives
+    flash(st.paused ? 'play' : 'pause');
+    return st.paused;
+  };
+
+  /** The held arrow is let go: the video goes to its mark (`go`), or stays where it is. */
+  const endHold = (go: boolean) => {
+    const h = holdRef.current;
+    if (!h) return;
+    clearInterval(holdWatch.current);
+    holdRef.current = null;
+    setHold(null);
+    if (go) actions.seek(h.at);
     wake();
   };
 
-  const cancelScrub = () => {
-    const sc = scrubRef.current;
-    if (!sc) return;
-    clearTimeout(sc.timer);
-    scrubRef.current = null;
-    setPreview(null);
-  };
-
-  /** One press moves the preview 10 s; a held key goes on in 30 s, then one-minute steps. */
-  const scrubBy = (dir: 1 | -1) => {
+  /** An arrow (or a rewind key). A press: 10 s at once, nothing opens. Held: the controls come up and a mark runs along
+   *  the bar, faster and faster; the video goes there when the key is let go, Back calls it off. */
+  const sideKey = (dir: 1 | -1) => {
     const st = store.get();
-    if (lockedOf(st)) { actions.lockedNotice(); return; }
-    if (!(st.duration > 0) || st.remote) { actions.seekBy(dir * 10); return; }
-    const now = Date.now();
-    const cur = scrubRef.current;
-    const n = cur && now - cur.t < 600 ? cur.n + 1 : 0;
-    const step = n < 4 ? 10 : n < 12 ? 30 : 60;
-    const target = Math.max(0, Math.min(st.duration - 1, (cur ? cur.target : st.time) + dir * step));
-    if (cur) clearTimeout(cur.timer);
-    scrubRef.current = { target, n, t: now, timer: window.setTimeout(commitScrub, SCRUB_COMMIT_MS) };
-    setPreview(target);
+    if (!held()) {
+      actions.seekBy(dir * 10);
+      if (!lockedOf(st)) flash(dir > 0 ? 'forward' : 'back');
+      return;
+    }
+    if (holdRef.current || lockedOf(st) || st.remote || !(st.duration > 0)) return;
+    showTv();
+    const h: Hold = { dir, from: st.time, at: st.time, began: performance.now() };
+    holdRef.current = h;
+    setHold(h);
+    setPulse(null);
+    clearInterval(holdWatch.current);
+    holdWatch.current = window.setInterval(() => { if (sinceKey() > HOLD_LOST_MS) endHold(true); }, 200);
   };
 
   const move = (dir: Dir) => {
+    if (popNav.current && popupRef.current === 'episodes') { popNav.current(dir); return; }
     const sc = scope();
     if (!sc) return;
     const to = nextFocus(sc, find(sc, focus.current.key), dir);
@@ -656,6 +683,7 @@ export function App() {
   };
 
   const press = () => {
+    if (popNav.current && popupRef.current === 'episodes') { popNav.current('enter'); return; }
     const el = find(scope(), focus.current.key);
     if (focus.current.key.indexOf('row:') === 0) focus.current.parent = focus.current.key;
     if (el) el.click();
@@ -672,8 +700,11 @@ export function App() {
 
   const closeTv = () => {
     popBack.current = null;
+    // back from the episodes the controls slide in anew, from the bar; a menu gives the focus back to its button
+    const anew = popupRef.current === 'episodes';
+    focus.current.key = (!anew && focus.current.opener) || 'seek';
+    if (anew && rootRef.current) mark(rootRef.current, rootRef.current.querySelector<HTMLElement>('[data-tv="seek"]'));
     closePopup();
-    focus.current.key = focus.current.opener || 'play';
     later(refocus, POP_OUT_MS + 40);
   };
 
@@ -682,16 +713,24 @@ export function App() {
     const root = rootRef.current;
     if (!st.open || !root || k === 'stop') return false;
     if (st.hop) return hopKey(k);
+    // another key while an arrow is down: Back calls the move off, the rest take the video there first
+    if (holdRef.current && !held()) {
+      endHold(k !== 'back');
+      if (k === 'back') return true;
+    }
     if (k === 'playpause' || k === 'play' || k === 'pause') {
-      if (k === 'playpause' || (k === 'play') === st.paused) actions.playPause();
-      showTv();
+      if (k !== 'playpause' && (k === 'play') !== st.paused) return true;
+      const on = turn();
+      if (popupRef.current) return true;
+      if (on) hideTv(); else showTv();
       return true;
     }
     if (k === 'ff' || k === 'rw') {
-      if (!popupRef.current) { showTv('seek'); scrubBy(k === 'ff' ? 1 : -1); }
+      if (!popupRef.current) sideKey(k === 'ff' ? 1 : -1);
       return true;
     }
     if (popupRef.current) {
+      if (leavingRef.current) return true;
       wake();
       if (k === 'back') {
         if (popBack.current && popBack.current()) later(refocus);
@@ -702,44 +741,57 @@ export function App() {
     }
     if (!visibleRef.current) {
       if (k === 'back') return false;  // Lampa closes the player
-      if (k === 'left' || k === 'right') { showTv('seek'); scrubBy(k === 'right' ? 1 : -1); return true; }
+      if (k === 'left' || k === 'right') { sideKey(k === 'right' ? 1 : -1); return true; }
       if (k === 'enter') {
         // a "Пропустить" / "Следующая серия" on the screen takes OK first, the way TV players offer it
         const pill = find(root, 'pill-primary');
         if (pill) { pill.click(); return true; }
-        actions.playPause();
-        showTv('play');
+        if (!turn()) showTv();  // paused: the controls; it plays on: nothing comes over the picture
         return true;
       }
       showTv();
       return true;
     }
     wake();
-    if (k === 'back') {
-      if (scrubRef.current) cancelScrub();
-      else hideTv();
+    if (k === 'back') { hideTv(); return true; }
+    const at = focus.current.key;
+    const pill = find(root, 'pill-primary');
+    if (at === 'seek') {
+      if (k === 'left' || k === 'right') sideKey(k === 'right' ? 1 : -1);
+      else if (k === 'enter') { if (turn()) hideTv(); }
+      else if (k === 'up') { if (pill) setFocus(pill); else hideTv(); }
+      else {
+        const bar = root.querySelector('.lpx-bar');
+        setFocus(find(root, focus.current.row) || (bar && focusables(bar)[0]));
+      }
       return true;
     }
-    if (focus.current.key === 'seek') {
-      if (k === 'left' || k === 'right') { scrubBy(k === 'right' ? 1 : -1); return true; }
-      if (k === 'enter') { if (scrubRef.current) commitScrub(); else actions.playPause(); return true; }
-      if (k === 'down') { setFocus(find(root, focus.current.row) || find(root, 'play')); return true; }
-    }
     if (k === 'enter') { press(); return true; }
-    move(k);
+    if (k === 'up') { if (at.indexOf('pill') === 0) hideTv(); else setFocus(find(root, 'seek')); return true; }
+    if (k === 'down' && at.indexOf('pill') === 0) { setFocus(find(root, 'seek')); return true; }
+    if (k !== 'down') move(k);
     return true;
   };
 
+  letGo.current = () => endHold(true);
+
   useEffect(() => {
     if (!tv || !s.open) return undefined;
-    claim((k) => tvKey.current(k), () => actions.close());
+    claim((k) => tvKey.current(k), () => actions.close(), () => letGo.current());
     return () => release();
   }, [tv, s.open]);
 
-  // whatever re-rendered (a new list, the controls back), the focus mark goes with its key
+  // whatever re-rendered (a new list, the controls back), the focus mark goes with its key; it is there still: nothing
+  // to measure
   useLayoutEffect(() => {
-    if (tv && (visible || hopping)) refocus();
+    if (!tv || !(visible || hopping)) return;
+    const on = scope()?.querySelector('[data-tv-on]');
+    if (!on || on.getAttribute('data-tv') !== focus.current.key || (on as HTMLButtonElement).disabled) refocus();
   });
+
+  const closeRef = useRef(closeTv);
+  closeRef.current = closeTv;
+  const closeEpisodes = useCallback(() => closeRef.current(), []);
 
   if (!s.open) return null;
 
@@ -760,7 +812,7 @@ export function App() {
     // single click = play/pause, double click = fullscreen (the single one is held back so it doesn't run twice)
     if (e.detail > 1) { clearTimeout(clickTimer.current); actions.fullscreen(); return; }
     clearTimeout(clickTimer.current);
-    clickTimer.current = window.setTimeout(() => actions.playPause(), 220);
+    clickTimer.current = window.setTimeout(() => { if (tv) turn(); else actions.playPause(); }, 220);
   };
 
   const onHitPointerUp = (e: RPointerEvent) => {
@@ -811,7 +863,7 @@ export function App() {
       ref={rootRef}
       className={cls(
         'lpx', visible && 'lpx--visible', touch && 'lpx--touch', phone && 'lpx--phone', tv && 'lpx--tv', s.paused && 'lpx--paused',
-        s.loading && 'lpx--loading', hopping && 'lpx--hop', leaving && (phone ? 'lpx--sheet-out' : 'lpx--pop-out'), tv && popup === 'episodes' && 'lpx--tvep',
+        s.loading && 'lpx--loading', hopping && 'lpx--hop', leaving && (phone ? 'lpx--sheet-out' : 'lpx--pop-out'), tv && popup === 'episodes' && !leaving && 'lpx--tvep',
       )}
       onPointerDown={onPointerDown}
       onPointerMove={(e) => { if (e.pointerType === 'mouse') wake(); }}
@@ -830,7 +882,7 @@ export function App() {
           />
         : <TopBar s={s} tv={tv} />}
 
-      {s.loading && !s.remote && !hopping && <div className="lpx-loader"><I.Spinner /></div>}
+      {s.loading && !s.remote && !hopping && !pulse && !hold && <div className="lpx-loader"><I.Spinner /></div>}
       {s.wait && !s.remote && !hopping && <Waiting text={s.wait} />}
 
       {ripple && (
@@ -838,6 +890,13 @@ export function App() {
           {ripple.side === 'l' ? <I.Back10 /> : <I.Forward10 />}
         </div>
       )}
+
+      {pulse && (
+        <div key={pulse.n} className={cls('lpx-pulse', pulse.again && 'is-again', 'lpx-pulse--' + pulse.kind)} onAnimationEnd={() => setPulse(null)}>
+          {pulse.kind === 'play' ? <I.Play /> : pulse.kind === 'pause' ? <I.Pause /> : pulse.kind === 'back' ? <I.Back10 /> : <I.Forward10 />}
+        </div>
+      )}
+      {hold && <div className="lpx-pulse lpx-pulse--hold"><I.Run forward={hold.dir > 0} /></div>}
 
       {toast && <div key={toast.n} className="lpx-toast" onAnimationEnd={() => setToast(null)}>{toast.text}</div>}
 
@@ -859,7 +918,7 @@ export function App() {
         onPointerEnter={(e) => { if (!tv && e.pointerType === 'mouse') setOverControls(true); }}
         onPointerLeave={() => setOverControls(false)}
       >
-        <Timeline time={s.time} duration={s.duration} buffered={s.buffered} marks={s.marks} phone={phone} tv={tv} preview={tv ? preview : null} locked={locked} onScrub={setScrub} />
+        <Timeline time={s.time} duration={s.duration} buffered={s.buffered} marks={s.marks} phone={phone} tv={tv} hold={hold} locked={locked} onScrub={setScrub} />
         {tv ? (
           <TvBar s={s} tracks={tracks} onOpen={openTv} />
         ) : phone ? (
@@ -915,7 +974,7 @@ export function App() {
       )}
       {popup === 'audio' && <AudioSubsPopup lists={s.lists} releases={s.releases} onClose={tv ? closeTv : closePopup} />}
       {popup === 'settings' && <SettingsPopup quality={s.quality} releases={s.releases} hasFlow={s.hasFlow} onDone={tv ? closeTv : closePopup} tvBack={tv ? popBack : undefined} />}
-      {popup === 'episodes' && (tv ? <EpisodesTv title={s.title} onDone={closeTv} /> : <EpisodesPopup title={s.title} onDone={closePopup} />)}
+      {popup === 'episodes' && (tv ? <EpisodesTv title={s.title} onDone={closeEpisodes} nav={popNav} /> : <EpisodesPopup title={s.title} onDone={closePopup} />)}
       {popup === 'cast' && <CastPopup s={s} onClose={closePopup} />}
       {popup === 'together' && <TogetherPopup s={s} device={device} onClose={tv ? closeTv : closePopup} />}
       {s.hop && <HopScreen hop={s.hop} />}

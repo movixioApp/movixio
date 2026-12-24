@@ -594,6 +594,7 @@
         el = make('div', 'mxb-search');
         el.style.height = h + 'px';
         el.appendChild(draw(rec.list, window.innerWidth / rec.w, h));
+        box.style.minHeight = h + 'px'; // empty now, and a TV's cuts what hangs out of it
         box.appendChild(el);
         el.offsetWidth; // it fades in
       }
@@ -604,6 +605,7 @@
     s.__mxbOff = setTimeout(safe(function () {
       if (s.classList.contains('mxb-seek')) return;
       if (el && el.parentNode) el.parentNode.removeChild(el);
+      box.style.minHeight = '';
       s.__mxbOff = setTimeout(safe(function () {
         // the results as they stand: the next search shows their shapes
         if (s.isConnected && !s.classList.contains('mxb-seek') && !(s.scrollTop > 3) && box.querySelectorAll('.card').length > 1) remember(SEARCH, box);

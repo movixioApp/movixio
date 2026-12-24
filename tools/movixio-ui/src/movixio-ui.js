@@ -5934,6 +5934,10 @@
     railWidth();
     heroLeft();
     if (pc) pcSearch();
+    if (tvBox) {
+      tvKeys();
+      searchSeed();
+    }
     if (stickObserver) stickObserver.disconnect();
     stickObserver = null;
     var body = document.querySelector('.main-search > .scroll > .scroll__content > .scroll__body');
@@ -5947,6 +5951,77 @@
     stickObserver = new MutationObserver(safe(sync));
     stickObserver.observe(body, { attributes: true, attributeFilter: ['style'] });
     sync();
+  }
+
+  // i18n-off: letters on the keys, not words
+  var KEYS_LAST = '{MIC} {LANG} {SIM} {SPACE} {BKSP}';
+  var KEYS = {
+    'default': ['а б в г д е ё', 'ж з и й к л м', 'н о п р с т у', 'ф х ц ч ш щ ъ', 'ы ь э ю я . -'],
+    uk: ['а б в г ґ д е', 'є ж з и і ї й', 'к л м н о п р', 'с т у ф х ц ч', "ш щ ь ю я ' -"],
+    be: ['а б в г д е ё', 'ж з і й к л м', 'н о п р с т у', 'ў ф х ц ч ш ы', "ь э ю я ' . -"],
+    en: ['a b c d e f g', 'h i j k l m n', 'o p q r s t u', "v w x y z ' -"],
+    he: ['ז ו ה ד ג ב א', 'נ מ ל כ י ט ח', 'ש ר ק צ פ ע ס', '. ץ ף ן ם ך ת'], // read from the right
+    sim: ['1 2 3 4 5 6 7', '8 9 0 . , - :', "! ? & ' ( ) /"]
+  };
+  // i18n-on
+
+  /** The keyboard of a TV's search: the alphabet, seven keys in a row and one last row for all of them. Lampa's three
+   *  rows of a typewriter have up to 14 keys: small ones, a long way for the remote, and half a screen empty under them.
+   *  Lampa keeps one set of rows for every search: the first one changes it, the next ones have their languages in it. */
+  function tvKeys() {
+    var pad = document.querySelector('.main-search .search__keypad .simple-keyboard');
+    var all = window.SimpleKeyboardInstances;
+    var board = null;
+    for (var k in all) if (all[k] && all[k].keyboardDOM === pad) board = all[k];
+    var rows = pad && board && board.options && board.options.layout;
+    if (!rows || !rows['default'] || typeof board.render !== 'function') return; // the set's own keyboard
+    pad.parentNode.classList.add('mxu-keys');
+    if (rows['default'][0] !== KEYS['default'][0]) {
+      // a key that nothing listens to is no key
+      var mic = /\{MIC\}/.test(rows['default'].join(' ')) &&
+        (Lampa.Platform.is('android') || !!(window.SpeechRecognition || window.webkitSpeechRecognition));
+      var last = mic ? KEYS_LAST : KEYS_LAST.replace('{MIC} ', '');
+      for (var name in rows) if (!KEYS[name]) delete rows[name];
+      for (name in KEYS) rows[name] = KEYS[name].concat(name === 'sim' ? last.replace('{SIM}', '{ABC}') : last);
+    }
+    if (board.options.display) board.options.display['{SIM}'] = '123';
+    var lang = Lampa.Storage.get('keyboard_default_lang', Lampa.Storage.get('language', 'ru'));
+    board.options.layoutName = lang === 'ru' ? 'default' : rows[lang] ? lang : 'en';
+    board.render(); // by hand: a name that stays the same changes nothing for setOptions
+    Lampa.Controller.toggle('keybord'); // its new keys
+    Lampa.Controller.collectionFocus(pad.querySelector('.hg-button'), $(pad));
+  }
+
+  /** Nothing typed yet: the right half was black. Lampa shows a source's last results there for a day; without them it
+   *  is what people watch now, put where Lampa keeps those. */
+  function searchSeed() {
+    var C = Lampa.Cache;
+    var kept = ['search_cub_last', 'search_tmdb_last'];
+    if (!C || typeof C.getData !== 'function' || typeof C.rewriteData !== 'function') return;
+    C.getData('other', kept[0], 60 * 24).then(safe(function (had) {
+      if (had) return;
+      var rows = [null, null];
+      var left = 2;
+      var row = function (i, title, method) {
+        var done = safe(function (json) {
+          var list = ((json && json.results) || []).filter(function (it) {
+            return it.poster_path && !it.adult && it.media_type !== 'person';
+          });
+          each(list, function (it) { it.source = 'tmdb'; });
+          if (list.length) rows[i] = { title: title, results: list, total_pages: 1 };
+          if (--left) return;
+          var data = JSON.stringify(rows.filter(Boolean));
+          if (data === '[]') return;
+          Promise.all(kept.map(function (k) { return C.rewriteData('other', k, JSON.parse(data)); })).then(safe(function () {
+            var line = document.querySelector('.main-search .search__input');
+            if (tvSources && line && !line.classList.contains('filled')) tvSources.search('');
+          }))['catch'](function () { /* no storage: as it was */ });
+        });
+        tmdb(method, done, done);
+      };
+      row(0, T('Сейчас смотрят'), 'trending/all/day');
+      row(1, T('Сейчас в кино'), 'movie/now_playing');
+    }))['catch'](function () { /* no storage: as it was */ });
   }
 
   function offTvSearch() {

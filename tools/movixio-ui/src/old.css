@@ -48,12 +48,12 @@
   body.mxu.mxu-tv .search__history {
     float: left;
     clear: left;
-    width: calc(820 * var(--u));
+    width: calc(760 * var(--u));
   }
 
   body.mxu.mxu-tv .search__sources,
   body.mxu.mxu-tv .search__results {
-    margin-left: calc(884 * var(--u));
+    margin-left: calc(824 * var(--u));
   }
 
   body.mxu.mxu-tv .search__body::after {

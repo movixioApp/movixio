@@ -2839,12 +2839,6 @@ html.mx-pip .player-video__subtitles {
   bottom: 1.5em;
   font-size: 1em;
   font-weight: 500;
-  transition: opacity 0.15s;
-}
-
-/* while the arrows move the bar, the time over its thumb says where to: this one would only repeat it */
-.lpx--tv .lpx-elapsed.is-drag {
-  opacity: 0;
 }
 
 .lpx--tv .lpx-clock {
@@ -2855,31 +2849,201 @@ html.mx-pip .player-video__subtitles {
   cursor: default;
 }
 
-/* the bar with the focus: thicker, its thumb out; while the arrows move it, the time over the thumb */
+/* the bar: white while the focus is on the buttons, the accent and a bigger knob when the arrows move it */
 .lpx--tv .lpx-tl {
   height: 2em;
   border-radius: 1em;
 }
 
-.lpx--tv .lpx-tl__thumb {
-  transform: scale(0.8);
+.lpx--tv .lpx-tl__track {
+  height: 0.3em;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
-.lpx--tv .lpx-tl[data-tv-on] .lpx-tl__track {
-  height: 0.45em;
+.lpx--tv .lpx-tl__played {
+  background: #fff;
+}
+
+.lpx--tv .lpx-tl[data-tv-on] .lpx-tl__played {
+  background: var(--accent);
+}
+
+/* as wide as the bar and moved over it: what stands at its left edge goes along the bar without a new layout */
+.lpx-tl__run {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* only a jump glides: a transition each second of the video would keep a TV box drawing all the time */
+.lpx--tv .lpx-tl--jump:not(.lpx-tl--drag) .lpx-tl__played,
+.lpx-tl--jump:not(.lpx-tl--drag) .lpx-tl__run:not(.lpx-tl__run--hold) {
+  transition: transform 0.16s var(--ease);
+}
+
+.lpx--tv .lpx-tl__thumb {
+  left: 0;
+  background: #fff;
+  transform: scale(0.7);
+  transition: transform 0.16s var(--ease);
 }
 
 .lpx--tv .lpx-tl[data-tv-on] .lpx-tl__thumb {
-  transform: scale(1.35);
-  box-shadow: 0 0 0 0.2em rgba(255, 255, 255, 0.9), 0 0 0.6em rgba(0, 0, 0, 0.4);
+  background: var(--accent);
+  transform: scale(1.3);
 }
 
-.lpx--tv .lpx-tl--preview .lpx-tl__played {
-  transition: transform 0.12s var(--ease);
+/* the time over the knob, and over the mark of a held arrow */
+.lpx-tl__at {
+  position: absolute;
+  left: 0;
+  bottom: calc(50% + 0.85em);
+  transform: translateX(-50%);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-shadow: 0 0.05em 0.4em rgba(0, 0, 0, 0.6);
+  transition: opacity 0.12s;
 }
 
-.lpx--tv .lpx-tl--preview .lpx-tl__tip {
-  font-size: 1em;
+.lpx-tl--near .lpx-tl__run:not(.lpx-tl__run--hold) .lpx-tl__at {
+  opacity: 0;
+}
+
+.lpx-tl__run--hold .lpx-tl__at {
+  font-weight: 700;
+}
+
+.lpx-tl__tick {
+  position: absolute;
+  left: -0.1em;
+  top: 50%;
+  width: 0.2em;
+  height: 1.3em;
+  margin-top: -0.65em;
+  border-radius: 0.1em;
+  background: #fff;
+}
+
+/* from the knob to the mark, inside the track's rounded ends */
+.lpx-tl__reach {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 0.3em;
+  margin-top: -0.15em;
+  border-radius: 1em;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lpx-tl__reach > div {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  opacity: 0.55;
+  transform-origin: 0 50%;
+}
+
+/* ---- the controls slide in: the title from above, the bar and the buttons from below; they leave the same way */
+
+.lpx--tv .lpx-top,
+.lpx--tv .lpx-bottom {
+  will-change: transform, opacity;
+  transition: opacity 0.2s var(--ease), transform 0.2s var(--ease), visibility 0s linear 0.2s;
+}
+
+.lpx--tv .lpx-top {
+  transform: translate3d(0, -2.4em, 0);
+}
+
+.lpx--tv .lpx-bottom {
+  transform: translate3d(0, 3.2em, 0);
+}
+
+.lpx--tv.lpx--visible:not(.lpx--tvep) .lpx-top,
+.lpx--tv.lpx--visible:not(.lpx--tvep) .lpx-bottom {
+  transform: none;
+  transition: opacity 0.24s var(--ease), transform 0.24s var(--ease), visibility 0s;
+}
+
+/* the first time (a play has just started) there is nothing to change from: the same way in, once */
+.lpx--tv .lpx-top {
+  animation: lpx-tv-top 0.24s var(--ease);
+}
+
+.lpx--tv .lpx-bottom {
+  animation: lpx-tv-bottom 0.24s var(--ease);
+}
+
+@keyframes lpx-tv-top {
+  from { opacity: 0; transform: translate3d(0, -2.4em, 0); }
+}
+
+@keyframes lpx-tv-bottom {
+  from { opacity: 0; transform: translate3d(0, 3.2em, 0); }
+}
+
+/* ---- what a key did, in the middle of the picture */
+
+.lpx-pulse {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 11em;
+  height: 11em;
+  margin: -5.5em 0 0 -5.5em;
+  padding: 1.6em;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.36), rgba(0, 0, 0, 0.24) 55%, transparent);
+  pointer-events: none;
+  opacity: 0;
+  animation: lpx-pulse 0.52s linear both;
+}
+
+.lpx-pulse.is-again {
+  animation-name: lpx-pulse-again;
+}
+
+/* the arrow comes round the way it jumps */
+.lpx-pulse--back {
+  --turn: 30deg;
+}
+
+.lpx-pulse--forward {
+  --turn: -30deg;
+}
+
+.lpx-pulse--hold {
+  opacity: 0.9;
+  animation: lpx-pulse-in 0.14s var(--ease);
+}
+
+@keyframes lpx-pulse {
+  0% { opacity: 0; transform: scale(0.88) rotate(var(--turn, 0deg)); }
+  19% { opacity: 0.9; }
+  30% { transform: scale(1) rotate(0deg); }
+  44% { opacity: 0.9; transform: scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: scale(1.04) rotate(0deg); }
+}
+
+@keyframes lpx-pulse-again {
+  0% { opacity: 0.75; transform: scale(0.95) rotate(var(--turn, 0deg)); }
+  15% { opacity: 0.9; }
+  26% { transform: scale(1) rotate(0deg); }
+  44% { opacity: 0.9; transform: scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: scale(1.04) rotate(0deg); }
+}
+
+@keyframes lpx-pulse-in {
+  from { opacity: 0; transform: scale(0.88); }
 }
 
 .lpx-bar--tv {
@@ -2961,6 +3125,14 @@ html.mx-pip .player-video__subtitles {
 
 .lpx--tv .lpx-pop {
   bottom: 5.9em;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation: lpx-tv-pop 0.2s var(--ease);
+}
+
+/* (most TVs' browsers know no @starting-style) */
+@keyframes lpx-tv-pop {
+  from { opacity: 0; transform: translateY(0.5em) scale(0.98); }
 }
 
 .lpx--tv .lpx-item,
@@ -3044,26 +3216,28 @@ html.mx-pip .player-video__subtitles {
   opacity: 0.75;
 }
 
-/* ---- episodes: the whole screen, a row of stills per season */
+/* ---- episodes: over the picture, a row of stills per season (sizes: ui/Popups.tsx CARD_EM, STEP_EM, SEASON_EM) */
 
 .lpx--tv .lpx-pop--tvep {
   inset: 0;
   width: auto;
   max-height: none;
   border-radius: 0;
-  background: #000;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+  background: rgba(0, 0, 0, 0.84);
   box-shadow: none;
+  animation: lpx-fade 0.2s ease-out;
 }
 
-/* nothing of the controls shows through it */
+/* the controls leave the way they do on Back */
 .lpx--tvep .lpx-shade,
 .lpx--tvep .lpx-top,
 .lpx--tvep .lpx-bottom,
 .lpx--tvep .lpx-pills {
   opacity: 0 !important;
-  transition: opacity 0.2s !important;
+}
+
+.lpx--tvep .lpx-pills {
+  transition: opacity 0.2s;
 }
 
 @starting-style {
@@ -3077,62 +3251,122 @@ html.mx-pip .player-video__subtitles {
   transform: none;
 }
 
-.lpx-tvep__scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-width: none;
-  padding: 3em 0 6em;
+.lpx-tvep {
+  position: absolute;
+  inset: 0;
+  animation: lpx-tv-list 0.28s var(--ease);
 }
 
-.lpx-tvep__scroll::-webkit-scrollbar,
-.lpx-tvep__row::-webkit-scrollbar {
-  display: none;
+@keyframes lpx-tv-list {
+  from { transform: translate3d(0, 1.8em, 0); }
 }
 
-.lpx-tvep__season + .lpx-tvep__season {
-  margin-top: 2.5em;
+/* the season with the focus stands here; the rest above and below it */
+.lpx-tvep__season {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 8.6em;
+  opacity: 0.4;
+  transition: transform 0.28s var(--ease), opacity 0.22s ease-out;
+  will-change: transform, opacity;
+  contain: layout style;
+}
+
+/* once, when a season comes (the ones around the first come a moment later) */
+.lpx-tvep__row,
+.lpx-tvep__head {
+  animation: lpx-fade 0.22s ease-out;
+}
+
+.lpx-tvep__season.is-on {
+  opacity: 1;
 }
 
 .lpx-tvep__head {
   padding: 0 var(--side);
-  margin-bottom: 0.5em;
-  font-size: 2.1em;
+  margin-bottom: 0.55em;
+  font-size: 1.9em;
   font-weight: 700;
+  line-height: 1.25;
   letter-spacing: -0.01em;
 }
 
 .lpx-tvep__row {
-  display: flex;
-  gap: 0.7em;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding: 0.9em var(--side) 1.2em;
+  position: relative;
+  height: 19em;
+  margin-left: var(--side);
+  transition: transform 0.24s var(--ease);
+  will-change: transform;
 }
 
 .lpx .lpx-tvcard {
-  flex: none;
-  width: 17.5em;
+  position: absolute;
+  top: 0;
+  width: 18em;
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 0.55em;
   padding: 0;
   text-align: left;
-  color: rgba(255, 255, 255, 0.6);
-  transition: color 0.15s;
+  color: rgba(255, 255, 255, 0.62);
+  /* its words change colour at once: fading them would redraw the text for every frame */
+  transition: none;
+  contain: layout style;
+}
+
+/* what a season above is about would hang over the one with the focus */
+.lpx-tvcard__title,
+.lpx-tvcard__about {
+  margin-top: 0.55em;
+  padding-right: 1em;
+}
+
+/* (a still that has grown doesn't touch its words) */
+.lpx-tvcard__title {
+  margin-top: 0.8em;
+}
+
+.lpx-tvcard__about {
+  transition: opacity 0.18s;
+}
+
+.is-above .lpx-tvcard__about {
+  opacity: 0;
 }
 
 .lpx-tvcard__still {
   position: relative;
   display: block;
-  aspect-ratio: 16 / 9;
-  border-radius: 0.6em;
+  /* 16:9, for the engines that know no aspect-ratio */
+  height: 10.125em;
+  border-radius: 0.45em;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.08);
-  box-shadow: 0 0 0 0 transparent;
-  transform: scale(0.96);
-  transition: transform 0.18s var(--ease), box-shadow 0.18s var(--ease);
+  background: #1b1b1f;
+  transition: transform 0.18s var(--ease);
+}
+
+/* the focus: the frame and the play button as one layer */
+.lpx-tvcard__on {
+  position: absolute;
+  inset: 0;
+  border: 0.14em solid #fff;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 0.16s ease-out;
+}
+
+.lpx-tvcard__seen {
+  position: absolute;
+  left: 0.5em;
+  top: 0.5em;
+  width: 1.7em;
+  height: 1.7em;
+  padding: 0.35em;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
 }
 
 .lpx-tvcard__still > img {
@@ -3145,8 +3379,8 @@ html.mx-pip .player-video__subtitles {
 
 .lpx-tvcard__dur {
   position: absolute;
-  right: 0.5em;
-  bottom: 0.45em;
+  right: 0.85em;
+  bottom: 0.6em;
   font-size: 0.85em;
   font-weight: 600;
   color: #fff;
@@ -3181,9 +3415,6 @@ html.mx-pip .player-video__subtitles {
   border-radius: 50%;
   background: var(--accent-grad);
   color: #fff;
-  opacity: 0;
-  transform: scale(0.8);
-  transition: opacity 0.18s, transform 0.18s var(--ease);
 }
 
 /* one line, so the descriptions of a row start level */
@@ -3238,7 +3469,6 @@ html.mx-pip .player-video__subtitles {
   display: -webkit-box;
   -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
-  transition: color 0.15s;
 }
 
 /* no still: the episode's number fills the frame */
@@ -3253,6 +3483,7 @@ html.mx-pip .player-video__subtitles {
 }
 
 .lpx .lpx-tvcard[data-tv-on] {
+  z-index: 1;
   color: #fff;
 }
 
@@ -3261,20 +3492,17 @@ html.mx-pip .player-video__subtitles {
 }
 
 .lpx-tvcard[data-tv-on] .lpx-tvcard__still {
-  transform: scale(1.04);
-  box-shadow: 0 0 0 0.18em #fff, 0 0.8em 2em rgba(0, 0, 0, 0.6);
+  transform: scale(1.07);
 }
 
-.lpx-tvcard[data-tv-on] .lpx-tvcard__play {
+.lpx-tvcard[data-tv-on] .lpx-tvcard__on {
   opacity: 1;
-  transform: none;
 }
 
+/* less motion: what a key did still shows (the rule for the whole player would end it at once) */
 @media (prefers-reduced-motion: reduce) {
-  .lpx-tvcard__still,
-  .lpx-tvcard__play,
-  .lpx .lpx-tvbtn {
-    transition: none;
+  .lpx-pulse:not(.lpx-pulse--hold) {
+    animation: lpx-toast-still 0.6s linear both !important;
   }
 }
 

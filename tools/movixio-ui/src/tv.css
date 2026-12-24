@@ -3173,8 +3173,9 @@ body.mxu.mxu-tv .selectbox-item.focus.picked::after {
 }
 
 /* ------------------------------------------------------------------ search: the keyboard left, results right */
-/* The canvas's «Поиск»: right of the rail, the query and Lampa's keyboard (its rows kept: the remote walks them by
-   row) on the left, the source tabs and the result rows on the right. Lampa's search is one scroll: the left side
+/* The query and the keyboard on the left, the source tabs and the result rows on the right. Search lies over the rail,
+   so it starts at the screen's own margin. On a TV the keyboard is the alphabet, seven keys in a row, and fills the
+   height (movixio-ui.js tvKeys); a computer has its line of text (pc.css). Lampa's search is one scroll: the left side
    goes up with the results when they are walked, and comes back with the keyboard. */
 
 body.mxu.mxu-tv .main-search > .scroll.search {
@@ -3183,12 +3184,12 @@ body.mxu.mxu-tv .main-search > .scroll.search {
 
 body.mxu.mxu-tv .search__body {
   display: grid;
-  grid-template-columns: calc(820 * var(--u)) minmax(0, 1fr);
+  grid-template-columns: calc(760 * var(--u)) minmax(0, 1fr);
   grid-template-rows: auto auto 1fr;
   grid-column-gap: calc(64 * var(--u));
   column-gap: calc(64 * var(--u));
   align-items: start;
-  padding: calc(64 * var(--u)) 0 calc(120 * var(--u)) calc(var(--mxu-rail, calc(192 * var(--u))) + 56 * var(--u));
+  padding: calc(30 * var(--u)) 0 calc(120 * var(--u)) calc(96 * var(--u));
 }
 
 /* the left side stands still while Lampa's scroll moves (--mxu-stick = its offset, set by onTvSearch) */
@@ -3203,14 +3204,14 @@ body.mxu.mxu-tv .search__input {
   grid-column: 1;
   grid-row: 1;
   position: relative;
-  margin: 0 0 calc(20 * var(--u));
-  padding: 0 calc(28 * var(--u)) 0 calc(76 * var(--u));
-  height: calc(80 * var(--u));
+  margin: 0 0 calc(24 * var(--u));
+  padding: 0 calc(28 * var(--u)) 0 calc(80 * var(--u));
+  height: calc(88 * var(--u));
   box-sizing: border-box;
   border: calc(2 * var(--u)) solid rgba(255, 255, 255, 0.14);
-  border-radius: calc(40 * var(--u));
+  border-radius: calc(44 * var(--u));
   background: var(--mxu-s1);
-  font: 600 calc(34 * var(--u)) / calc(76 * var(--u)) var(--mxu-text-font);
+  font: 600 calc(38 * var(--u)) / calc(84 * var(--u)) var(--mxu-text-font);
   color: var(--mxu-text-3);
   white-space: nowrap;
   overflow: hidden;
@@ -3274,10 +3275,75 @@ body.mxu.mxu-tv .settings-input .hg-button:last-child {
   margin-right: 0 !important;
 }
 
+/* the search's: the rows share one height, so another alphabet or the digits move nothing under them */
+body.mxu.mxu-tv .mxu-keys .simple-keyboard {
+  display: flex;
+  flex-direction: column;
+  height: calc(706 * var(--u));
+}
+
+body.mxu.mxu-tv .mxu-keys .hg-row {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0 0 calc(10 * var(--u)) !important;
+}
+
+body.mxu.mxu-tv .mxu-keys .hg-row:last-child {
+  margin-bottom: 0 !important;
+}
+
+body.mxu.mxu-tv .mxu-keys .hg-button {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  max-width: none;
+  height: auto !important;
+  margin-right: calc(10 * var(--u)) !important;
+  border-radius: calc(18 * var(--u)) !important;
+  font-size: calc(42 * var(--u)) !important;
+}
+
+body.mxu.mxu-tv .mxu-keys .hg-button.hg-functionBtn {
+  font-size: calc(34 * var(--u)) !important;
+}
+
+body.mxu.mxu-tv .mxu-keys .hg-button[data-skbtn="{SPACE}"],
+body.mxu.mxu-tv .mxu-keys .hg-button[data-skbtn="{BKSP}"],
+body.mxu.mxu-tv .mxu-keys .hg-button[data-skbtn="{LANG}"]:first-child {
+  flex-grow: 2;
+}
+
+/* the wide keys of the last row stand under two of the others, to a pixel */
+@supports (display: grid) {
+  body.mxu.mxu-tv .mxu-keys .hg-row {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-column-gap: calc(10 * var(--u));
+    column-gap: calc(10 * var(--u));
+  }
+
+  body.mxu.mxu-tv .mxu-keys .hg-button {
+    width: auto;
+    margin-right: 0 !important;
+  }
+
+  body.mxu.mxu-tv .mxu-keys .hg-button[data-skbtn="{SPACE}"],
+  body.mxu.mxu-tv .mxu-keys .hg-button[data-skbtn="{BKSP}"],
+  body.mxu.mxu-tv .mxu-keys .hg-button[data-skbtn="{LANG}"]:first-child {
+    grid-column: span 2;
+  }
+}
+
 body.mxu.mxu-tv .search__keypad .hg-button svg,
 body.mxu.mxu-tv .settings-input .hg-button svg {
   width: calc(28 * var(--u));
   height: calc(28 * var(--u));
+}
+
+body.mxu.mxu-tv .mxu-keys .hg-button svg {
+  width: calc(38 * var(--u));
+  height: calc(38 * var(--u));
 }
 
 body.mxu.mxu-tv .search__keypad .hg-button.hg-functionBtn,
@@ -3361,9 +3427,23 @@ body.mxu.mxu-tv .search__history {
   min-width: 0;
 }
 
+/* no searches yet: a plate that says so, and that the remote never reaches, is nothing to look at */
+body.mxu.mxu-tv:not(.mxu-pc) .search-history-empty {
+  display: none;
+}
+
 /* the last searches start under the keyboard's edge */
 body.mxu.mxu-tv .search__history .scroll__content {
   padding-left: 0;
+}
+
+/* on a TV the first one grows in focus: the row that cuts it starts a little before it */
+body.mxu.mxu-tv:not(.mxu-pc) .search__history {
+  margin-left: calc(-16 * var(--u));
+}
+
+body.mxu.mxu-tv:not(.mxu-pc) .search__history .scroll__content {
+  padding-left: calc(16 * var(--u));
 }
 
 body.mxu.mxu-tv .search-history-key,
@@ -3383,6 +3463,25 @@ body.mxu.mxu-tv .search-history-empty.focus {
   transform: scale(1.05);
   background: var(--mxu-plate);
   color: var(--mxu-bg);
+}
+
+body.mxu.mxu-tv:not(.mxu-pc) .search-history-key {
+  height: calc(68 * var(--u));
+  padding: 0 calc(28 * var(--u)) 0 calc(24 * var(--u));
+  box-sizing: border-box;
+  border-radius: calc(34 * var(--u));
+  font-size: calc(28 * var(--u));
+}
+
+body.mxu.mxu-tv:not(.mxu-pc) .search-history-key > div {
+  padding: 0;
+  font-size: 1em;
+}
+
+/* Lampa's clock is a white picture: on the white plate nobody saw it */
+body.mxu.mxu-tv:not(.mxu-pc) .search-history-key.focus::before {
+  -webkit-filter: invert(1);
+  filter: invert(1);
 }
 
 body.mxu.mxu-tv .search__sources {
@@ -3444,7 +3543,7 @@ body.mxu.mxu-tv:not(.mxu-pc) .search__results {
 }
 
 body.mxu.mxu-tv:not(.mxu-pc) .search__sources {
-  margin-top: calc(-8 * var(--u));
+  margin-top: calc(-1 * var(--u));
   padding-top: calc(8 * var(--u));
 }
 

@@ -1903,6 +1903,13 @@
             switching: function () { return _sw ? { audio: _sw.audio, label: _sw.label } : null; }
         };
 
+        // fork: Lampa на Android перед торрентом спрашивает «Встроенный плеер без транскодирования»: она знает только про
+        // TorrServer, а готовит поток этот сервер. Один раз: кто включит предупреждение в настройках сам, тому оно остаётся
+        if (Lampa.Platform.is('android') && !Lampa.Storage.get('lampac_gst_no_warning', false)) {
+            Lampa.Storage.set('lampac_gst_no_warning', true);
+            Lampa.Storage.set('player_torrent_gst_warning', 'false');
+        }
+
         // Красивый плейлист серий (кадр + прогресс) при открытии панели «Плейлист».
         if (typeof Lampa.Select !== 'undefined' && Lampa.Select.listener && Lampa.Select.listener.follow) {
             Lampa.Select.listener.follow('preshow', function (e) {

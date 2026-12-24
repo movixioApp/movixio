@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import {
   actions, airedEpisode, back, cardSeasons, checkingReleases, episodes, extras, field, fullEpisodes, genericName,
-  openPanelMenu, ownMenu, pick, pickTrack, playEpisode, playingEpisode, runExtra, searchEpisode, seasonMeta, stay, storage,
+  openPanelMenu, ownMenu, pick, pickTrack, playEpisode, playingEpisode, runExtra, searchEpisode, seasonMeta, seasonsKnown, stay, storage,
   t, takeVoice, voices, watchedPercent, type Episode, type Menu, type MenuItem, type SeasonMeta, type Snapshot, type Voice,
 } from '../lampa/bridge';
 import { day, EPISODES, langName, N, num, placeText, T, Tn } from '../i18n';
@@ -446,7 +446,7 @@ function airDate(d: string): string {
 }
 
 /** An episode's still: its place is there at once, the picture comes in over it. wait: TMDB hasn't answered yet. */
-function Still({ src, wait }: { src: string; wait: boolean }) {
+function Still({ src, wait, now }: { src: string; wait: boolean; /** Not only once it is in sight. */ now?: boolean }) {
   const [state, setState] = useState<'' | 'on' | 'bad'>('');
   const img = useRef<HTMLImageElement>(null);
   useLayoutEffect(() => { // the browser has it already: no blink
@@ -456,7 +456,7 @@ function Still({ src, wait }: { src: string; wait: boolean }) {
   return (
     <>
       {state !== 'on' && <span className="lpx-bone lpx-bone--fill" />}
-      <img ref={img} src={src} alt="" loading="lazy" className={cls('lpx-still', state === 'on' && 'is-on')} onLoad={() => setState('on')} onError={() => setState('bad')} />
+      <img ref={img} src={src} alt="" loading={now ? 'eager' : 'lazy'} decoding="async" className={cls('lpx-still', state === 'on' && 'is-on')} onLoad={() => setState('on')} onError={() => setState('bad')} />
     </>
   );
 }
@@ -690,66 +690,224 @@ export function EpisodesPopup({ title, onDone }: { title: string; onDone(): void
   );
 }
 
+/** From this share on an episode counts as seen (Lampa's own mark). */
+const WATCHED = 90;
+
+// TV: sizes of the episodes' screen in em (styles.css .lpx-tvep: keep them equal)
+const CARD_EM = 18;
+const STEP_EM = 18.4;
+const SEASON_EM = 24;
+/** The season above has no descriptions in sight: it stays this much closer. */
+const ABOVE_EM = 6;
+
+/** How many whole stills fit after the first, and the width of the screen between its margins (em). */
+function tvRoom(): { place: number; wide: number } {
+  const em = window.innerHeight * 0.026;
+  const wide = (window.innerWidth - 2 * 0.0884 * window.innerHeight) / em;
+  return { place: Math.max(0, Math.floor((wide - CARD_EM) / STEP_EM)), wide };
+}
+
+/** Where a row of `n` stills stands (in stills) for number `i` to have the focus: the frame goes over the screen to its
+ *  last whole place, then the row moves under it; one still stays in sight on the left. */
+function tvSlide(i: number, from: number, n: number): number {
+  const { place, wide } = tvRoom();
+  const max = Math.max(0, (n * STEP_EM - (STEP_EM - CARD_EM) - wide) / STEP_EM);
+  const low = i - place;
+  const high = Math.max(0, place > 0 ? i - 1 : i);
+  return Math.max(0, Math.min(max, high, Math.max(from, low)));
+}
+
+/** The nearest episode to number `i` that can be played; -1: none. */
+function nearest(rows: EpRow[], i: number): number {
+  for (let d = 0; d < rows.length; d++) {
+    if (rows[i - d] && rows[i - d].aired) return i - d;
+    if (rows[i + d] && rows[i + d].aired) return i + d;
+  }
+  return -1;
+}
+
+/** An episode of the TV's row. It renders again only for its own news: a key on a TV box has no time for the whole list. */
+const TvCard = memo(function TvCard({ r, j, i, on, pick, point }: {
+  r: EpRow; j: number; i: number; on: boolean; pick(r: EpRow): void; point(j: number, i: number, x: number, y: number): void;
+}) {
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      disabled={!r.aired}
+      data-tv={'ep:' + r.key}
+      data-tv-on={on ? '' : undefined}
+      className={cls('lpx-tvcard', r.current && 'is-current', !r.aired && 'is-soon')}
+      style={{ left: i * STEP_EM + 'em' }}
+      onMouseMove={(e) => { if (r.aired && !on) point(j, i, e.clientX, e.clientY); }}
+      onClick={() => pick(r)}
+    >
+      <span className="lpx-tvcard__still">
+        <span className="lpx-tvcard__num">{r.num}</span>
+        <Still src={r.img} wait={r.wait} now />
+        {r.percent >= WATCHED && !r.current && <span className="lpx-tvcard__seen"><Check /></span>}
+        {r.minutes > 0 && <span className="lpx-tvcard__dur">{T('{m} мин', { m: r.minutes })}</span>}
+        {r.percent > 0 && <span className="lpx-tvcard__bar"><span style={{ transform: `scaleX(${r.percent / 100})` }} /></span>}
+        <span className="lpx-tvcard__on"><span className="lpx-tvcard__play"><Play /></span></span>
+      </span>
+      <span className="lpx-tvcard__title">
+        {r.current && <em className="lpx-tvcard__now">{T('Сейчас')}</em>}
+        {!r.aired && <em className="lpx-tvcard__soon">{r.date ? T('Выйдет {day}', { day: airDate(r.date) }) : T('Скоро')}</em>}
+        {r.wait && !r.name ? <span className="lpx-bone" style={{ width: '64%' }} /> : r.name ? r.num + '. ' + r.name : placeText(0, r.num)}
+      </span>
+      {r.wait ? <span className="lpx-tvcard__about"><BoneLines about /></span> : r.overview && <span className="lpx-tvcard__about">{r.overview}</span>}
+    </button>
+  );
+});
+
+/** The other seasons come once the screen has opened (ms). */
+const NEAR_MS = 240;
+
+/** The seasons of the TV's screen, in its order. */
+function tvSeasons(list: Episode[], full: boolean): { seasons: number[]; counts: Record<number, number> } {
+  const got = listSeasons(list, full);
+  // what has no numbers (a file Lampa couldn't read) is one row under the title
+  if (list.some((e) => !e.season)) got.seasons = [0].concat(got.seasons);
+  return got;
+}
+
+/** TV: names and stills of the episodes are asked for while the controls are on the screen, before their button is
+ *  pressed: the screen then opens with them. */
+export function warmEpisodes() {
+  const list = episodes();
+  const real = tvSeasons(list, fullList(list)).seasons.filter((n) => n > 0);
+  if (real.length) seasonMeta(real, () => undefined);
+}
+
 /**
- * TV: the series' episodes over the whole screen, a row of stills for each season (the playlist's; with the full list
- * every season out); the remote moves along a row and between rows (ui/tv.ts), OK plays the episode — one the playing
- * release lacks through auto-search. The one playing is where the focus starts.
+ * TV: the series' episodes over the picture, a row of stills for each season (the playlist's; with the full list every
+ * season out). The season with the focus always stands at the same height, the others are dimmed; the remote moves along
+ * a row and between rows keeping its place on the screen, OK plays the episode — one the playing release lacks through
+ * auto-search. It opens on the episode that plays. Only what is near the focus is drawn (transforms, no scrolling: a TV
+ * box moves them without repainting), `nav` takes the remote's keys from App.tsx.
  */
-export function EpisodesTv({ title, onDone }: { title: string; onDone(): void }) {
+export const EpisodesTv = memo(function EpisodesTv({ title, onDone, nav }: {
+  title: string; onDone(): void; nav: { current: ((k: 'up' | 'down' | 'left' | 'right' | 'enter') => void) | null };
+}) {
   const list = useMemo<Episode[]>(() => episodes(), []);
   const full = useMemo(() => fullList(list), [list]);
-  const { seasons, counts } = useMemo(() => {
-    const got = listSeasons(list, full);
-    // what has no numbers (a file Lampa couldn't read) is one row under the title
-    if (list.some((e) => !e.season)) got.seasons = [0].concat(got.seasons);
-    return got;
-  }, [list, full]);
-  const [meta, setMeta] = useState<SeasonMeta>({});
+  const { seasons, counts } = useMemo(() => tvSeasons(list, full), [list, full]);
+  const [meta, setMeta] = useState<SeasonMeta>(() => seasonsKnown(seasons));
+  const [near, setNear] = useState(false);
+  const pointer = useRef({ x: -1, y: -1 });
+  const wheel = useRef(0);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setNear(true), NEAR_MS);
+    return () => clearTimeout(t);
+  }, []);
 
   useEffect(() => {
     let alive = true;
-    const real = seasons.filter((n) => n > 0);
+    const known = seasonsKnown(seasons);
+    const real = seasons.filter((n) => n > 0 && !known[n]);
     if (real.length) seasonMeta(real, (m) => { if (alive) setMeta((old) => ({ ...old, ...m })); });
     return () => { alive = false; };
   }, [seasons]);
 
+  const all = useMemo(
+    () => seasons.map((n) => (n ? seasonRows(n, list, meta, full, counts[n] || 0) : list.filter((e) => !e.season).map((ep) => rowOf(ep, meta)))),
+    [seasons, list, meta, full, counts],
+  );
+
+  // the season with the focus; each season's episode and where its row stands. Nothing moved yet: the one playing
+  const [moved, setMoved] = useState<{ at: number; col: Record<number, { i: number; x: number }> } | null>(null);
+  const start = useMemo(() => {
+    let at = all.findIndex((rows) => rows.some((r) => r.current));
+    if (at < 0) at = Math.max(0, seasons.indexOf(playingEpisode().s));
+    if (all[at] && nearest(all[at], 0) < 0) at = Math.max(0, all.findIndex((rows) => nearest(rows, 0) >= 0));
+    const rows = all[at] || [];
+    const i = Math.max(0, nearest(rows, Math.max(0, rows.findIndex((r) => r.current))));
+    return { at, col: { [at]: { i, x: tvSlide(i, 0, rows.length) } } as Record<number, { i: number; x: number }> };
+  }, [all, seasons]);
+  const now = moved || start;
+  const place = (j: number) => now.col[j] || { i: Math.max(0, nearest(all[j], 0)), x: 0 };
+
+  const go = (at: number, i: number) => {
+    const was = place(at);
+    setNear(true);
+    const seen = i - was.x >= 0 && i - was.x <= tvRoom().place + 0.01;
+    setMoved({ at, col: { ...now.col, [at]: { i, x: seen && at !== now.at ? was.x : tvSlide(i, was.x, all[at].length) } } });
+  };
+
+  useLayoutEffect(() => {
+    nav.current = (k) => {
+      const { i, x } = place(now.at);
+      const rows = all[now.at] || [];
+      if (k === 'enter') {
+        if (rows[i]) pickRow(rows[i], onDone);
+      } else if (k === 'left' || k === 'right') {
+        const d = k === 'right' ? 1 : -1;
+        let to = i + d;
+        while (rows[to] && !rows[to].aired) to += d;
+        if (rows[to]) go(now.at, to);
+      } else {
+        const d = k === 'down' ? 1 : -1;
+        for (let j = now.at + d; j >= 0 && j < all.length; j += d) {
+          const to = nearest(all[j], Math.max(0, Math.min(all[j].length - 1, Math.round(i - x + place(j).x))));
+          if (to >= 0) { go(j, to); return; }
+        }
+      }
+    };
+    return () => { nav.current = null; };
+  });
+
+  const goRef = useRef(go);
+  goRef.current = go;
+  const pick = useCallback((r: EpRow) => pickRow(r, onDone), [onDone]);
+  const point = useCallback((j: number, i: number, x: number, y: number) => {
+    // only a pointer that really moved: a row sliding under it sends the same place again
+    const p = pointer.current;
+    if (p.x === x && p.y === y) return;
+    const fresh = p.x >= 0;
+    p.x = x;
+    p.y = y;
+    if (fresh) goRef.current(j, i);
+  }, []);
+
+  const { place: last } = tvRoom();
   return (
-    <div className="lpx-pop lpx-pop--tvep" data-pop="" role="dialog" aria-label={T('Серии')}>
-      <div className="lpx-tvep__scroll">
-        {seasons.map((n) => {
-          const rows = n ? seasonRows(n, list, meta, full, counts[n] || 0) : list.filter((e) => !e.season).map((ep) => rowOf(ep, meta));
+    <div
+      className="lpx-pop lpx-pop--tvep"
+      data-pop=""
+      role="dialog"
+      aria-label={T('Серии')}
+      // a remote with a pointer: its wheel goes over the seasons
+      onWheel={(e) => {
+        const t = Date.now();
+        if (t - wheel.current < 220 || Math.abs(e.deltaY) < 4 || !nav.current) return;
+        wheel.current = t;
+        nav.current(e.deltaY > 0 ? 'down' : 'up');
+      }}
+    >
+      <div className="lpx-tvep">
+        {seasons.map((n, j) => {
+          const off = j - now.at;
+          if (Math.abs(off) > 2 || (off && !near)) return null;
+          const rows = all[j];
           const elsewhere = full && n > 0 && !list.some((e) => e.season === n);
+          const { i: on, x } = place(j);
+          const wide = near && !off;
+          const first = Math.max(0, Math.floor(x) - (wide ? 4 : 1));
+          const end = Math.ceil(x) + last + (wide ? 6 : 2);
           return (
-            <section key={n} className="lpx-tvep__season">
+            <section
+              key={n}
+              className={cls('lpx-tvep__season', !off && 'is-on', off < 0 && 'is-above')}
+              style={{ transform: `translateY(${off * SEASON_EM + (off < 0 ? ABOVE_EM : 0)}em)` }}
+            >
               <div className="lpx-tvep__head">
                 {n > 0 ? placeText(n, 0) + ', ' + Tn(rows.length, EPISODES) : title}
                 {elsewhere && <span className="lpx-tvep__note">{' · ' + T('найдёт автопоиск')}</span>}
               </div>
-              <div className="lpx-tvep__row">
-                {rows.map((r) => (
-                  <button
-                    key={r.key}
-                    type="button"
-                    tabIndex={-1}
-                    disabled={!r.aired}
-                    data-tv={'ep:' + r.key}
-                    className={cls('lpx-tvcard', r.current && 'is-current', !r.aired && 'is-soon')}
-                    onClick={() => pickRow(r, onDone)}
-                  >
-                    <span className="lpx-tvcard__still">
-                      <span className="lpx-tvcard__num">{r.num}</span>
-                      <Still src={r.img} wait={r.wait} />
-                      {r.minutes > 0 && <span className="lpx-tvcard__dur">{T('{m} мин', { m: r.minutes })}</span>}
-                      {r.percent > 0 && <span className="lpx-tvcard__bar"><span style={{ transform: `scaleX(${r.percent / 100})` }} /></span>}
-                      <span className="lpx-tvcard__play"><Play /></span>
-                    </span>
-                    <span className="lpx-tvcard__title">
-                      {r.current && <em className="lpx-tvcard__now">{T('Сейчас')}</em>}
-                      {!r.aired && <em className="lpx-tvcard__soon">{r.date ? T('Выйдет {day}', { day: airDate(r.date) }) : T('Скоро')}</em>}
-                      {r.wait && !r.name ? <span className="lpx-bone" style={{ width: '64%' }} /> : r.name ? r.num + '. ' + r.name : placeText(0, r.num)}
-                    </span>
-                    {r.wait ? <span className="lpx-tvcard__about"><BoneLines about /></span> : r.overview && <span className="lpx-tvcard__about">{r.overview}</span>}
-                  </button>
+              <div className="lpx-tvep__row" style={{ transform: `translateX(${-x * STEP_EM}em)` }}>
+                {rows.map((r, i) => i < first || i > end ? null : (
+                  <TvCard key={r.key} r={r} j={j} i={i} on={!off && i === on} pick={pick} point={point} />
                 ))}
               </div>
             </section>
@@ -758,7 +916,7 @@ export function EpisodesTv({ title, onDone }: { title: string; onDone(): void })
       </div>
     </div>
   );
-}
+});
 
 // ------------------------------------------------------------------ casting
 

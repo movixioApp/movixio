@@ -15,8 +15,34 @@ const PLAYER = ['player', 'player_panel', 'player_rewind'];
 type Handler = (k: TvKey) => boolean;
 let handler: Handler | null = null;
 let onUnhandled: (() => void) | null = null;
+let onUp: (() => void) | null = null;
 let added = false;
 let followed = false;
+
+// The key that is down now. Lampa passes a held key on as more presses of it (one in 100 ms at most) and doesn't say
+// which they are; every way an OK works here has a key going up, so a press without one in between is a held key.
+let downCode = 0;
+let downAt = 0;
+let isHeld = false;
+const LOST_MS = 1500;  // ...unless that key up got lost (a window over the page took it)
+
+function keyDown(e: KeyboardEvent) {
+  const now = Date.now();
+  isHeld = e.keyCode === downCode && now - downAt < LOST_MS;
+  downCode = e.keyCode;
+  downAt = now;
+}
+
+function keyUp() {
+  downCode = 0;
+  isHeld = false;
+  if (onUp) onUp();
+}
+
+/** The press being handled is a key held down, not a new one. */
+export const held = () => isHeld;
+/** How long ago the remote last said its key is down (ms). */
+export const sinceKey = () => Date.now() - downAt;
 
 function enabled(): string {
   try { return Lampa.Controller.enabled().name || ''; } catch (e) { return ''; }
@@ -61,10 +87,17 @@ function follow() {
   } catch (e) { /* older Lampa: the claim below still holds until its own pieces take the keys */ }
 }
 
-/** The remote's keys come to `h` while the player is open; a Back (or Stop) it leaves goes to `unhandled`. */
-export function claim(h: Handler, unhandled: () => void) {
+/** The remote's keys come to `h` while the player is open; a Back (or Stop) it leaves goes to `unhandled`; `up`: a key
+ *  was let go. */
+export function claim(h: Handler, unhandled: () => void, up?: () => void) {
   handler = h;
   onUnhandled = unhandled;
+  onUp = up || null;
+  downCode = 0;
+  isHeld = false;
+  // before Lampa's own listeners (they are on the window too, without capture)
+  window.addEventListener('keydown', keyDown, true);
+  window.addEventListener('keyup', keyUp, true);
   try {
     add();
     follow();
@@ -75,6 +108,9 @@ export function claim(h: Handler, unhandled: () => void) {
 export function release() {
   handler = null;
   onUnhandled = null;
+  onUp = null;
+  window.removeEventListener('keydown', keyDown, true);
+  window.removeEventListener('keyup', keyUp, true);
   try {
     if (enabled() === NAME && Lampa.Player.opened()) Lampa.Controller.toggle('player');
   } catch (e) { /* the player is gone: Lampa has toggled its own */ }

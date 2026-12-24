@@ -62,9 +62,12 @@ line, the sections in the canvas's groups and names), the section the remote sta
 with switches; → / OK goes in, ← / Назад comes back, Назад again closes them. Lampa's «settings» controller is ours
 on a TV (its folder list stays off screen, a section is Lampa's own component); «Плеер» shows player-ui's
 «Интерфейс плеера» as two cards; pickers are titled with their param.
-Search puts the query and Lampa's keyboard on the left (they stand still while the results are walked), the
+Search puts the query and the keyboard on the left (they stand still while the results are walked), the
 source tabs and the result rows on the right; → from a keyboard row's last key goes to the tabs, ← from the first
-tab back. No blur and no hero, so remote navigation stays Lampa's.
+tab back. The keyboard is Lampa's with rows of ours (`tvKeys`): the alphabet, seven keys in a row, the same last row
+for every language; the rows share one height, so nothing under them moves when they change. With nothing typed and no
+results kept, the right side has what people watch now (`searchSeed` puts it where Lampa keeps a source's last
+results). No blur and no hero, so remote navigation stays Lampa's.
 
 Older TVs. A TV's browser is as old as the TV: LG webOS 4 is Chrome 53, Samsung 2018 is 56, webOS 5 is 68, Samsung
 2021 is 76. The look runs from Chrome 49 on, the first with CSS variables (LG and Samsung from 2018); a browser without

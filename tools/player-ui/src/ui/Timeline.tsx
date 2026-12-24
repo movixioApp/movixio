@@ -1,6 +1,7 @@
-import { useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { T } from '../i18n';
 import { actions, type SkipMark } from '../lampa/bridge';
+import { holdAt, type Hold } from './hold';
 import { clock, cls, MINUS } from './util';
 
 interface Props {
@@ -11,9 +12,9 @@ interface Props {
   marks?: SkipMark[];
   /** Phone layout: elapsed above the bar on the left, remaining on the right, no switching. */
   phone?: boolean;
-  /** TV: the phone's labels, the bar takes the remote's focus, `preview` is where the arrows have moved to so far. */
+  /** TV: the bar takes the remote's focus, the time goes with its knob; `hold`: an arrow is held, its mark runs. */
   tv?: boolean;
-  preview?: number | null;
+  hold?: Hold | null;
   /** In a room someone else drives: the bar only shows where it is (a press says who drives). */
   locked?: boolean;
   onScrub(active: boolean): void;
@@ -21,7 +22,47 @@ interface Props {
 
 const TIME_MODE = 'lpx_time_mode';
 
-export function Timeline({ time, duration, buffered, marks, phone, tv, preview, locked, onScrub }: Props) {
+/** The two times need this much room (em) not to run into each other. */
+const TIMES_EM = 4.6;
+
+/** Where a held arrow has got to: a tick with its time, and the stretch from the knob to it. */
+function HoldMark({ hold, time, duration, hours }: { hold: Hold; time: number; duration: number; hours: boolean }) {
+  const mark = useRef<HTMLDivElement>(null);
+  const reach = useRef<HTMLDivElement>(null);
+  const text = useRef<HTMLSpanElement>(null);
+  const now = useRef(time);
+  now.current = time;
+  useLayoutEffect(() => {
+    const el = mark.current!;
+    const bar = el.parentElement!;
+    const room = (TIMES_EM * parseFloat(getComputedStyle(el).fontSize)) / (el.offsetWidth || 1);
+    let raf = 0;
+    const draw = () => {
+      hold.at = holdAt(hold, duration, performance.now());
+      const a = Math.min(1, now.current / duration);
+      const b = hold.at / duration;
+      el.style.transform = `translateX(${b * 100}%)`;
+      reach.current!.style.transform = `translateX(${Math.min(a, b) * 100}%) scaleX(${Math.abs(b - a)})`;
+      const c = clock(hold.at, hours);
+      if (text.current!.textContent !== c) text.current!.textContent = c;
+      bar.classList.toggle('lpx-tl--near', Math.abs(b - a) < room);
+      raf = requestAnimationFrame(draw);
+    };
+    draw();
+    return () => { cancelAnimationFrame(raf); bar.classList.remove('lpx-tl--near'); };
+  }, [hold, duration, hours]);
+  return (
+    <>
+      <div className="lpx-tl__reach"><div ref={reach} /></div>
+      <div ref={mark} className="lpx-tl__run lpx-tl__run--hold">
+        <span className="lpx-tl__tick" />
+        <span ref={text} className="lpx-tl__at" />
+      </div>
+    </>
+  );
+}
+
+export function Timeline({ time, duration, buffered, marks, phone, tv, hold, locked, onScrub }: Props) {
   const bar = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number | null>(null);
   const [drag, setDrag] = useState<number | null>(null);
@@ -63,14 +104,17 @@ export function Timeline({ time, duration, buffered, marks, phone, tv, preview, 
     if (commit) actions.seek(r * duration);
   };
 
-  const pv = preview != null && known ? Math.max(0, Math.min(1, preview / duration)) : null;
-  const played = drag !== null ? drag : pv !== null ? pv : known ? Math.min(1, time / duration) : 0;
-  const tip = drag !== null ? drag : pv !== null ? pv : hover;
+  const played = drag !== null ? drag : known ? Math.min(1, time / duration) : 0;
+  const tip = drag !== null ? drag : hover;
   const at = tip !== null ? tip : last;
   const width = bar.current ? bar.current.offsetWidth : 1000;
   const edge = Math.min(0.5, (hours ? 36 : 26) / width);
-  const shown = drag !== null ? drag * duration : pv !== null ? pv * duration : time;
+  const shown = drag !== null ? drag * duration : time;
   const lay = phone || tv;
+  // TV: a jump glides there; the time going by just stands where it is (a glide each second keeps a TV box busy)
+  const before = useRef(time);
+  const jump = tv && Math.abs(time - before.current) > 3;
+  useEffect(() => { before.current = time; }, [time]);
   const bands = known && marks ? marks.map((m) => ({ ...m, to: Math.min(duration, m.end ?? duration) })).filter((m) => m.to > m.start) : [];
   const over = bands.find((m) => at * duration >= m.start && at * duration < m.to);
   const label = lay
@@ -81,11 +125,11 @@ export function Timeline({ time, duration, buffered, marks, phone, tv, preview, 
 
   return (
     <div className="lpx-seek">
-      {lay && <div className={cls('lpx-elapsed', (drag !== null || pv !== null) && 'is-drag')}>{clock(shown, hours)}</div>}
+      {(phone || (tv && !known)) && <div className="lpx-elapsed">{clock(shown, hours)}</div>}
       <div
         ref={bar}
         data-tv={tv ? 'seek' : undefined}
-        className={cls('lpx-tl', drag !== null && 'lpx-tl--drag', pv !== null && 'lpx-tl--preview', !known && 'lpx-tl--live', locked && 'lpx-tl--locked')}
+        className={cls('lpx-tl', drag !== null && 'lpx-tl--drag', jump && 'lpx-tl--jump', !known && 'lpx-tl--live', locked && 'lpx-tl--locked')}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={(e) => end(e, true)}
@@ -111,8 +155,15 @@ export function Timeline({ time, duration, buffered, marks, phone, tv, preview, 
             />
           ))}
         </div>
-        {known && <div className="lpx-tl__thumb" style={{ left: played * 100 + '%' }} />}
-        {known && (
+        {known && !tv && <div className="lpx-tl__thumb" style={{ left: played * 100 + '%' }} />}
+        {known && tv && hold && <HoldMark hold={hold} time={time} duration={duration} hours={hours} />}
+        {known && tv && (
+          <div className="lpx-tl__run" style={{ transform: `translateX(${played * 100}%)` }}>
+            <span className="lpx-tl__thumb" />
+            <span className="lpx-tl__at">{clock(shown, hours)}</span>
+          </div>
+        )}
+        {known && !(tv && drag !== null) && (
           <div
             className={cls('lpx-tl__tip', tip !== null && 'is-on')}
             style={{ left: Math.max(edge, Math.min(1 - edge, at)) * 100 + '%' }}

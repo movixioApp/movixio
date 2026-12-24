@@ -2,6 +2,7 @@
 // plugins that hook it: gst.js, abr.js, timecode.js, Watch Together). This side reads state from Lampa's events
 // and drives it through the same calls Lampa's own panel makes, so those plugins keep working unchanged.
 
+import { isTv } from '../dl/util';
 import { placeText, T } from '../i18n';
 import { isChanging, isOpening, target } from './start';
 import { nativeCaps, nativeHdr, nativePip } from './video';
@@ -652,7 +653,7 @@ export function seasonMeta(seasons: number[], done: (meta: SeasonMeta) => void) 
             overview: plain(e.overview),
             date: String(e.air_date || ''),
             minutes: Number(e.runtime) || 0,
-            still: e.still_path ? Lampa.Api.img(e.still_path, 'w300') : '',
+            still: e.still_path ? Lampa.Api.img(e.still_path, isTv() ? 'w500' : 'w300') : '',
           };
         });
         seasonCache[id + ':' + n] = map;
@@ -662,6 +663,14 @@ export function seasonMeta(seasons: number[], done: (meta: SeasonMeta) => void) 
   } catch (e) {
     end();
   }
+}
+
+/** What of these seasons is here already: the list opens with it instead of its places. */
+export function seasonsKnown(seasons: number[]): SeasonMeta {
+  const out: SeasonMeta = {};
+  const key = cardKey();
+  if (key) seasons.forEach((n) => { const m = seasonCache[key + ':' + n]; if (m) out[n] = m; });
+  return out;
 }
 
 /** The episode's TMDB name, when its season was already fetched for the episodes list. */

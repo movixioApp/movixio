@@ -35,6 +35,18 @@ function Jump({ forward }: { forward: boolean }) {
 }
 
 export const Back10 = () => <Jump forward={false} />;
+/** A held arrow: two of our play marks, one after the other, the way it runs. */
+export function Run({ forward }: { forward: boolean }) {
+  const one = 'M7.2 4.6c0-1.2 1.3-1.9 2.3-1.3l10.4 6.9c.9.6.9 1.9 0 2.5L9.5 19.6c-1 .7-2.3-.1-2.3-1.3V4.6z';
+  return (
+    <Svg>
+      <g transform={forward ? undefined : 'matrix(-1 0 0 1 24 0)'} fill="currentColor">
+        <path d={one} transform="translate(-3.4 3.4) scale(.75)" />
+        <path d={one} transform="translate(6.6 3.4) scale(.75)" />
+      </g>
+    </Svg>
+  );
+}
 export const Forward10 = () => <Jump forward />;
 
 export function Volume({ level, muted }: { level: number; muted: boolean }) {
