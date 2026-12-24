@@ -12,6 +12,9 @@ public partial class GStask
     #region GStask
     public System.DateTime lastActive { get; private set; } = System.DateTime.UtcNow;
 
+    /// <summary>When a part of the film was last asked for: this stream is (or was) on a screen.</summary>
+    public System.DateTime lastSegment { get; private set; } = System.DateTime.MinValue;
+
     public readonly SemaphoreSlim semaphore = new(1, 1);
 
     int isDead, isEos;
@@ -30,10 +33,16 @@ public partial class GStask
         private set => Volatile.Write(ref isEos, value ? 1 : 0);
     }
 
-    public bool IsFrozen { get; private set; }
+    /// <summary>The task has played and its pipeline is taken down: the next part makes a new one. It is read from the
+    /// pipeline itself, not from a mark: a seek that ended after the freeze used to wipe the mark, and the task then
+    /// answered 502 for ever (no pipeline, and nobody to make one).</summary>
+    public bool IsFrozen => statePlaying && Volatile.Read(ref pipeline) == null;
 
-    int audioIndex;
-    long? contentLength;
+    readonly int audioIndex;
+    readonly long? contentLength;
+
+    /// <summary>The sound track of this stream. Another track is another stream.</summary>
+    public int Audio => audioIndex;
 
     const ulong GstSecond = 1_000_000_000UL;
 
@@ -47,10 +56,15 @@ public partial class GStask
     public readonly string user_uid;
     public readonly ProbeInfo probe;
     public readonly string sourceUrl;
+    /// <summary>The address the stream was asked for with (before redirects): the same for every sound of a file.</summary>
+    public readonly string origin;
     public readonly ModuleConf conf;
     public readonly CueTimeline cueTimeline;
 
     bool statePlaying = false;
+
+    static int instances;
+    readonly int instance = Interlocked.Increment(ref instances);
 
     int pipelineGeneration;
     int pipelineStopping;
@@ -60,6 +74,7 @@ public partial class GStask
 
     readonly ManualResetEventSlim busWatchIdle = new(true);
     readonly ManualResetEventSlim ensureSegmentIdle = new(true);
+    readonly ManualResetEventSlim seekIdle = new(true);
     readonly ManualResetEventSlim pipelineDisposeIdle = new(true);
 
     long initMp4Length;
@@ -83,6 +98,7 @@ public partial class GStask
         ProbeInfo probe,
         ModuleConf conf,
         string sourceUrl,
+        string origin,
         ulong id,
         string user_uid,
         int audio,
@@ -94,6 +110,7 @@ public partial class GStask
         this.probe = probe;
         this.user_uid = user_uid;
         this.sourceUrl = sourceUrl;
+        this.origin = origin;
         this.conf = conf;
         this.contentLength = contentLength;
         this.cueTimeline = cueTimeline;
@@ -111,6 +128,15 @@ public partial class GStask
            cueMode: cueTimeline != null
         );
     }
+
+    /// <summary>The same file for the same viewer with another sound track.</summary>
+    public GStask(GStask other, ulong id, int audio)
+        : this(other.probe, other.conf, other.sourceUrl, other.origin, id, other.user_uid, audio, other.contentLength, other.cueTimeline)
+    {
+    }
+
+    public bool HasAudio(int index)
+        => probe.Tracks.Exists(i => i.Type == "audio" && i.Index == index);
     #endregion
 
     #region OnSegmentReady
@@ -381,7 +407,7 @@ public partial class GStask
             {
                 // Транзиентная bus-ошибка (медленный/недокачанный кусок торрента, reset соединения и т.п.):
                 // НЕ убиваем задачу навсегда, а ЗАМОРАЖИВАЕМ (сносим пайплайн, задача остаётся живой + IsFrozen).
-                // Следующий запрос сегмента (Controller) вызовет Defrost() -> пайплайн пересоберётся и пересикнет
+                // Следующий запрос сегмента (ReadClientSegment) соберёт пайплайн заново и пересикнет
                 // на текущую позицию -> воспроизведение продолжится, heartbeat остаётся 200 (нет 404-шторма).
                 var nowUtc = System.DateTime.UtcNow;
                 if ((nowUtc - lastRecoveryUtc).TotalSeconds > 60)
@@ -405,6 +431,11 @@ public partial class GStask
     public void UpdateLastActive()
     {
         lastActive = System.DateTime.UtcNow;
+    }
+
+    public void UpdateLastSegment()
+    {
+        lastSegment = lastActive = System.DateTime.UtcNow;
     }
     #endregion
 
@@ -468,38 +499,7 @@ public partial class GStask
         if (pipeline == null)
             return;
 
-        IsFrozen = true;
-        DisposePipeline();
-        ClearSegmentCache();
-    }
-    #endregion
-
-    #region Defrost
-    public void Defrost()
-    {
-        if (IsFrozen)
-        {
-            ulong seekNs;
-
-            if (cueTimeline?.TryGetSegment(lastClientSegmentIndex, out CueSegment cueSegment) == true)
-                seekNs = cueSegment.StartNs;
-            else if (segmentStartNsByIndex.TryGetValue(lastClientSegmentIndex, out ulong startNs))
-                seekNs = startNs;
-            else
-                seekNs = positionSeconds;
-
-            InitSegmentCache();
-            if (!SeekClockTime(seekNs, accurate: cueTimeline != null))
-            {
-                LogTaskError(
-                    "Defrost",
-                    "SeekClockTime failed while defrosting task.",
-                    seekNs: seekNs
-                );
-
-                Dispose();
-            }
-        }
+        DisposePipeline(clearCache: true);
     }
     #endregion
 
@@ -521,7 +521,7 @@ public partial class GStask
     #endregion
 
     #region DisposePipeline
-    void DisposePipeline()
+    void DisposePipeline(bool clearCache = false)
     {
         Pipeline disposingPipeline = null;
         CancellationTokenSource watchCts = null;
@@ -562,6 +562,10 @@ public partial class GStask
         {
             ensureSegmentIdle.Wait();
             busWatchIdle.Wait();
+            seekIdle.Wait();   // a seek works with the pipeline outside the lock: taken away under it, it ended in a crash
+
+            if (clearCache)
+                ClearSegmentCache();   // before the task counts as frozen: the next request starts filling the cache again
 
             lock (pipelineLock)
             {

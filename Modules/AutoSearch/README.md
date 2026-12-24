@@ -77,8 +77,8 @@
 ## API
 
 - `GET /autosearch.js` — плагин.
-- `GET /autosearch/prepare?id=&type=movie|tv&title=&original_title=&year=&s=&e=&runtime=&lang=&voice=rus|orig|any&tier=&poster=&ladder=1` — начать поиск для карточки или присоединиться к уже начатому. `ladder=1` проверяет и остальные качества.
-- `GET /autosearch/state?key=&e=&tier=` — состояние без нового поиска.
+- `GET /autosearch/prepare?id=&type=movie|tv&title=&original_title=&year=&s=&e=&runtime=&lang=&voice=rus|orig|any&tier=&poster=&ladder=1&voices=1` — начать поиск для карточки или присоединиться к уже начатому. `ladder=1` проверяет и остальные качества. `voices=1` ищет раздачи с другими озвучками; плеер просит об этом, только когда открыто меню «Аудио и субтитры».
+- `GET /autosearch/state?key=&e=&tier=` — состояние без нового поиска: `ladder_done` и `voices_done` говорят, что проверять больше нечего.
 - `GET /autosearch/fail?key=&hash=&e=` — раздача не открылась у зрителя. Сервер исключает её и выбирает следующую.
 
 Поле `state` в ответе:
@@ -90,11 +90,11 @@
 - `off` — модуль выключен;
 - `busy` — адрес превысил `per_ip_minute`.
 
-`pick` и элементы `ladder` содержат `tier`, `label`, `note`, `voice`, `magnet`, `hash`, `size`, `seeders`, `file` (файл фильма или серии), `episodes` и данные ffprobe (`video`, `audio`).
+`pick`, элементы `ladder` (качества) и `voices` (раздачи с другими озвучками, `null`, пока их не спросили) содержат `tier`, `label`, `note`, `voice`, `magnet`, `hash`, `size`, `seeders`, `file` (файл фильма или серии), `episodes` и данные ffprobe (`video`, `audio`).
 
 ## Нагрузка
 
-- Каждая карточка, открытая дольше 1,2 с, добавляет в TorrServer до `first_tries` торрентов без загрузки видео. Меню качества добавляет ещё по одному на класс качества. TorrServer держит их, пока не закроет по своему таймауту.
+- Каждая карточка, открытая дольше 1,2 с, добавляет в TorrServer до `first_tries` торрентов без загрузки видео. Меню качества добавляет ещё по одному на класс качества, меню озвучек — до четырёх раздач с озвучками, которых ещё нет в списке (не больше восьми попыток). TorrServer держит их, пока не закроет по своему таймауту.
 - На сервере с небольшой памятью уменьшите `probes` и `first_tries` или увеличьте `PREFETCH_DELAY` в `plugin.js`.
 - Модуль ищет только через ваш JacRed и проверяет только в вашем TorrServer.
 

@@ -140,7 +140,7 @@ static class Serve
             {
                 case "/autosearch/prepare":
                 {
-                    w.Log.Enqueue($"prepare id={q["id"]} type={q["type"]} s={q["s"]} e={q["e"]} tier={q["tier"]} voice={q["voice"]} ladder={q["ladder"]}");
+                    w.Log.Enqueue($"prepare id={q["id"]} type={q["type"]} s={q["s"]} e={q["e"]} tier={q["tier"]} voice={q["voice"]} ladder={q["ladder"]} voices={q["voices"]}");
                     var want = Requests.Want(q["id"], q["type"], q["title"], q["original_title"], Int(q["year"]), Int(q["s"]), Int(q["e"]),
                         Int(q["runtime"]), q["lang"], q["voice"], q["tier"], out string error);
                     if (want == null)
@@ -149,7 +149,7 @@ static class Serve
                         return;
                     }
                     string key = Planner.KeyOf(q["type"], q["id"], want);
-                    var job = w.Planner.Prepare(key, want, Requests.Poster(q["poster"]), q["ladder"] == "1");
+                    var job = w.Planner.Prepare(key, want, Requests.Poster(q["poster"]), q["ladder"] == "1", q["voices"] == "1");
                     Send(ctx, 200, Requests.Write(w.Planner.Snapshot(job, want.Episode, want.Tier)));
                     return;
                 }

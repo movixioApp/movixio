@@ -2,11 +2,14 @@
 // playlists, timecodes and every plugin hooked into them); this draws the controls. Loaded as a Lampa plugin.
 
 import { Component, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import css from './styles.css?inline';
 import { T } from './i18n';
-import { attach, detach, setLogo, wire } from './lampa/bridge';
+import { attach, detach, onStart, setLogo, wire } from './lampa/bridge';
 import { initCast } from './lampa/cast';
+import { initOpening } from './lampa/opening';
+import { initStart } from './lampa/start';
 import { initNativeVideo } from './lampa/video';
 import { initDownloads } from './dl';
 import { isTv } from './dl/util';
@@ -81,7 +84,8 @@ function mount(player: HTMLElement) {
     root = createRoot(host);
   }
   // every play starts from a fresh tree, so one that failed gets another chance
-  root!.render(<Guard key={++session}><App /></Guard>);
+  // at once: the player's own first screen (lampa/opening.ts) goes away the moment this one is there
+  flushSync(() => root!.render(<Guard key={++session}><App /></Guard>));
   if (host.parentNode !== player) player.appendChild(host);
 }
 
@@ -138,6 +142,9 @@ function boot() {
   // developer statistics and Lampa's own playback info panel: with either controls
   try { initStats(); } catch (e) { try { console.error('[player-ui]', e); } catch (x) { /* no console */ } }
   wire();
+  // a video opens at the person's second, and the player shows at the press: with either controls
+  try { initStart(onStart); } catch (e) { try { console.error('[player-ui]', e); } catch (x) { /* no console */ } }
+  try { initOpening(); } catch (e) { try { console.error('[player-ui]', e); } catch (x) { /* no console */ } }
   settings();
   Lampa.Player.listener.follow('start', start);
   Lampa.Player.listener.follow('destroy', stop);

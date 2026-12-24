@@ -4,8 +4,10 @@ using AutoSearch.Engine;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -42,8 +44,24 @@ static class Program
         RankerTests();
         FilesTests();
         await PlannerTests();
+        PluginTests();
         Console.WriteLine($"\n{pass} passed, {fail} failed");
         return fail == 0 ? 0 : 1;
+    }
+
+    // ------------------------------------------------------------------ plugin.js
+
+    /// <summary>JavaScript takes a second function of the same name in silence and the first one is gone: that once left
+    /// «Смотреть» without the server's answers.</summary>
+    static void PluginTests()
+    {
+        string modules = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "Modules"));
+        foreach (string file in new[] { "AutoSearch/plugin.js", "GStreamer/plugins/gst.js" })
+        {
+            var twice = Regex.Matches(File.ReadAllText(Path.Combine(modules, file)), @"^  function ([\w$]+)", RegexOptions.Multiline)
+                .GroupBy(m => m.Groups[1].Value).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+            Check($"{file}: no function is there twice", twice.Count == 0, twice);
+        }
     }
 
     // ------------------------------------------------------------------ titles
@@ -290,6 +308,38 @@ static class Program
         p.Fail(key, H1);
         v = await Settle(p, j, 0, x => x.pick != null && x.pick.hash != H1);
         Check("planner: a stream the player could not open is replaced", v.pick != null && v.pick.hash != H1 && v.ladder.All(x => x.hash != H1), v.pick);
+
+        // the player's sound menu: releases with voices the checked ones don't have
+        string[] H = Enumerable.Range(0, 8).Select(i => new string("6789abcd"[i], 40)).ToArray();
+        var sv = new FakeSearch
+        {
+            Results = new()
+            {
+                R("Северный свет / Northern Light (2024) WEB-DL 1080p | AVC | D", 80, 300, H[0], voices: new() { "Дубляж" }),
+                R("Северный свет / Northern Light (2024) WEB-DL 1080p | AVC | D | лучше", 90, 200, H[1], voices: new() { "Дубляж" }),
+                R("Северный свет / Northern Light (2024) WEB-DL 1080p | AVC | P", 85, 90, H[2], voices: new() { "LostFilm" }),
+                R("Северный свет / Northern Light (2024) WEB-DL 1080p | AVC | P", 84, 80, H[3], voices: new() { "LostFilm" }),
+                R("Северный свет / Northern Light (2024) WEB-DL 1080p | AVC | P2", 83, 40, H[4], voices: new() { "Кубик в Кубе" }),
+                R("Северный свет / Northern Light (2024) BDRip 720p | AVC | P", 30, 70, H[5], voices: new() { "Кубик в Кубе", "HDRezka" }),
+                R("Северный свет / Northern Light (2024) WEB-DL 1080p | AVC | P", 82, 0, H[6], voices: new() { "Никто не раздаёт" }),
+            }
+        };
+        var tsv = new FakeTs();
+        foreach (string h in H)
+            tsv.T[h] = new FakeTorrent { Files = F(("x/Northern.Light.2024.mkv", 8000)), Dead = h == H[2] };
+        var pv = new Planner(sv, tsv, Fast);
+        var jv = pv.Prepare("movie:v", Film, "", true);
+        v = await Settle(pv, jv, 0, x => x.ladder_done);
+        int before = tsv.Added.Count;
+        Check("voices: not looked for until the sound menu asks", v.voices == null && !v.voices_done && !tsv.Added.Contains(H[4]), tsv.Added);
+        string shown = string.Join(",", v.ladder.Select(x => x.hash)), first = v.pick.hash;
+        pv.Prepare("movie:v", Film, "", false, true);
+        v = await Settle(pv, jv, 0, x => x.voices_done);
+        Check("voices: LostFilm (its dead release gave way to the next), «Кубик в Кубе»; nobody seeds the last one",
+            v.voices_done && string.Join(",", v.voices.Select(x => x.hash).Concat(v.ladder.Select(x => x.hash)).Distinct().OrderBy(x => x)) == string.Join(",", new[] { H[0], H[3], H[4], H[5] }.OrderBy(x => x)),
+            new { v.voices, v.ladder, tsv.Added });
+        Check("voices: with their tracks", v.voices.All(x => x.audio?.Count == 2 && x.file != null), v.voices);
+        Check("voices: the quality menu and the pick stay as they were", string.Join(",", v.ladder.Select(x => x.hash)) == shown && v.pick.hash == first && tsv.Added.Count > before, v.ladder);
 
         // a dead torrent: the next one is tried
         var s2 = new FakeSearch { Results = new() { R("Северный свет (2024) WEB-DL 1080p | D", 80, 300, H4), R("Северный свет (2024) WEB-DL 1080p | P", 80, 200, H5) } };

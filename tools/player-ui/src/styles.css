@@ -681,6 +681,139 @@ body.lpx-open .remote-helper {
   animation: lpx-fade 0.3s 0.15s both;
 }
 
+/* until the first frame: the title's picture, dark enough for the ring and the controls; it fades into the film */
+.lpx-art {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: #000 center / cover no-repeat;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.35s ease-out, visibility 0s linear 0.35s;
+}
+
+.lpx-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.62);
+}
+
+.lpx-art.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition: none;
+}
+
+/* the video isn't at the person's second yet: no frame of its beginning, no jump on the screen */
+.player .player-video__display {
+  transition: opacity 0.25s ease-out;
+}
+
+.player.lpx-placing .player-video__display {
+  opacity: 0;
+  transition: none;
+}
+
+/* the last frame of what played, till the video that replaces it is at the same second */
+.lpx-freeze {
+  filter: brightness(0.55);
+  animation: lpx-dim 0.3s ease-out;
+  transition: opacity 0.25s ease-out;
+}
+
+.lpx-freeze.is-leaving {
+  opacity: 0;
+}
+
+@keyframes lpx-dim {
+  from { filter: brightness(1); }
+}
+
+.lpx-sheen {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  animation: lpx-fade 0.3s 0.2s both;
+}
+
+.lpx-sheen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 32%, rgba(255, 255, 255, 0.09) 50%, transparent 68%);
+  transform: translateX(-100%);
+  animation: lpx-sheen 1.5s ease-in-out infinite;
+}
+
+@keyframes lpx-sheen {
+  to { transform: translateX(100%); }
+}
+
+/* another sound or release is being got ready: the old video still plays, so the word stays out of its way */
+.lpx-wait {
+  position: absolute;
+  left: 50%;
+  bottom: 9.5em;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  max-width: min(80%, 34em);
+  padding: 0.55em 1.1em 0.55em 0.8em;
+  box-sizing: border-box;
+  border-radius: 100px;
+  background: rgba(20, 20, 20, 0.9);
+  font-size: 0.9375em;
+  font-weight: 600;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: lpx-fade 0.2s 0.25s both;
+}
+
+.lpx-wait__spin {
+  flex: none;
+  width: 1.2em;
+  height: 1.2em;
+}
+
+.lpx-wait__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lpx--phone .lpx-wait {
+  bottom: 11em;
+}
+
+/* the player's first screen (lampa/opening.ts): the press opens it, Lampa's player takes over under the same picture */
+.lpx-opening {
+  position: fixed;
+  z-index: 51;
+  background: #000;
+  cursor: default;
+}
+
+.lpx-opening .lpx-art {
+  animation: lpx-fade 0.25s ease-out;
+}
+
+.lpx-opening__text {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 3.4em);
+  width: min(80%, 30em);
+  transform: translateX(-50%);
+  text-align: center;
+  font-size: 0.9375em;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.72);
+  /* a start that takes a moment needs no words */
+  animation: lpx-fade 0.3s 1.5s both;
+}
+
 /* another release on its way into the open player: said over the paused picture */
 .lpx-hop {
   position: absolute;
@@ -1281,6 +1414,68 @@ body.lpx-open .remote-helper {
   height: 0.15em;
   border-radius: 0.15em;
   background: var(--accent);
+}
+
+/* what is not known yet: its place, breathing (opacity only: a TV draws many at once) */
+.lpx-bone {
+  display: block;
+  height: 0.95em;
+  border-radius: 0.3em;
+  background: rgba(255, 255, 255, 0.13);
+  animation: lpx-bone 1s ease-in-out infinite alternate;
+}
+
+.lpx-bone--thin {
+  height: 0.75em;
+}
+
+.lpx-bone--fill {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  border-radius: inherit;
+}
+
+.lpx-bone + .lpx-bone {
+  margin-top: 0.45em;
+}
+
+@keyframes lpx-bone {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+
+.lpx-item--bone {
+  pointer-events: none;
+}
+
+.lpx-item--bone .lpx-item__body {
+  gap: 0;
+}
+
+.lpx-item__check--wait > .lpx-ico {
+  width: 100%;
+  height: 100%;
+}
+
+.lpx-still {
+  opacity: 0;
+  transition: opacity 0.25s ease-out;
+}
+
+.lpx-still.is-on {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lpx-bone {
+    animation: none;
+    opacity: 0.7;
+  }
+
+  .lpx-still {
+    transition: none;
+  }
 }
 
 /* an episode: still and name side by side, what it is about under both */
@@ -1957,9 +2152,19 @@ body.lpx-open .remote-helper {
 }
 
 @media (orientation: portrait) {
+  /* one list under the other: they are as long as they are, the sheet scrolls */
   .lpx--phone .lpx-pop--audio .lpx-pop__body {
     flex-direction: column;
     overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .lpx--phone .lpx-pop--audio .lpx-col {
+    flex: none;
+  }
+
+  .lpx--phone .lpx-pop--audio .lpx-scroll {
+    overflow: visible;
   }
 
   .lpx--phone .lpx-pop--audio .lpx-col + .lpx-col {

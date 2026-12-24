@@ -32,11 +32,12 @@ public class AutoSearchController : BaseController
     #endregion
 
     /// <summary>The card is open (or «Смотреть» was pressed: ladder=1): its auto-search starts or is joined. Answers
-    /// at once with what is known; the client asks /autosearch/state for the rest.</summary>
+    /// at once with what is known; the client asks /autosearch/state for the rest. voices=1: the player's sound menu is
+    /// open, releases with other voices are looked for too.</summary>
     [HttpGet]
     [Route("autosearch/prepare")]
     public ActionResult Prepare(string id, string type, string title, string original_title, int year, int s, int e,
-        int runtime, string lang, string voice, string tier, string poster, int ladder)
+        int runtime, string lang, string voice, string tier, string poster, int ladder, int voices)
     {
         if (!ModInit.conf.enable || ModInit.planner == null)
             return Out(new { state = "off" });
@@ -47,7 +48,7 @@ public class AutoSearchController : BaseController
             return Out(new { state = "busy", step = "Слишком часто" });
 
         string key = Planner.KeyOf(type, id, want);
-        var job = ModInit.planner.Prepare(key, want, Requests.Poster(poster), ladder == 1);
+        var job = ModInit.planner.Prepare(key, want, Requests.Poster(poster), ladder == 1, voices == 1);
         return Out(ModInit.planner.Snapshot(job, want.Episode, want.Tier));
     }
 

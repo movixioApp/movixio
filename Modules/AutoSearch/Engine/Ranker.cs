@@ -271,6 +271,34 @@ public static class Ranker
         return ladder;
     }
 
+    /// <summary>The best release with a voice the known ones don't have: in the tier that plays first (a voice known only
+    /// from another tier counts as missing there), then in the closest one (a tie: the lighter).</summary>
+    public static Candidate OtherVoice(IEnumerable<Candidate> ranked, IEnumerable<Candidate> known, string tier)
+    {
+        if (Array.IndexOf(Tiers, tier) < 0)
+            tier = "1080";
+        int home = Array.IndexOf(Tiers, tier);
+        var all = known.ToList();
+        var have = new HashSet<string>(all.SelectMany(VoicesOf), StringComparer.OrdinalIgnoreCase);
+        var here = new HashSet<string>(all.Where(c => c.Tier == tier).SelectMany(VoicesOf), StringComparer.OrdinalIgnoreCase);
+        return ranked.Where(c => c.R.Seeders > 0 && VoicesOf(c).Any(v => !(c.Tier == tier ? here : have).Contains(v)))
+            .OrderBy(c => Math.Abs(Array.IndexOf(Tiers, c.Tier) - home)).ThenByDescending(c => Array.IndexOf(Tiers, c.Tier))
+            .ThenByDescending(c => c.TierScore).ThenByDescending(c => c.R.Seeders).FirstOrDefault();
+    }
+
+    /// <summary>The voices a release names: its studios, else the kind of its voice-over.</summary>
+    static IEnumerable<string> VoicesOf(Candidate c)
+    {
+        var names = (c.R.Voices ?? new List<string>()).Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim()).ToList();
+        if (c.F.Dub)
+            names.Add("Дубляж");
+        if (c.F.Ukr)
+            names.Add("Украинский");
+        if (names.Count == 0)
+            names.Add(c.F.Mvo ? "Многоголосый" : c.F.Dvo ? "Двухголосый" : c.F.Avo ? "Авторский" : c.F.OriginalOnly ? "Оригинал" : "");
+        return names.Where(v => v.Length > 0);
+    }
+
     /// <summary>«Дубляж», «LostFilm», «Многоголосый», «Оригинал»… — what a person will hear.</summary>
     public static string VoiceName(Release r, Facts f)
     {

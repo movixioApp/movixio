@@ -38,17 +38,11 @@ public partial class GStask
 
     void InitSegmentCache()
     {
-        segmentCacheDir = Path.Combine(
-            "cache",
-            "gstranscoding",
-            id.ToString(CultureInfo.InvariantCulture)
-        );
+        // the number: a task made again under the same id must not lose its files to the old one, which is still going away
+        string name = string.Create(CultureInfo.InvariantCulture, $"{id}-{instance}");
 
-        initMp4Path = Path.Combine(
-            "cache",
-            "gstranscoding",
-            $"{id.ToString(CultureInfo.InvariantCulture)}.init.mp4"
-        );
+        segmentCacheDir = Path.Combine("cache", "gstranscoding", name);
+        initMp4Path = Path.Combine("cache", "gstranscoding", $"{name}.init.mp4");
 
         ClearSegmentCache();
 

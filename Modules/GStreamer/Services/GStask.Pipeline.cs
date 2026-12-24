@@ -241,6 +241,8 @@ public partial class GStask
         }
         else
         {
+            // aac-coder=fast: the first part waits for its sound, and the default search takes three times as long on it
+            // (10 s of 5.1 on the server: 1.8 s against 0.7); at these bitrates there is nothing to hear between them
             sb.AppendLine($$"""
             mq.src_1 !
             decodebin !
@@ -256,6 +258,7 @@ public partial class GStask
                 rate={{aacSamplerate}},
                 channels={{aacChannels}} !
             avenc_aac
+                aac-coder=fast
                 bitrate={{bitrate}} !
             aacparse !
             audio/mpeg,

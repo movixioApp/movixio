@@ -1467,12 +1467,12 @@
     } else html += '<div class="mxu-fsub">' + bone('Drama · Thriller · USA · 2 h 10 min') + '</div>';
     html += '<div class="full-start-new__buttons">';
     if (tv) {
-      html += button('button--play', T('Смотреть')) + (pc && canDownload() ? button('button--mx-dl') : '') + button('mxu-ft-trailer', T('Трейлер')) +
+      html += button('button--play', T('Смотреть')) + button('button--mx-other', T('Другие источники')) + (pc && canDownload() ? button('button--mx-dl') : '') + button('mxu-ft-trailer', T('Трейлер')) +
         button('button--book', T('В Моё')) + (pc ? button('mxu-ft-rate mxu-ft-rate--like') + button('mxu-ft-rate mxu-ft-rate--dislike') : '') +
         (wtButton() ? button('mxu-ft-wt') : '') + (pc ? button('mxu-ft-share') : '') + button('button--options');
     } else {
       // not .button--book and .button--options: their words are drawn by the stylesheet
-      html += '<div class="full-start__button button--play mxb-i"><span>' + T('Смотреть') + '</span></div>' +
+      html += '<div class="full-start__button button--play mxb-i"><span>' + T('Смотреть') + '</span></div>' + button('button--mx-other', T('Источники')) +
         button('mxu-ghost-1', T('Моё')) + (canDownload() ? button('button--mx-dl', T('Скачать')) : '') + button('mxu-trailer', T('Трейлер')) +
         button('mxu-ghost-4', T('Ещё'));
     }
@@ -2933,35 +2933,45 @@
     return Math.max(0, Math.round(bottom - (window.innerHeight - 48 * tvUnit())));
   }
 
-  /** A computer's wheel slides the page as a web page scrolls, by the wheel's own steps (the remote's ↓ ↑ go from row
-   *  to row); a short tab under the tabs at the top stays as it is down there. */
-  function ftWheelBy(ft, dy) {
+  /** The page slid by px (PageUp, PageDown, a finger), no further than its ends. */
+  function ftBy(ft, dy) {
     var at = ft.lift || 0;
-    var to;
-    if (dy > 0) {
-      var max = ftMaxLift(ft);
-      if (at >= max) return;
-      to = Math.min(max, at + dy);
-    } else {
-      if (at <= 0) return;
-      to = Math.max(0, at + dy);
-    }
-    // the wheel's own glide, the same for every part that moves (their transitions wait: pc.css, .mxu-ft-wheel)
-    var content = ft.page.querySelector('.scroll__content');
-    var from = ft.page.classList.contains('mxu-ft-wheel') || !content ? at : movedBy(content);
-    ft.page.classList.add('mxu-ft-wheel');
-    ftLift(ft, to);
-    var ms = 0;
-    if (content && ft.tabsEl) {
-      var stick = ftStick(ft);
-      var parts = [[content, moveY], [ft.tabsEl, function (y) { return moveY(-Math.max(0, y - stick)); }]];
-      each(ft.page.children, function (k) {
-        if (k === ft.shade || k.classList.contains('full-start__background')) parts.push([k, moveY]);
-      });
-      ms = glideTo(ft.page, ft.lift, function () { return from; }, parts);
-    }
-    clearTimeout(ft.wheelT);
-    ft.wheelT = setTimeout(function () { ft.page.classList.remove('mxu-ft-wheel'); }, ms + 40);
+    var to = dy > 0 ? Math.max(at, Math.min(ftMaxLift(ft), at + dy)) : Math.max(0, at + dy);
+    if (to !== at) ftLift(ft, to);
+  }
+
+  /** The computer's wheel: a notch is the page's next block, as on Lampa's own title page: the tabs at the top, then each
+   *  row of the chosen tab under them; back up the same way. The slide is the keys' (300 ms). */
+  function ftStep(ft, dir) {
+    var max = ftMaxLift(ft);
+    var stick = ftStick(ft);
+    var stops = [0, Math.min(stick, max)];
+    var page = ft.page.getBoundingClientRect().top;
+    each(ft.rows, function (row) {
+      var top = page + ftNatTop(ft, row.el) - ftStickTop() - 96 * tvUnit();
+      if (top > stick && top < max) stops.push(top);
+    });
+    stops.push(max);
+    ftBy(ft, stepTo(stops, ft.lift || 0, dir, window.innerHeight) - (ft.lift || 0));
+  }
+
+  /** The stop a step takes from `at`: the next one that way (one a few pixels off is where it stands already), not
+   *  further than most of the window: what is taller goes by in parts. */
+  function stepTo(stops, at, dir, view) {
+    var to = null;
+    each(stops, function (y) {
+      if ((y - at) * dir > 24 && (to === null || (y - to) * dir < 0)) to = y;
+    });
+    if (to === null) return at;
+    return Math.abs(to - at) > view * 0.85 ? at + dir * Math.round(view * 0.7) : to;
+  }
+
+  /** A finger on a laptop's screen: the page goes with it (no transition: .mxu-ft-hand), let go it slides on. */
+  function ftHand(ft, dy, last) {
+    ft.page.classList.toggle('mxu-ft-hand', !last);
+    ftBy(ft, dy);
+    clearTimeout(ft.handT);
+    ft.handT = setTimeout(function () { ft.page.classList.remove('mxu-ft-hand'); }, 150);
   }
 
   /** A computer's window got another size: the page keeps the tabs at the top if they were there, else its slide. */
@@ -4906,8 +4916,38 @@
     each(qa('.activity--active .mxu-line--continue .card:not(.mxu-wide)'), wideCard);
   }
 
+  /** «Продолжить»: the player at once, from the saved second (src/watch.js, go). → false: nothing is remembered on this
+   *  device; with miss() the server is asked too, and miss opens the title the usual way. */
+  function goOn(card, miss) {
+    var w = window.mx_watch;
+    try {
+      return !!(w && w.go && w.go(card, null, miss));
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /** «Продолжить» where nothing is remembered, on the server either (watched from an online source, a long time ago):
+   *  auto-search picks a release and plays it from the kept second; where it may not, the title's page. */
+  function goAnew(card) {
+    var auto = window.mx_auto;
+    try {
+      if (auto && typeof auto.play === 'function' && auto.play(card)) return;
+    } catch (e) { /* the page then */ }
+    openCard(card);
+  }
+
+  /** A press on a card of the row: what the row is for, not the title's page (that is in the card's menu). */
+  function onContinuePress(e) {
+    var card = e.target && e.target.closest ? e.target.closest('.card') : null;
+    var d = card && card.card_data;
+    if (!d || !card.closest('.mxu-line--continue') || card.getAttribute('data-mxu-gone')) return;
+    if (goOn(d, goAnew)) e.stopPropagation();
+  }
+
   function wideStart() {
     document.addEventListener('hover:long', safe(onContinueLong), true);
+    document.addEventListener('hover:enter', safe(onContinuePress), true);
     try {
       Lampa.Listener.follow('activity', safe(function (e) { if (e && e.type === 'start') setTimeout(safe(wideFresh), 0); }));
       if (Lampa.Player && Lampa.Player.listener) Lampa.Player.listener.follow('destroy', function () { setTimeout(safe(wideFresh), 0); });
@@ -4969,7 +5009,7 @@
     ];
     items.push({ title: T('Закладки и списки'), lampa: true });
     ftMenu(d.title || d.name || T('Продолжить просмотр'), items, function (a) {
-      if (a.go) deskPlay(d);
+      if (a.go) goOn(d, goAnew) || openCard(d);
       else if (a.open) openCard(d);
       else if (a.mark) contMark(card, a.mark, true);
       else if (a.undo) contMark(card, gone, false);
@@ -5220,7 +5260,7 @@
       return;
     }
     h.back = true; // the remote comes back to the hero with the person
-    if (act === 'play') openCard(s.card);
+    if (act === 'play') goOn(s.card) || openCard(s.card);
     else if (act === 'trailer') cardThen(s.card, '.view--trailer', T('У этого тайтла нет трейлера'));
   }
 
@@ -6202,6 +6242,7 @@
   var pcOverLate = false; // a pointer-over skipped while the wheel turned
   var pcWheelLast = 0;   // its last event
   var pcWheelSum = 0;    // a touchpad's small steps add up to a notch
+  var pcWheelWay = null; // what the turn under way moves: a row (pcRow) or the page ({ box: null })
 
   function pcKbd() {
     return document.body.classList.contains('mxu-kbd');
@@ -6462,115 +6503,64 @@
     return e.shiftKey && !dx ? { x: dy, y: 0 } : { x: dx, y: dy };
   }
 
-  // The wheel's glide: a spring that comes to rest without swinging. A notch while it still runs only moves its end, and
-  // the speed goes on from what it is: a transition begun anew at each notch (as it was) shot off, crept to its end for
-  // 0.4 s and shot off again, the page came after the wheel in jerks. The way is worked out here once a notch and given
-  // to the browser as an animation: it runs on the compositor, whatever the page is busy with (rows coming in).
-  var GLIDE_K = 0.031; // 1/ms: half of the way in 55 ms, nine tenths in 125
+  // The wheel goes as Lampa's own does: a notch is one step of what is under the pointer, however far it was turned, at
+  // most one in 200 ms, and the list slides there by Lampa's own transition (.scroll__body, 0.3 s).
+  var NOTCH_MS = 200;
 
-  function glideAt(g, t) {
-    var fade = Math.exp(-GLIDE_K * t);
-    var b = g.v + GLIDE_K * g.d;
-    return { d: (g.d + b * t) * fade, v: (b - GLIDE_K * (g.d + b * t)) * fade };
+  /** The next step of the wheel: 1, -1, or 0 (too soon after the last one; a touchpad's small moves add up to 30 px). */
+  function pcNotch(d) {
+    var now = Date.now();
+    if (now - pcWheelLast > 300) pcWheelSum = 0;
+    if (now - pcWheelLast > 400) pcWheelWay = null;
+    pcWheelLast = now;
+    if (now - pcWheelAt < NOTCH_MS) return 0;
+    pcWheelSum += d;
+    if (Math.abs(pcWheelSum) < 30) return 0;
+    var dir = pcWheelSum > 0 ? 1 : -1;
+    pcWheelSum = 0;
+    pcWheelAt = now;
+    return dir;
   }
 
-  /** `own` (whose glide it is) goes to `to`; from: where it stands, asked when it stands. parts: [the element, y -> its
-   *  transform]; their styles are at `to` already. How long it takes, ms; 0: this browser cannot, it is there at once. */
-  function glideTo(own, to, from, parts) {
-    var clock = document.timeline;
-    if (!clock || !parts[0][0].animate || reducedMotion()) return 0;
-    var now = clock.currentTime;
-    var was = own.__mxGlide;
-    var g = { to: to, d: 0, v: 0, at: now, ms: 0, runs: [] };
-    if (was && now - was.at < was.ms) {
-      var s = glideAt(was, Math.max(0, now - was.at));
-      g.d = was.to + s.d - to;
-      g.v = s.v;
-    } else {
-      g.at = now = Math.max(now, performance.now() - 8); // the clock of a page at rest may stand
-      g.d = from() - to;
-    }
-    if (was) each(was.runs, function (a) { a.cancel(); });
-    own.__mxGlide = null;
-    if (Math.abs(g.d) < 0.5 && Math.abs(g.v) < 0.02) return 0;
-    var ways = [];
-    var t = 0;
-    for (;;) {
-      var d = glideAt(g, t).d;
-      if ((t > 60 && Math.abs(d) < 0.4) || t > 1200) break;
-      ways.push(to + d);
-      t += 8;
-    }
-    ways.push(to);
-    g.ms = t;
-    each(parts, function (p) {
-      var a = p[0].animate(ways.map(function (y) { return { transform: p[1](y) }; }), { duration: t, fill: 'backwards' });
-      a.startTime = now; // not «when it is ready»: that is a frame or two of standing still at every notch
-      g.runs.push(a);
-    });
-    own.__mxGlide = g;
-    return t;
-  }
-
-  function moveY(y) {
-    return 'translate3d(0,' + (-y) + 'px,0)';
-  }
-
-  function moveX(x) {
-    return 'translate3d(' + (-x) + 'px,0,0)';
-  }
-
-  /** Where an element is on the screen now, its running transition too. */
-  function movedBy(el, aside) {
-    var m = getComputedStyle(el).transform.match(/^matrix(3d)?\((.+)\)$/);
-    if (!m) return 0;
-    var n = m[2].split(',');
-    return -parseFloat(n[m[1] ? (aside ? 12 : 13) : (aside ? 4 : 5)]) || 0;
-  }
-
-  function boxBody(box) {
-    try { return box.Scroll.body(true); } catch (e) { return null; }
-  }
-
-  /** A list of Lampa's goes by px with the wheel's glide. */
-  function boxWheel(box, px) {
-    var body = boxBody(box);
-    if (!body || !body.style) {
-      box.Scroll.wheel(px);
-      return;
-    }
-    var aside = box.classList.contains('scroll--horizontal');
-    var running = box.__mxGlide && box.classList.contains('mxu-glide');
-    var from = running ? 0 : movedBy(body, aside);
-    box.classList.add('mxu-glide');
-    box.Scroll.wheel(px);
-    var ms = glideTo(box, -(box.Scroll.vieport().position || 0), function () { return from; }, [[body, aside ? moveX : moveY]]);
-    clearTimeout(box.__mxGlideT);
-    box.__mxGlideT = setTimeout(safe(function () {
-      box.classList.remove('mxu-glide');
-      boxTell(box, true);
-    }), ms + 40);
-    if (Date.now() - (box.__mxTold || 0) > 150) {
-      box.__mxTold = Date.now();
-      setTimeout(safe(function () { boxTell(box, false); }), 0);
-    }
-  }
-
-  /** What Lampa does when its own transition of a list ends (the glide has none, Lampa waited for it for ever): what came
-   *  into view gets drawn, at rest the list's owner hears of its end (a plugin's next page of channels). */
-  function boxTell(box, rest) {
-    if (!document.body.contains(box)) return;
-    try {
-      if (!Lampa.Storage.field('animation')) return; // told already, at once
-    } catch (e) { /* old Lampa */ }
+  /** A step of a list of Lampa's, the way its own listener has it: what the list's owner does with the wheel, else by the
+   *  list's step. A window with items in it (a notice and its button) walked the items, its words never moved: it goes by
+   *  Lampa's step for a window of words. */
+  function boxStep(box, dir) {
     var S = box.Scroll;
-    try {
-      if (typeof S.onScroll === 'function') S.onScroll(-(S.vieport().position || 0));
-      else deskVisible(box);
-      if (!rest) return;
-      if (typeof S.onEnd === 'function' && typeof S.isEnd === 'function' && S.isEnd()) S.onEnd();
-      if (typeof S.onAnimateEnd === 'function') S.onAnimateEnd();
-    } catch (e) { /* the list went */ }
+    if (box.closest('.modal')) return S.wheel(dir * Math.round(window.innerHeight * 0.15));
+    var p = typeof S.params === 'function' ? S.params() : null;
+    var step = dir * ((p && p.step) || 150);
+    if (typeof S.onWheel === 'function') S.onWheel(step);
+    else S.wheel(step);
+  }
+
+  /** A list under a finger (deskTouch): it goes with the finger, let go it slides on by Lampa's transition. */
+  function boxHand(box, px, last) {
+    var S = box.Scroll;
+    if (last) S.wheel(px);
+    else S.shift(px);
+    if (Date.now() - (box.__mxTold || 0) < 150) return;
+    box.__mxTold = Date.now();
+    if (typeof S.onScroll === 'function') S.onScroll(-(S.vieport().position || 0));
+    else deskVisible(box);
+  }
+
+  /** Lampa's rule for a row under the pointer: on the right half of the screen the wheel goes along its cards. Not when
+   *  the whole row is in view, there is nowhere to go along it; a turn that began as the page's stays the page's. */
+  function pcAlong(e) {
+    if (pcWheelWay && (!pcWheelWay.box || document.body.contains(pcWheelWay.box))) return pcWheelWay.box ? pcWheelWay : null;
+    var r = e.clientX > window.innerWidth / 2 ? pcRow(e.target) : null;
+    if (r && r.ft && !r.box.closest('.mxu-ft-prow')) r = null; // the tabs, the seasons' strip: the page's
+    if (r) {
+      var span = pcSpan(r);
+      if (span.max < 3 && !span.more) r = null;
+    }
+    pcWheelWay = r || { box: null };
+    return r;
+  }
+
+  function pcAlongStep(r, dir) {
+    pcSlide(r, dir * (pcPitch(r) || 300));
   }
 
   /** The list of Lampa's under the pointer that goes up and down, else null; 'own': something there scrolls by itself (a
@@ -6585,33 +6575,27 @@
   }
 
   /** A page a plugin made may have several lists side by side (channels, their programme) or something of its own that
-   *  the wheel turns: the one under the pointer goes. false: the page's one list, as on any page of Lampa's. */
-  function pcPageWheel(e, dy) {
+   *  the wheel turns: the one under the pointer goes. null: the page's one list, as on any page of Lampa's; 'own': nothing
+   *  of ours. */
+  function pcPageList(t, dy) {
     var act = activeBody();
     var page = deskScrollEl();
-    var at = act && pcListAt(e.target, act);
-    if (at === 'own') {
-      e.stopPropagation();
-      return true;
-    }
+    var at = act && pcListAt(t, act);
+    if (at === 'own') return at;
     if (at && at !== page) {
       // a list within the page's list: its own way first, at its end the page goes on
       var S = at.Scroll;
       var pos = -(S.vieport().position || 0);
       var stuck = page && page.contains(at) && (dy < 0 ? pos < 1 : typeof S.isEnd === 'function' && S.isEnd());
-      if (stuck) return false;
-      pcStop(e);
-      boxWheel(at, Math.max(-600, Math.min(600, dy)));
-      return true;
+      return stuck ? null : at;
     }
     // beside the lists of a page that has more than one: nothing of ours, whoever made the page may listen there
-    return !at && !!page && !page.contains(e.target) && qa('.activity__body .scroll:not(.scroll--horizontal)', act).length > 1 &&
-      !act.querySelector('.explorer__files-body');
+    return !at && page && !page.contains(t) && qa('.activity__body .scroll:not(.scroll--horizontal)', act).length > 1 &&
+      !act.querySelector('.explorer__files-body') ? 'own' : null;
   }
 
-  /** The wheel in a window (the settings, a picker, a notice, the extensions, the menu): its list goes as far as the
-   *  wheel was turned. Lampa's own went one step at most five times a second, however fast the wheel, and in a notice
-   *  walked its buttons instead. */
+  /** The wheel in a window (the settings, a picker, a notice, the extensions, the menu): its list, wherever in the window
+   *  the pointer is. */
   function pcLayerWheel(e) {
     var t = e.target;
     if (!t || !t.closest || pcPlayer()) return;
@@ -6629,14 +6613,20 @@
     }
     if (!box || !box.Scroll) return;
     pcStop(e);
-    var px = aside ? turn.x : turn.y;
-    boxWheel(box, Math.max(-600, Math.min(600, px)));
+    if (aside) {
+      box.Scroll.wheel(turn.x);
+      return;
+    }
+    var dir = pcNotch(turn.y);
+    if (!dir) return;
+    var row = pcAlong(e);
+    if (row) pcAlongStep(row, dir);
+    else boxStep(box, dir);
   }
 
-  /** The wheel. Lampa's own: the left half of the screen walks the rows, the right half the row's cards, a sideways
-   *  swipe a row down. Here: up and down walk the rows (a row a notch, the hero first on the main page), sideways (a
-   *  touchpad, Shift with the wheel) pages the row under the pointer; search scrolls; a title page scrolls as a web
-   *  page does (ftWheelBy). */
+  /** The wheel, as in Lampa: a notch is a row of the page (the main page's hero first, a title page's block); over a row
+   *  on the right half of the screen a card of that row. Ours: sideways (a touchpad, Shift with the wheel) slides the row
+   *  under the pointer. */
   function pcWheel(e) {
     if (e.ctrlKey) {
       e.stopPropagation(); // the browser's zoom: the page stays
@@ -6659,9 +6649,14 @@
       pcLayerWheel(e);
       return;
     }
+    pcTurned(e, pcTurn(e), '');
+  }
+
+  /** The page (search over it) is turned by the wheel, or moved by a finger (hand: 'move'; 'last': let go in motion): what
+   *  is under the pointer goes. */
+  function pcTurned(e, turn, hand) {
     var t = e.target;
     if (!t || !t.closest) return;
-    var turn = pcTurn(e);
     var dx = turn.x;
     var dy = turn.y;
     var search = document.body.classList.contains('search--open');
@@ -6677,45 +6672,33 @@
       if (r) pcSlide(r, dx);
       return;
     }
-    if (search) {
-      var sc = document.querySelector('.search');
-      if (!sc || !sc.Scroll) return;
-      pcStop(e);
-      if (desk) deskRest(true); // the results go from under an open preview
-      boxWheel(sc, Math.max(-400, Math.min(400, dy * 1.5)));
-      return;
-    }
-    if (ft) {
-      pcStop(e);
-      ftWheelBy(ft, Math.max(-400, Math.min(400, dy)));
-      return;
-    }
-    if (desk) {
-      // «Торренты», «Онлайн»: the words on the left are a list of their own when they are longer than the window
+    // «Торренты», «Онлайн»: the words on the left are a list of their own when they are longer than the window; a
+    // plugin's page: the list under the pointer
+    var list = null;
+    if (search) list = document.querySelector('.search');
+    else if (desk && !ft) {
       var col = t.closest('.explorer__left .scroll');
-      if (col && col.Scroll && typeof col.Scroll.isFilled === 'function' && col.Scroll.isFilled()) {
-        pcStop(e);
-        boxWheel(col, Math.max(-400, Math.min(400, dy)));
-        return;
-      }
-      if (!over && pcPageWheel(e, dy)) return;
-      // the desk look: the page glides with the wheel (not a row a notch)
-      if (deskWheel(Math.max(-600, Math.min(600, dy)))) pcStop(e);
+      list = col && col.Scroll && typeof col.Scroll.isFilled === 'function' && col.Scroll.isFilled() ? col : over ? null : pcPageList(t, dy);
+      if (list === 'own') return e.stopPropagation();
+    }
+    if (search && !(list && list.Scroll)) return;
+    if (!ft && !desk && !search && !rowsPage()) return;
+    pcStop(e);
+    if (hand) {
+      if (ft) ftHand(ft, dy, hand === 'last');
+      else if (list) boxHand(list, dy, hand === 'last');
+      else deskBy(dy, hand);
       return;
     }
-    if (!rowsPage()) return;
-    pcStop(e);
-    var now = Date.now();
-    if (now - pcWheelLast > 300) pcWheelSum = 0;
-    pcWheelLast = now;
-    if (now - pcWheelAt < 240) return;
-    pcWheelSum += dy;
-    if (Math.abs(pcWheelSum) < 30) return;
-    var dir = pcWheelSum > 0 ? 'down' : 'up';
-    pcWheelSum = 0;
-    pcWheelAt = now;
-    if (dir === 'up' && Lampa.Controller.enabled().name === 'mxu_hero') return;
-    Lampa.Controller.move(dir);
+    var dir = pcNotch(dy);
+    if (!dir) return;
+    if (desk) deskRest(true); // what was open under the pointer (a preview, a menu) goes
+    var row = over || (list && !search) ? null : pcAlong(e);
+    if (row) pcAlongStep(row, dir);
+    else if (ft) ftStep(ft, dir);
+    else if (list) boxStep(list, dir);
+    else if (desk) deskStep(dir);
+    else if (dir > 0 || Lampa.Controller.enabled().name !== 'mxu_hero') Lampa.Controller.move(dir > 0 ? 'down' : 'up');
   }
 
   /** The row under the pointer that pages sideways: a title page's (ours: its seasons, its tabs in a narrow window, its
@@ -7714,12 +7697,12 @@
     return on;
   }
 
-  /** «Смотреть» outside a title's page (the hero, «Продолжить»): its page opens, then what its own «Смотреть» does —
-   *  the release a person watches continues, else «Автопоиск» (Modules/AutoSearch) picks one (its window while it
+  /** «Смотреть» outside a title's page (the hero). A title being watched goes on in the player at once (goOn). Else its
+   *  page opens, then what its own «Смотреть» does: «Автопоиск» (Modules/AutoSearch) picks a release (its window while it
    *  works). Pressing Lampa's button would not do: a jQuery trigger is no DOM event, AutoSearch's capture never sees
    *  it, so Lampa's source list came. Lampa's own «Смотреть» only when AutoSearch is off or can't here. */
   function deskPlay(card) {
-    if (!card || card.id == null) return;
+    if (!card || card.id == null || goOn(card)) return;
     var act = Lampa.Activity.active();
     var here = act && act.component === 'full' && String(act.id) === String(card.id);
     if (!here) openCard(card);
@@ -7863,7 +7846,11 @@
     }
   }
 
-  // ---- the page glides with the wheel
+  // ---- the page goes with the wheel
+
+  function boxBody(box) {
+    try { return box.Scroll.body(true); } catch (e) { return null; }
+  }
 
   /** The active page's own vertical list (Lampa's Scroll: a transform, no native scroll). */
   function deskScrollEl() {
@@ -7887,16 +7874,36 @@
     }
   }
 
-  /** The wheel: the page glides to where the wheel sends it (glideTo). It runs on the compositor: no work per frame here
-   *  (a glide stepped from script made the top bar and the hero redraw every frame and the posters re-hover under a
-   *  resting pointer — the page stuttered on an ordinary computer). */
-  function deskWheel(dy) {
+  /** The wheel: a notch is the page's next row, as in Lampa: a row of the main page (the hero's place first), the next
+   *  line of posters, of releases. It is told by where the page stands, not by the keys' focus (Lampa's way): that one
+   *  stays where the keys left it, and a notch would have brought the page back there. A page with none of these goes by
+   *  what its owner does with the wheel. */
+  function deskStep(dir) {
     var sc = deskScrollEl();
-    if (!sc) return false;
-    var from = dsc.glide === sc ? dsc.target : deskPos(sc);
+    var body = sc && boxBody(sc);
+    if (!body) return;
+    var list = qa('.items-line', body);
+    if (!list.length) list = qa('.card', body);
+    if (!list.length && sc.closest('.explorer')) list = qa('.selector', body);
+    if (!list.length) return boxStep(sc, dir);
+    var top = body.getBoundingClientRect().top;
+    var stops = [0];
+    each(list, function (el) {
+      var r = el.getBoundingClientRect();
+      var y = Math.round(r.top - top);
+      if (r.height && y > 120 && y !== stops[stops.length - 1]) stops.push(y); // only the page's name over it: the page's top
+    });
+    stops.push(1e6); // past the last row: the page's end (Lampa keeps it there)
+    var at = dsc.glide === sc ? dsc.target : deskPos(sc);
+    deskGlideTo(sc, stepTo(stops, at, dir, sc.clientHeight), 'wheel');
+  }
+
+  /** The page by px: PageUp, PageDown, a finger. */
+  function deskBy(dy, how) {
+    var sc = deskScrollEl();
+    if (!sc) return;
     deskRest();
-    deskGlideTo(sc, from + dy, true);
-    return true;
+    deskGlideTo(sc, (dsc.glide === sc ? dsc.target : deskPos(sc)) + dy, how);
   }
 
   /** The page moves or changes under a mouse at rest: the poster that comes under it shows no preview until the mouse
@@ -7910,16 +7917,17 @@
     if (close) deskEmit('glide', true);
   }
 
-  /** A laptop's touch screen: a finger moves the page and its rows as the wheel does, let go in motion it slides on.
+  /** A laptop's touch screen: the page and its rows go with the finger, let go in motion they slide on.
    *  (Lampa's own finger scrolling: deskWatch took each of its moves for the keys' and put the page back, a title's words
    *  went under the clear bar.) */
   function deskTouch() {
     var at = null;
     var none = function () {};
-    var turn = function (px) {
-      if (!at || !at.way) return;
-      pcWheel({ target: at.target, clientX: at.x, clientY: at.y, deltaX: at.way === 'x' ? px : 0, deltaY: at.way === 'y' ? px : 0,
-        preventDefault: none, stopPropagation: none });
+    var turn = function (px, last) {
+      if (!at || !at.way || pcLayer()) return;
+      pcMouse({});
+      keyAt = pcWheelSeen = Date.now();
+      pcTurned({ target: at.target, preventDefault: none, stopPropagation: none }, { x: at.way === 'x' ? px : 0, y: at.way === 'y' ? px : 0 }, last ? 'last' : 'move');
     };
     document.addEventListener('touchstart', function (e) {
       var t = e.touches[0];
@@ -7943,7 +7951,7 @@
       turn(px);
     }), { capture: true, passive: true });
     document.addEventListener('touchend', safe(function () {
-      if (at && Date.now() - at.when < 60 && Math.abs(at.v) > 0.3) turn(at.v * 240);
+      if (at && Date.now() - at.when < 60 && Math.abs(at.v) > 0.3) turn(at.v * 240, true);
       at = null;
     }), { capture: true, passive: true });
   }
@@ -7956,8 +7964,8 @@
     pcMouse({}); // the next arrow key begins with what is on the screen
     keyAt = pcWheelSeen = Date.now();
     var dy = [-0.8 * window.innerHeight, 0.8 * window.innerHeight, 1e6, -1e6][e.keyCode - 33];
-    if (activeFt()) ftWheelBy(activeFt(), dy);
-    else deskWheel(dy);
+    if (activeFt()) ftBy(activeFt(), dy);
+    else deskBy(dy, 'wheel');
   }
 
   /** The mouse moved: after a glide the poster now under it may show its preview. */
@@ -8041,24 +8049,22 @@
     return nav && typeof nav.getFocusedElement === 'function' ? nav.getFocusedElement() : null;
   }
 
-  /** The list goes to y (px from its top; Lampa keeps it within the list): a glide, or at once with reduced motion or
-   *  the animations off. */
-  function deskGlideTo(sc, y, wheel) {
-    var instant = reducedMotion() || deskSettings().motion === 'off';
+  /** The list goes to y (px from its top; Lampa keeps it within the list) by Lampa's own transition; at once under a
+   *  finger (how: 'move'), with reduced motion or the animations off. */
+  function deskGlideTo(sc, y, how) {
+    var instant = how === 'move' || reducedMotion() || deskSettings().motion === 'off';
     var cur = deskPos(sc);
-    // already there (a page's top asked on a page at its top): nothing glides, nothing closes
+    // already there (a page's top asked on a page at its top): nothing moves, nothing closes
     if (Math.abs(Math.max(0, y) - cur) < 0.5 && dsc.glide !== sc) {
       dsc.el = sc;
       dsc.target = cur;
       deskScrolled(cur);
       return;
     }
-    var body = boxBody(sc);
-    var from = dsc.glide === sc || instant || !body ? cur : movedBy(body); // the keys' step may still run
-    if (!instant) deskGlideOn(sc, wheel);
+    deskGlideOn(sc, !!how);
     dsc.own = true;
     try {
-      sc.Scroll.shift(Math.max(0, y) - cur); // Lampa's position, its transform (the transition is .mvx-glide's)
+      sc.Scroll[instant ? 'shift' : 'wheel'](Math.max(0, y) - cur);
     } finally {
       dsc.own = false;
     }
@@ -8066,17 +8072,11 @@
     dsc.el = sc;
     dsc.target = at;
     dsc.mine = at;
-    var ms = instant || !body ? 0 : glideTo(sc, at, function () { return from; }, [[body, moveY]]);
     deskScrolled(at);
     var now = Date.now();
-    if (instant) {
-      deskGlideEnd();
-      deskSettle(sc);
-      return;
-    }
-    // posters a screen or two ahead get drawn while it glides (Lampa's layer reads where the list is now); near the
-    // end the next rows come now, not only when it stops (Lampa's main page adds a queued row each time its list
-    // stops moving: one glide for a whole turn of the wheel left the end reached and the rows still waiting)
+    // what comes into view gets drawn while the page slides; near the end the next rows come now, not only when it stops
+    // (Lampa's main page adds a queued row each time its list stops moving: a whole turn of the wheel left the end
+    // reached and the rows still waiting)
     // (after a frame: the page answers the wheel first)
     if (now - dsc.seen > 120) {
       dsc.seen = now;
@@ -8089,11 +8089,11 @@
       });
     }
     clearTimeout(dsc.endT);
-    dsc.endT = setTimeout(safe(deskGlideEnd), ms + 40);
+    dsc.endT = setTimeout(safe(deskGlideEnd), instant && how !== 'move' ? 0 : 340);
   }
 
-  /** A glide starts: the list takes the transition and stops taking the pointer (nothing re-hovers under a resting
-   *  pointer while the posters pass under it); an open preview or menu closes. */
+  /** The page starts to move: its list stops taking the pointer (nothing re-hovers under a resting pointer while the
+   *  posters pass under it: .mvx-glide); an open preview or menu closes. */
   function deskGlideOn(sc, wheel) {
     if (dsc.glide === sc) return;
     if (dsc.glide) dsc.glide.classList.remove('mvx-glide');
@@ -8111,7 +8111,7 @@
     if (document.body.contains(sc)) deskSettle(sc);
   }
 
-  /** The glide stopped: posters in view load, Lampa's queued rows come, the next page when near the end. */
+  /** The page stopped: posters in view load, Lampa's queued rows come, the next page when near the end. */
   function deskSettle(sc) {
     safe(deskTell)(sc);
     deskVisible(sc);

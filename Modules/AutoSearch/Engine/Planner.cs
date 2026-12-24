@@ -72,6 +72,8 @@ public sealed class Options
     public int Probes { get; set; } = 2;
     /// <summary>Releases kept per tier of the quality menu (the main one and its stand-in).</summary>
     public int PerTier { get; set; } = 2;
+    /// <summary>Releases with other voices checked for the player's sound menu.</summary>
+    public int Voices { get; set; } = 4;
     /// <summary>ffprobe the quality menu's streams (the picture and the sound of the file).</summary>
     public bool FFProbe { get; set; } = true;
     /// <summary>Minutes a found stream is kept.</summary>
@@ -96,6 +98,8 @@ public sealed class Stream
     public List<EpisodeFile> Episodes { get; set; }
     public Media Media { get; set; }
     public string Error { get; set; } = "";
+    /// <summary>Checked for its voice (the player's sound menu): not an entry of the quality menu.</summary>
+    public bool Extra { get; init; }
     public bool Usable => State is "ok" or "slow" or "unchecked";
 
     /// <summary>The stream has this episode (an unchecked one: its file list is not known, it may).</summary>
@@ -123,7 +127,9 @@ public sealed class Job
 
     internal readonly object Gate = new();
     internal readonly CancellationTokenSource Cts = new();
-    internal bool Working, Searched, FirstDone, LadderAsked, LadderDone;
+    internal bool Working, Searched, FirstDone, LadderAsked, LadderDone, VoicesAsked, VoicesDone;
+    internal string VoicesTier = "";
+    internal int VoicesEpisode;
     internal readonly HashSet<int> Asked = new();
     internal readonly HashSet<int> Tried = new();
     internal readonly HashSet<string> Failed = new();
@@ -156,8 +162,9 @@ public sealed class Planner
     public Job Find(string key) => jobs.TryGetValue(key, out var j) ? j : null;
 
     /// <summary>Starts (or joins) the card's auto-search. ladder: the person pressed «Смотреть» — check the other
-    /// qualities too. Series: the episode asked is made sure of.</summary>
-    public Job Prepare(string key, Want w, string poster, bool ladder)
+    /// qualities too. voices: the player's sound menu is open — look for releases with other voices as well. Series: the
+    /// episode asked is made sure of.</summary>
+    public Job Prepare(string key, Want w, string poster, bool ladder, bool voices = false)
     {
         Job j = jobs.AddOrUpdate(key,
             _ => new Job { Key = key, Want = w, Poster = poster ?? "" },
@@ -165,8 +172,14 @@ public sealed class Planner
         lock (j.Gate)
         {
             j.Touched = now();
-            if (ladder)
+            if (ladder || voices)
                 j.LadderAsked = true;
+            if (voices && !j.VoicesAsked)
+            {
+                j.VoicesAsked = true;
+                j.VoicesTier = w.Tier ?? "";
+                j.VoicesEpisode = w.Episode;
+            }
             if (w.Serial)
                 j.Asked.Add(w.Episode > 0 ? w.Episode : 1);
         }
@@ -269,6 +282,8 @@ public sealed class Planner
                         step = "episode";
                     else if (j.LadderAsked && !j.LadderDone)
                         step = "ladder";
+                    else if (j.VoicesAsked && !j.VoicesDone)
+                        step = "voices";
                     else
                         step = null;
                     if (step == null)
@@ -283,6 +298,7 @@ public sealed class Planner
                     case "first": await First(j, ct); break;
                     case "episode": await Episode(j, ep, ct); break;
                     case "ladder": await Ladder(j, ct); break;
+                    case "voices": await Voices(j, ct); break;
                 }
             }
         }
@@ -478,12 +494,55 @@ public sealed class Planner
         }
     }
 
+    /// <summary>The sound menu: releases with voices the checked ones don't have, two at a time. A dead one gives its
+    /// place to the next with the same voice.</summary>
+    async Task Voices(Job j, CancellationToken ct)
+    {
+        int ep = j.Want.Serial ? (j.VoicesEpisode > 0 ? j.VoicesEpisode : j.Want.Episode > 0 ? j.Want.Episode : 1) : 0;
+        var want = new Want
+        {
+            Title = j.Want.Title, OriginalTitle = j.Want.OriginalTitle, Year = j.Want.Year, Serial = j.Want.Serial,
+            Season = j.Want.Season, Episode = ep, Runtime = j.Want.Runtime, Voice = j.Want.Voice
+        };
+        var taken = new HashSet<Candidate>();
+        int good = 0;
+        async Task Lane()
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                Candidate c;
+                lock (j.Gate)
+                {
+                    if (good >= opt.Voices || taken.Count >= opt.Voices * 2)
+                        return;
+                    string tier = !string.IsNullOrEmpty(j.VoicesTier) ? j.VoicesTier : j.Pick?.C.Tier ?? "";
+                    var known = j.Streams.Where(s => s.Usable).Select(s => s.C).Concat(taken.Where(t => !j.Streams.Any(s => s.C == t && !s.Usable && s.State != "check"))).ToList();
+                    c = Ranker.OtherVoice(j.Ranked.Where(x => !taken.Contains(x) && !Checked(j, x) && Ranker.Reject(x.R, x.F, want).Length == 0), known, tier);
+                    if (c == null)
+                        return;
+                    taken.Add(c);
+                }
+                var s = await Check(j, c, ep, ct, true);
+                if (s.State != "ok")
+                    continue;
+                await Media(j, s, ep, ct);
+                lock (j.Gate)
+                    if (s.Media != null)
+                        good++;
+            }
+        }
+        if (ts.Available && opt.FFProbe)
+            await Task.WhenAll(Lane(), Lane());
+        lock (j.Gate)
+            j.VoicesDone = true;
+    }
+
     static bool Checked(Job j, Candidate c) => j.Streams.Any(s => s.C.R.Hash == c.R.Hash) || j.Failed.Contains(c.R.Hash);
 
     /// <summary>Adds the torrent to TorrServer, waits for its file list and someone to stream from.</summary>
-    async Task<Stream> Check(Job j, Candidate c, int ep, CancellationToken ct)
+    async Task<Stream> Check(Job j, Candidate c, int ep, CancellationToken ct, bool extra = false)
     {
-        var s = new Stream { C = c, Hash = c.R.Hash };
+        var s = new Stream { C = c, Hash = c.R.Hash, Extra = extra };
         lock (j.Gate)
             j.Streams.Add(s);
         await probes.WaitAsync(ct);
@@ -587,17 +646,21 @@ public sealed class Planner
             var want = j.Want;
             int ep = want.Serial ? (episode > 0 ? episode : (want.Episode > 0 ? want.Episode : 1)) : 0;
             var has = new Func<Stream, bool>(s => s.Usable && (!want.Serial || s.Has(want.Season, ep)));
-            Stream pick = !string.IsNullOrEmpty(tier) ? j.Streams.Where(s => s.C.Tier == tier && has(s)).OrderByDescending(s => s.C.TierScore).FirstOrDefault() : null;
-            pick ??= j.Pick != null && has(j.Pick) ? j.Pick : j.Streams.Where(has).OrderByDescending(s => s.C.Score).FirstOrDefault();
+            Stream pick = !string.IsNullOrEmpty(tier) ? j.Streams.Where(s => s.C.Tier == tier && has(s)).OrderBy(s => s.Extra).ThenByDescending(s => s.C.TierScore).FirstOrDefault() : null;
+            pick ??= j.Pick != null && has(j.Pick) ? j.Pick : j.Streams.Where(has).OrderBy(s => s.Extra).ThenByDescending(s => s.C.Score).FirstOrDefault();
 
             var ladder = new List<StreamView>();
             foreach (string t in Ranker.Tiers)
             {
                 var best = j.Streams.Where(s => s.C.Tier == t && has(s))
-                    .OrderByDescending(s => s == pick).ThenByDescending(s => s.C.TierScore).FirstOrDefault();
-                if (best != null)
+                    .OrderByDescending(s => s == pick).ThenBy(s => s.Extra).ThenByDescending(s => s.C.TierScore).FirstOrDefault();
+                if (best != null && (!best.Extra || best == pick))
                     ladder.Add(ViewOf(best, want, ep, best == pick));
             }
+            // the sound menu: every other checked release whose tracks are known
+            var voices = !j.VoicesAsked ? null : j.Streams
+                .Where(s => s.State == "ok" && s.Media != null && has(s) && !ladder.Any(x => x.hash == s.Hash))
+                .Select(s => ViewOf(s, want, ep, false)).ToList();
 
             string state = j.State;
             if (state == "ready" && pick == null)
@@ -613,8 +676,10 @@ public sealed class Planner
                 search_ms = j.SearchMs,
                 ready_ms = j.ReadyMs,
                 ladder_done = j.LadderDone,
+                voices_done = j.VoicesDone,
                 pick = pick == null ? null : ViewOf(pick, want, ep, true),
-                ladder = ladder
+                ladder = ladder,
+                voices = voices
             };
         }
     }
@@ -670,8 +735,11 @@ public sealed class View
     public long search_ms { get; set; }
     public long ready_ms { get; set; }
     public bool ladder_done { get; set; }
+    public bool voices_done { get; set; }
     public StreamView pick { get; set; }
     public List<StreamView> ladder { get; set; }
+    /// <summary>Asked for by the sound menu (null: not asked): checked releases that are not in the quality menu.</summary>
+    public List<StreamView> voices { get; set; }
 }
 
 public sealed class StreamView

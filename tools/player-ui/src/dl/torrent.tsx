@@ -1119,7 +1119,9 @@ function addCardButton(render: any, card: any) {
   const btn = $('<div class="full-start__button selector button--mx-dl">' + ICON_DL + '<span>' + T('Скачать') + '</span></div>');
   btn.on('hover:enter', () => openTorrentSheet(card));
   const play = box.find('.button--play');
-  if (play.length) play.after(btn);
+  const other = box.find('.button--mx-other'); // movixio-ui's «Другие источники» stays next to «Смотреть»
+  if (other.length) other.after(btn);
+  else if (play.length) play.after(btn);
   else box.prepend(btn);
 }
 

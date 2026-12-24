@@ -43,6 +43,7 @@
   var PICK_TTL = 150000; // the file is pressed only within this window after «Смотреть»
   var PLAYER_POLL = 4000; // the quality menu fills while the server checks the other releases
   var PLAYER_POLL_FOR = 240000;
+  var VOICES_POLL = 1500; // the same while the sound menu waits for other voices
   var LONG_GUARD = 1200; // the click that ends a long press is not a press
   var MANUAL_HOLD = 300000; // after a choice by hand gst.js's «Выберите аудиодорожку» is the person's again this long
   var VOICE_FOR = 180000; // the file auto-search pressed: gst.js asks for its voice within this window
@@ -267,8 +268,10 @@
     }
   }
 
-  function usable(card) {
+  function usable(card, away) {
     if (!on() || !searchable(card) || !canTorrent()) return false;
+    // «Продолжить» on a row: there is no page of the title to look at
+    if (away && (Lampa.Activity.active() || {}).component !== 'full') return true;
     var root = document.querySelector('.activity--active');
     if (!root) return false;
     if (root.querySelector('.button--kinopoisk')) return false;
@@ -410,7 +413,7 @@
 
   // ------------------------------------------------------------------ the server
 
-  function prepare(card, ep, ladder, done) {
+  function prepare(card, ep, ladder, done, voices) {
     var serial = isSerial(card);
     return api('prepare', {
       id: card.id,
@@ -425,7 +428,8 @@
       voice: voice(),
       tier: tierOf(card),
       poster: posterOf(card),
-      ladder: ladder ? 1 : ''
+      ladder: ladder ? 1 : '',
+      voices: voices ? 1 : ''
     }, done, function () {
       done(null);
     });
@@ -588,12 +592,14 @@
 
   /** Lampa's own «Смотреть»: the source list, nothing pressed for the person. jQuery's trigger runs Lampa's handler
    *  without a DOM event, so the capture above does not see it. */
-  function manual(btn, note) {
+  function manual(btn, note, card) {
     btn = btn || playButton();
     manualAt = Date.now();
     voiceKind = null;
     if (note) Lampa.Noty.show(note);
-    if (btn) $(btn).trigger('hover:enter');
+    if (btn) return $(btn).trigger('hover:enter');
+    // started without the title's page («Продолжить» on a row): its sources are there
+    if (card) Lampa.Activity.push({ url: '', component: 'full', id: card.id, method: isSerial(card) ? 'tv' : 'movie', card: card, source: card.source || 'tmdb' });
   }
 
   function sameEpisode(a, b) {
@@ -716,7 +722,7 @@
         if (waiting !== w || Date.now() - w.began < 900) return;
         closeWait();
         Lampa.Controller.toggle('content');
-        manual(btn, '');
+        manual(btn, '', card);
       }) }],
       onBack: safe(function () {
         closeWait();
@@ -736,7 +742,7 @@
       if (Date.now() - w.began > WAIT_MAX) {
         closeWait();
         Lampa.Controller.toggle('content');
-        manual(btn, T('Автопоиск не успел найти раздачу — выберите вручную'));
+        manual(btn, T('Автопоиск не успел найти раздачу — выберите вручную'), card);
       }
     });
     w.timer = setInterval(tick, 1000);
@@ -750,7 +756,7 @@
       if (working(v)) return;
       closeWait();
       Lampa.Controller.toggle('content');
-      manual(btn, v && v.step ? T('{why} — выберите вручную', { why: serverText(v.step) }) : T('Выберите вручную'));
+      manual(btn, v && v.step ? T('{why} — выберите вручную', { why: serverText(v.step) }) : T('Выберите вручную'), card);
     });
     // the person waits: the server checks right away (joins the job the page started)
     if (p.timer) clearTimeout(p.timer);
@@ -918,7 +924,7 @@
       if (fits(v, isSerial(r.card) ? p.ep : null) && v.pick.hash !== r.stream.hash) return launch(r.card, p, v, v.pick, r.retries + 1);
       if (working(v)) return wait(r.card, p, playButton(), r.retries + 1, T('Автопоиск · следующая раздача'));
       Lampa.Controller.toggle('content');
-      manual(playButton(), T('Других подходящих раздач нет — выберите вручную'));
+      manual(playButton(), T('Других подходящих раздач нет — выберите вручную'), r.card);
     }, function () {
       Lampa.Noty.show(T('Сервер автопоиска не ответил'));
     }, 10000);
@@ -1050,9 +1056,10 @@
   function byHash(v, hash) {
     if (!v || !hash) return null;
     if (v.pick && v.pick.hash === hash) return v.pick;
-    return first(v.ladder, function (s) {
+    var is = function (s) {
       return s.hash === hash;
-    });
+    };
+    return first(v.ladder, is) || first(v.voices, is);
   }
 
   function playdata() {
@@ -1064,12 +1071,18 @@
   }
 
   function newSession(card, key, ep, view, hash) {
-    return { card: card, key: key || '', ep: ep, view: view, hash: '', entries: {}, base: null, timer: 0, until: 0, first: hash, list: false };
+    return { card: card, key: key || '', ep: ep, view: view, hash: '', entries: {}, base: null, timer: 0, until: 0, first: hash, list: false, wants: false, over: false, bad: {} };
   }
 
   function onPlayerStart(data) {
     if (!data) return;
     guardStart(data);
+    // «Продолжить» plays a title without its page: its choice of quality comes all the same
+    var own = data.card;
+    if (own && own.id && !(page && String(page.card.id) === String(own.id)) && ours(own, streamIds(data))) {
+      stopPage();
+      page = newPage(own);
+    }
     var s = session;
     if (!s || (page && String(page.card.id) !== String(s.card.id))) s = adopt(data) || s;
     if (!s) return;
@@ -1082,6 +1095,8 @@
     if (moved) {
       // another episode: the other releases' links were for the last one
       for (var k in s.entries) s.entries[k].url = '';
+      if (s.season && ep.s !== s.season) s.wants = false; // another season is another search
+      s.over = false;
     }
     s.ep = ep;
     s.hash = hash;
@@ -1131,33 +1146,45 @@
   function onPlayerDestroy() {
     if (session && session.timer) clearTimeout(session.timer);
     if (session) session.timer = 0;
+    if (side && side.timer) clearTimeout(side.timer);
+    side = null;
+    wantTrack = null;
+    dropChange();
     guardStop();
     dropHop(); // closed while an episode was being looked for: nothing opens after that
   }
 
   /** The server goes on checking the other releases: the menu takes them as they come. */
-  function refresh(reprepare) {
-    var s = session;
+  function refresh(reprepare, of) {
+    var s = of || session;
     if (!s) return;
+    var gone = function () {
+      return (session !== s && side !== s) || !playdata();
+    };
     if (s.timer) clearTimeout(s.timer);
     s.until = s.until || Date.now() + PLAYER_POLL_FOR;
     var next = function (v) {
-      if (session !== s) return;
-      if (v && v.state && v.state !== 'none' && v.state !== 'off' && v.state !== 'error') {
+      if (gone()) return;
+      var none = !!v && /^(none|off|error|busy)$/.test(v.state);
+      if (v && v.state && !none) {
         if (v.key) s.key = v.key;
         s.view = v;
-        menu();
+        if (session === s) menu();
       }
-      if (session !== s || !playdata() || (s.view && s.view.ladder_done && !working(s.view)) || Date.now() > s.until) return;
+      if (Date.now() > s.until || none) s.over = true;
+      if (s.timer) clearTimeout(s.timer);
+      releasesEvent();
+      if (settled(s)) return;
       s.timer = setTimeout(safe(function () {
         s.timer = 0;
-        if (session !== s || !playdata()) return;
+        if (gone()) return;
         api('state', { key: s.key, e: s.ep ? s.ep.e : '', tier: tierOf(s.card) }, next, function () {
           next(null);
         }, 8000);
-      }), PLAYER_POLL);
+      }), s.wants ? VOICES_POLL : PLAYER_POLL);
     };
-    if (reprepare) prepare(s.card, s.ep, true, next); // a new season: its own job
+    // a new season is its own job; the sound menu asks for other voices
+    if (reprepare) prepare(s.card, s.ep, true, next, s.wants);
     else next(null);
   }
 
@@ -1166,8 +1193,9 @@
     var inst = s.entries[hash];
     if (!inst) {
       inst = s.entries[hash] = { url: '', label: '', mx_hash: hash };
-      inst.call = safe(function (it, done) {
-        switchTo(hash, it || inst, done);
+      // Lampa's own change of the link (done) is not used: the video that plays goes on until the other one is ready
+      inst.call = safe(function (it) {
+        switchTo(hash, it || inst);
       });
     }
     inst.label = noteText(stream.note);
@@ -1210,6 +1238,7 @@
       }
     }
     var playing = s.entries[s.hash];
+    if (playing && streamIds(pd) === s.hash) playing.url = cur; // another voice of the same file is another link
     var ladder = (s.view && s.view.ladder) || [];
     var shown = 0;
     var seen = {};
@@ -1218,12 +1247,14 @@
       seen[st.hash] = true;
       var inst = entry(s, st);
       if (st.hash === s.hash && listed) return; // abr's «Оригинал» already is this one
-      map[uniq(map, st.label || T('Видео'), st)] = inst;
+      inst.name = uniq(map, st.label || T('Видео'), st);
+      map[inst.name] = inst;
       if (st.hash !== s.hash) shown++;
     });
     if (playing && !seen[s.hash] && !listed) {
       var st0 = byHash(s.view, s.hash) || { hash: s.hash, label: T('Сейчас'), note: playing.label };
-      map[uniq(map, st0.label || T('Сейчас'), st0)] = playing;
+      playing.name = uniq(map, st0.label || T('Сейчас'), st0);
+      map[playing.name] = playing;
     }
     if (!shown && !s.base) return;
     Lampa.PlayerPanel.quality(map, cur);
@@ -1381,56 +1412,362 @@
     }
   }
 
-  function switchTo(hash, inst, done) {
+  // Another release takes over in the open player: a quality from the menu, a voice of another release from «Дорожки».
+  // What plays goes on while the release is opened in TorrServer, its file read and its stream got ready at the same
+  // second; then the picture changes once. The last choice counts: a new one drops the one still on its way, and so does
+  // a track of the file that plays (stay).
+
+  var TAKE_MAX = 90000; // a release that has not opened by then is given up; what plays goes on
+  var change = null; // { hash, audio, id: the voice's in the menu, label, pd, job, timer }
+  var wantTrack = null; // a stream the device decodes itself: the track to switch on once it says what it has
+
+  function changeEvent() {
+    tellPlayer('mx-auto-switch');
+  }
+
+  function changing() {
+    return change ? { id: change.id, hash: change.hash, audio: change.audio, label: change.label } : null;
+  }
+
+  function dropChange() {
+    var c = change;
+    change = null;
+    if (!c) return false;
+    clearTimeout(c.timer);
+    if (c.job) c.job.stop();
+    changeEvent();
+    return true;
+  }
+
+  /** A quality from the menu: in the voice that plays when that release has it. */
+  function switchTo(hash, inst) {
     var s = session;
     if (!s) return;
+    if (hash === s.hash) return dropChange(); // back to what plays
     var stream = byHash(s.view, hash);
-    var tier = inst.tier || (stream && stream.tier) || '';
-    if (inst.url) {
-      keepTier(s.card, tier);
-      keepRelease(s.card, hash);
-      s.hash = hash;
-      if (inst.raw) named(inst, hash);
-      return done(inst.url);
-    }
     if (!stream || !stream.magnet) return Lampa.Noty.show(T('Эта раздача больше недоступна'));
+    var audio = sameVoice(s, stream);
+    swapTo(s, stream, audio < 0 ? voiceIndex(stream.audio, s.card, stream.voice) : audio, {
+      label: stream.label || T('другое качество'),
+      tier: inst.tier || stream.tier || ''
+    });
+  }
+
+  /** o: { label, id: the voice's in the menu, tier: a quality the person chose (kept for the title) } */
+  function swapTo(s, stream, audio, o) {
+    if (hop) return;
+    var pd = playdata();
+    if (!pd) return;
+    dropChange();
+    var g = window.lampac_gst;
+    if (g && g.stop) g.stop();
     var card = s.card;
     var ep = isSerial(card) ? s.ep : null;
-    Lampa.Noty.show(T('Включаем {label}…', { label: stream.label || T('другое качество') }));
+    var hash = stream.hash;
+    var c = change = { hash: hash, audio: audio, id: o.id || '', label: o.label || '', pd: pd, job: null, timer: 0 };
+    var mine = function () {
+      return change === c && playdata() === pd && (session === s || side === s);
+    };
+    var bad = safe(function (why, dead) {
+      if (change !== c) return;
+      dropChange();
+      if (dead) {
+        s.bad[hash] = true;
+        if (s.key) api('fail', { key: s.key, hash: hash, e: ep ? ep.e : '' });
+      }
+      Lampa.Noty.show(T('Раздача не открылась: {why}', { why: why }));
+      releasesEvent();
+    });
+    c.timer = setTimeout(function () {
+      bad(T('Раздача не отвечает'), true);
+    }, TAKE_MAX);
+    if (!ourPlayer()) Lampa.Noty.show(T('Включаем {label}…', { label: c.label }));
+    changeEvent();
     Lampa.Torserver.hash({
       title: stream.title || titleOf(card),
       link: stream.magnet,
       poster: posterOf(card),
       data: { lampa: true, movie: card }
     }, safe(function (json) {
+      if (!mine()) return;
       var got = String((json && json.hash) || hash).toLowerCase();
       filesOf(got, 0, safe(function (files) {
-        if (session !== s) return;
+        if (!mine()) return;
         var f = fileFor(stream, files, ep);
-        if (!f) return Lampa.Noty.show(ep ? T('В этой раздаче нет серии {e}', { e: ep.e }) : T('В этой раздаче нет видео'));
+        if (!f) return bad(ep ? T('В этой раздаче нет серии {e}', { e: ep.e }) : T('В этой раздаче нет видео'), true);
         var raw = Lampa.Torserver.stream(f.path, got, f.id).replace('&preload', '&play');
-        // the server read this release's tracks (ffprobe): the voice of the setting, not just the first track
-        var audio = voiceIndex(stream.audio, card, stream.voice);
         var out = playable(raw, audio);
-        inst.url = out.url;
-        inst.raw = raw;
-        inst.gst = out.gst;
-        named(inst, got);
-        s.hash = got;
-        if (got !== hash) s.entries[got] = inst;
-        keepTier(card, tier);
-        keepRelease(card, got);
-        done(out.url);
-        // after Lampa took the link (its current item is found by it): the next episodes from this release
-        if (ep) follows(stream, got, files, out.gst, audio);
+        alive({ url: out.url, url_orig: out.gst ? raw : '' }, mine, function () {
+          if (!out.gst || typeof g.prepare !== 'function' || typeof g.open !== 'function') return taken(got, files, f, raw, out, null);
+          c.job = g.prepare(raw, audio, safe(function (err, reason, url, id) {
+            if (!mine()) return;
+            if (err) return bad(g.reason ? g.reason(reason) : T('Раздача не отвечает'));
+            out.url = url || out.url;
+            taken(got, files, f, raw, out, id);
+          }));
+        }, function (why) {
+          bad(why || T('Раздача не отвечает'), true);
+        });
       }), safe(function (why) {
-        Lampa.Noty.show(T('Раздача не открылась: {why}', { why: why }));
-        api('fail', { key: s.key, hash: hash, e: ep ? ep.e : '' });
-      }));
+        bad(why, true);
+      }), mine);
     }), safe(function () {
-      Lampa.Noty.show(T('TorrServer не смог добавить эту раздачу'));
-      api('fail', { key: s.key, hash: hash, e: ep ? ep.e : '' });
+      bad(T('TorrServer не смог добавить эту раздачу'), true);
     }));
+
+    function taken(got, files, f, raw, out, id) {
+      clearTimeout(c.timer);
+      change = null;
+      if (session !== s) { // a release chosen by hand played: from now on it is auto-search's
+        if (session && session.timer) clearTimeout(session.timer);
+        session = s;
+        side = null;
+      }
+      var inst = entry(s, stream);
+      inst.url = out.url;
+      inst.raw = raw;
+      inst.gst = out.gst;
+      s.hash = got;
+      if (got !== hash) s.entries[got] = inst;
+      if (o.tier) keepTier(card, o.tier);
+      keepRelease(card, got);
+      var wasGst = /\/gst\//.test(String(pd.url));
+      named(inst, got);
+      pd.id = f.id;
+      if (out.gst && g && typeof g.open === 'function') g.open(raw, audio, out.url, id);
+      else {
+        if (wasGst && g && g.leave) g.leave();
+        wantTrack = audio > 0 ? { n: audio, of: (stream.audio || []).length, until: Date.now() + 60000 } : null;
+        Lampa.PlayerPanel.listener.send('quality', { name: stream.label || '', url: out.url }); // Lampa's own change of the link
+      }
+      if (ep) follows(stream, got, files, out.gst, audio);
+      menu();
+      pd.quality_switched = inst.name || stream.label || '';
+      changeEvent();
+      releasesEvent();
+      told(card, stream, got, files);
+    }
+  }
+
+  /** «Продолжить» and the memory of the title: this release from now on. */
+  function told(card, stream, hash, files) {
+    lineup(card, stream, hash, files, function (list) {
+      var pd = playdata() || {};
+      if (streamIds(pd) !== hash) return;
+      var items = [];
+      var item = null;
+      each(list, function (x) {
+        var copy = flat(x);
+        copy.torrent_hash = hash;
+        items.push(copy);
+        if (x.id === pd.id) item = copy; // by now it may be the next episode
+      });
+      if (!item) return;
+      tellRelease(card, releaseOf(card, stream));
+      try {
+        Lampa.Listener.send('torrent_file', { type: 'onenter', element: item, item: null, items: items, params: { movie: card, files: files }, mx_auto: true });
+      } catch (e) { /* no listener */ }
+    });
+  }
+
+  /** A stream the device plays itself starts with its first track: the one asked for is switched on. */
+  function onTracks(e) {
+    var w = wantTrack;
+    var list = e && e.tracks;
+    if (!w || !list || !list.length) return;
+    wantTrack = null;
+    if (Date.now() > w.until || list.length !== w.of || !list[w.n]) return;
+    each(list, function (t) {
+      t.enabled = false;
+      t.selected = false;
+    });
+    list[w.n].enabled = true;
+    list[w.n].selected = true;
+  }
+
+  // ------------------------------------------------------------------ the voices of the other releases
+  //
+  // player-ui's «Дорожки» shows under the file's own tracks those of the other checked releases. The server is asked for
+  // releases with other voices only when that menu is opened.
+
+  var VOICES_MAX = 12;
+  var side = null; // the session of a release auto-search did not open: only for this menu until a voice is taken
+
+  var LANGS = { rus: 'ru', ukr: 'uk', eng: 'en', bel: 'be', jpn: 'ja', kor: 'ko', chi: 'zh', zho: 'zh', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de', spa: 'es', ita: 'it', pol: 'pl', tur: 'tr', por: 'pt', kaz: 'kk', cze: 'cs', ces: 'cs', hin: 'hi' };
+  /* i18n-off: words of a track's name, never shown */
+  var KINDS = [[/дубл[а-яё]*|dub(bed|bing|lyazh)?(?![a-z])/g, 'дубляж'], [/много[а-яё]*(\s+(проф[а-яё.]*|люб[а-яё.]*))?|(^|[^a-z])mvo(?![a-z])/g, 'многоголосый'],
+    [/двух[а-яё]*|дво[йх][а-яё]*|(^|[^a-z])dvo(?![a-z])/g, 'двухголосый'], [/автор[а-яё]*|одного[а-яё]*|(^|[^a-z])avo(?![a-z])/g, 'авторский']];
+  /* i18n-on */
+  var NOISE = /(e-?)?ac-?3|dts(-?hd)?|true-?hd|atmos|he-?aac|aac|flac|opus|mp3|lpcm|pcm|vorbis|\d+([.,]\d+)?\s*(kbps|kbit\/s|kb\/s|кбит\/с|кбит|khz|кгц|hz|гц|ch|кан[а-яё.]*)|[1257]\.[012]|stereo|стерео|surround|русск[а-яё]*|russian|украинс[а-яё]*|ukrainian|закадр[а-яё]*|проф[а-яё.]*|озвуч[а-яё]*|перевод|полн[а-яё]*|(^|[^a-z])(rus|ukr|ru|uk|ua|ma)(?![a-z])/g;
+
+  /** «DVO (Кубик в Кубе) AC3 192 kbps» → «DVO (Кубик в Кубе)». */
+  function tidy(name) {
+    return String(name || '').replace(/(^|[\s,|\/\[(@-])((e-?)?ac-?3|dts(-?hd)?( ma)?|true-?hd|atmos|he-?aac|aac|flac|opus|mp3|lpcm|pcm)(?=$|[\s,|\/\])@-])/gi, '$1')
+      .replace(/\d+([.,]\d+)?\s*(kbps|kbit\/s|kb\/s|кбит\/с|кбит|khz|кгц|hz|гц)/gi, '').replace(/(^|[\s,|])[1257]\.[012](?=$|[\s,|])/g, '$1')
+      .replace(/[(\[]\s*[)\]]/g, '').replace(/\s+/g, ' ').replace(/^[\s,|\/@·-]+|[\s,|\/@·-]+$/g, '');
+  }
+
+  function langOf(t) {
+    var l = String((t && t.lang) || '').toLowerCase().split(/[-_]/)[0];
+    l = LANGS[l] || (l === 'und' || l === 'unk' ? '' : l);
+    if (!l && /рус|rus|дубл|dub|mvo|dvo|avo|много|двух|одно|автор/i.test((t && t.title) || '')) l = 'ru';
+    return l;
+  }
+
+  /** A track by its voice: { lang, kind: «дубляж», who: the studio, name: what the menu says }. A track with no name of
+   *  its own is what the release says of itself, when it is its only one in that language. */
+  function voiceOf(t, stream, tracks) {
+    var lang = langOf(t);
+    var name = String((t && t.title) || '').replace(/\s+/g, ' ').trim();
+    if (!name && lang === 'ru') {
+      var n = 0;
+      each(tracks, function (x) {
+        if (langOf(x) === 'ru') n++;
+      });
+      if (n === 1 && stream && !/ориг|укр/i.test(stream.voice || '')) name = stream.voice || '';
+    }
+    var who = name.toLowerCase();
+    var kind = '';
+    each(KINDS, function (k) {
+      if (who.search(k[0]) < 0) return;
+      kind = kind || k[1];
+      who = who.replace(k[0], ' ');
+    });
+    who = who.replace(NOISE, ' ').replace(/[^a-zа-яёіїєґ0-9]+/g, ' ').trim();
+    return { lang: lang, kind: kind, who: who, name: tidy(name) };
+  }
+
+  /** Voices are told apart by the studio; a bare «Дубляж» is any dubbing. The original is one, whoever names it how. */
+  function knownVoice(list, v) {
+    return !!first(list, function (x) {
+      if (x.lang !== v.lang) return false;
+      if (v.lang !== 'ru' && v.lang !== 'uk') return true;
+      if (v.who || x.who) return v.who === x.who || (!v.who && (!v.kind || v.kind === x.kind));
+      return v.kind === x.kind;
+    });
+  }
+
+  /** The tracks of the file that plays, and which of them is on. */
+  function nowTracks(s) {
+    var g = window.lampac_gst;
+    var own = byHash(s.view, s.hash);
+    var list = (g && g.tracks && g.tracks()) || [];
+    if (!list.length) list = (own && own.audio) || [];
+    return { list: list, stream: own, on: g && g.audio ? g.audio() : 0 };
+  }
+
+  /** The voice that plays, in another release: its track's number, -1 when it is not there. */
+  function sameVoice(s, stream) {
+    var now = nowTracks(s);
+    var t = now.list[now.on];
+    if (!t || !stream.audio || !stream.audio.length) return -1;
+    var mine = voiceOf(t, now.stream, now.list);
+    for (var i = 0; i < stream.audio.length; i++) if (knownVoice([mine], voiceOf(stream.audio[i], stream, stream.audio))) return i;
+    return -1;
+  }
+
+  /** What the menu is about: the session of what plays, or one made for a release chosen by hand. */
+  function voiceSession() {
+    var pd = playdata();
+    if (!pd || !on() || !inPlayer() || !canTorrent()) return null;
+    var hash = streamIds(pd);
+    if (!hash) return null;
+    if (session && session.hash === hash) return session;
+    if (side && side.pd === pd) {
+      side.hash = hash;
+      return side;
+    }
+    var card = pd.card || (page && page.card) || activeCard();
+    if (!searchable(card)) return null;
+    var ep = null;
+    if (isSerial(card)) {
+      if (!(Number(pd.season) && Number(pd.episode))) return null;
+      ep = { s: Number(pd.season), e: Number(pd.episode) };
+    }
+    var known = page && page.view && String(page.card.id) === String(card.id) && (!ep || sameEpisode(page.ep, ep)) ? page : null;
+    side = newSession(card, known ? known.key : '', ep, known ? known.view : null, hash);
+    side.pd = pd;
+    side.hash = hash;
+    side.base = pd.quality && typeof pd.quality === 'object' && !Array.isArray(pd.quality) ? pd.quality : null;
+    var now = entry(side, byHash(side.view, hash) || { hash: hash, label: T('Сейчас'), tier: '' });
+    now.url = pd.url;
+    now.gst = !!pd.url_orig && pd.url !== pd.url_orig;
+    now.raw = pd.url_orig || pd.url;
+    return side;
+  }
+
+  /** The server has nothing more to tell about this title's releases. */
+  function settled(s) {
+    var v = s.view;
+    if (!v) return !!s.over;
+    if (working(v)) return !!s.over;
+    if (v.state !== 'ready') return true;
+    return !!(s.over || (v.ladder_done && (!s.wants || v.voices_done !== false)));
+  }
+
+  /** For player-ui's «Дорожки»: { list: [{ id, lang, name, release, on }], busy, now: { lang, name } of the track that
+   *  plays }, null where there is nothing to offer. open: the menu is on screen — the server is asked for more voices. */
+  function voices(open) {
+    var s = voiceSession();
+    if (!s) return null;
+    if (open && !s.wants) {
+      s.wants = true;
+      s.until = 0;
+      s.over = false;
+      refresh(true, s);
+    }
+    var now = nowTracks(s);
+    var had = [];
+    each(now.list, function (t) {
+      had.push(voiceOf(t, now.stream, now.list));
+    });
+    var tier = (now.stream && now.stream.tier) || (s.view && s.view.pick && s.view.pick.tier) || '';
+    var ep = isSerial(s.card) ? s.ep : null;
+    var streams = [];
+    var seen = {};
+    seen[s.hash] = true;
+    each([].concat((s.view && s.view.ladder) || [], (s.view && s.view.voices) || []), function (st) {
+      if (!st.hash || seen[st.hash] || s.bad[st.hash] || !st.magnet || !(st.audio && st.audio.length) || !has(st, ep)) return;
+      seen[st.hash] = true;
+      streams.push(st);
+    });
+    // the quality that plays first: the picture stays as it is
+    streams = streams.filter(function (st) { return st.tier === tier; }).concat(streams.filter(function (st) { return st.tier !== tier; }));
+    var pref = voice() === 'orig' ? String(s.card.original_language || '') : voice() === 'any' ? '' : 'ru';
+    var mine = [];
+    var rest = [];
+    each(streams, function (st) {
+      each(st.audio, function (t, i) {
+        var v = voiceOf(t, st, st.audio);
+        if (knownVoice(had, v)) return;
+        had.push(v);
+        (v.lang === pref ? mine : rest).push({
+          id: st.hash + ':' + i,
+          lang: v.lang,
+          name: voiceText(v.name),
+          release: [st.label, noteText(sizeOf(st.note))].filter(Boolean).join(' · '),
+          on: !!change && change.id === st.hash + ':' + i
+        });
+      });
+    });
+    var own = now.list[now.on] && voiceOf(now.list[now.on], now.stream, now.list);
+    return { list: mine.concat(rest).slice(0, VOICES_MAX), busy: !settled(s), now: own ? { lang: own.lang, name: voiceText(own.name) } : null };
+  }
+
+  function sizeOf(note) {
+    return String(note || '').split(' · ').pop();
+  }
+
+  function takeVoice(id) {
+    var s = voiceSession();
+    var m = /^([0-9a-f]{40}):(\d+)$/i.exec(String(id));
+    if (!s || !m) return false;
+    var stream = byHash(s.view, m[1]);
+    var t = stream && stream.audio && stream.audio[Number(m[2])];
+    if (!t) return false;
+    if (change && change.id === id) return true;
+    swapTo(s, stream, Number(m[2]), { id: id, label: voiceText(voiceOf(t, stream, stream.audio).name) || stream.label });
+    return true;
   }
 
   /** A series switched to another release: the next episodes in the player's list come from that release too
@@ -1452,6 +1789,7 @@
       var f = se && e ? fileFor(stream, files, { s: se, e: e }) : null;
       if (f) {
         var raw = Lampa.Torserver.stream(f.path, hash, f.id).replace('&preload', '&play');
+        copy.id = f.id;
         if (gst && window.lampac_gst) {
           copy.url_orig = raw;
           copy.url = window.lampac_gst.startUrl(raw, audio || 0);
@@ -1521,12 +1859,21 @@
     }
   }
 
-  function hopEvent() {
+  function tellPlayer(name) {
     try {
       var e = document.createEvent('Event');
-      e.initEvent('mx-auto-hop', false, false);
+      e.initEvent(name, false, false);
       window.dispatchEvent(e);
     } catch (x) { /* nobody listens */ }
+  }
+
+  function hopEvent() {
+    tellPlayer('mx-auto-hop');
+  }
+
+  /** The other releases of what plays: more is known (or one is on its way). */
+  function releasesEvent() {
+    tellPlayer('mx-auto-releases');
   }
 
   function hopState() {
@@ -1550,6 +1897,7 @@
 
   function newHop(kind, card, ep, at) {
     dropHop();
+    dropChange();
     var h = hop = { kind: kind, card: card, ep: ep, at: at || 0, began: Date.now(), until: 0, stage: '', step: '', key: '', view: null,
       bad: {}, told: {}, tries: 0, silent: 0, resume: false, timer: 0, giveup: null };
     h.timer = setInterval(safe(function () {
@@ -1748,13 +2096,14 @@
   /** The file gives its first bytes: through /gst/ its probe (gst.js's own cache is warm then), else the stream itself. */
   function alive(item, pass, ok, bad) {
     var tries = 0;
+    var why = '';
     var go = safe(function () {
       if (!pass()) return;
       var no = safe(function (left) {
         if (!pass()) return;
         // a release just added has not read the file's head yet: a few tries within the stage's time
         if (left !== false && ++tries < 6) return setTimeout(go, 2000);
-        bad();
+        bad(why);
       });
       var yes = safe(function () {
         if (pass()) ok();
@@ -1771,7 +2120,8 @@
         } catch (e) { /* not a probe */ }
         if (!probe || !probe.tracks) return no();
         // a picture this browser can't show: another release, at once
-        if (g && typeof g.blocked === 'function' && g.blocked(probe)) return no(false);
+        why = (g && typeof g.blocked === 'function' && g.blocked(probe)) || '';
+        if (why) return no(false);
         yes();
       }, no, false, { dataType: 'text' });
     });
@@ -2229,9 +2579,25 @@
     safe(hookVoice)();
     if (Lampa.Player && Lampa.Player.listener) {
       Lampa.Player.listener.follow('start', safe(onPlayerStart));
+      // cancelled on the player's first screen (player-ui): the list pressed for the person goes with it
+      window.addEventListener('mx-opening-cancel', safe(function () {
+        if (!session || !session.list) return;
+        if (document.querySelector('.modal .torrent-files')) Lampa.Controller.toggle('modal');
+        onPlayerClose({ data: true });
+      }));
       Lampa.Player.listener.follow('destroy', safe(onPlayerDestroy));
       Lampa.Player.listener.follow('close', safe(onPlayerClose));
     }
+    if (Lampa.PlayerVideo && Lampa.PlayerVideo.listener) Lampa.PlayerVideo.listener.follow('tracks', safe(function (e) {
+      setTimeout(safe(function () {
+        onTracks(e);
+      }), 0); // Lampa's panel has the list by then
+    }));
+    // a track of the file that plays is chosen: another release is not wanted any more
+    window.addEventListener('mx-gst-switch', safe(function () {
+      var g = window.lampac_gst;
+      if (change && g && g.switching && g.switching()) dropChange();
+    }));
     log('ready', VERSION);
   }
 
@@ -2239,9 +2605,13 @@
     version: VERSION,
     on: on,
     play: function (card, ep) {
-      if (!card || !usable(card)) return false;
+      if (!card || !usable(card, true)) return false;
       play(card, playButton(), ep || null);
       return true;
+    },
+    // the person chooses the source: Lampa's own window (movixio-ui's «Другие источники»)
+    manual: function () {
+      manual(null, '');
     },
     episode: episode,
     fullList: fullList,
@@ -2252,6 +2622,15 @@
     retryHop: retryHop,
     rescue: rescue,
     warm: warm,
+    // player-ui's «Дорожки» and «Качество»: the other releases (their voices, whether more are being checked), the one on
+    // its way, what plays after all; 'mx-auto-releases' and 'mx-auto-switch' say when to read them again
+    voices: voices,
+    takeVoice: takeVoice,
+    changing: changing,
+    stay: dropChange,
+    checking: function () {
+      return !!session && session.hash === streamIds(playdata() || {}) && !settled(session);
+    },
     view: function () {
       return page ? page.view : null;
     },

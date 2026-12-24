@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import {
-  actions, airedEpisode, back, cardSeasons, episodes, extras, field, fullEpisodes, genericName, openPanelMenu, ownMenu,
-  pick, pickTrack, playEpisode, playingEpisode, runExtra, searchEpisode, seasonMeta, storage, t, watchedPercent,
-  type Episode, type Menu, type MenuItem, type SeasonMeta, type Snapshot,
+  actions, airedEpisode, back, cardSeasons, checkingReleases, episodes, extras, field, fullEpisodes, genericName,
+  openPanelMenu, ownMenu, pick, pickTrack, playEpisode, playingEpisode, runExtra, searchEpisode, seasonMeta, stay, storage,
+  t, takeVoice, voices, watchedPercent, type Episode, type Menu, type MenuItem, type SeasonMeta, type Snapshot, type Voice,
 } from '../lampa/bridge';
-import { day, EPISODES, N, num, placeText, T, Tn } from '../i18n';
+import { day, EPISODES, langName, N, num, placeText, T, Tn } from '../i18n';
 import { stopCast } from '../lampa/cast';
 import { setStats, statsOn } from '../stats';
-import { Cast, Check, ChevronLeft, ChevronRight, Close, Flow, More, Play, Quality, Size, Speed, Stats, Together } from './icons';
+import { Cast, Check, ChevronLeft, ChevronRight, Close, Flow, More, Play, Quality, Size, Speed, Spinner, Stats, Together } from './icons';
 import { qualityValue, qualityView, type QualityRow } from './quality';
 import { cls } from './util';
 
@@ -74,8 +74,25 @@ interface Label {
 function trackLabel(it: MenuItem): Label {
   const parts = it.title.split(' / ').map((s) => s.trim()).filter(Boolean);
   if (parts.length > 1 && /^\d+$/.test(parts[0])) parts.shift();
-  const title = parts.shift() || it.title;
+  let title = parts.shift() || it.title;
+  if (/^[a-z]{2,3}$/i.test(title)) title = langName(title);
   return { title: title.charAt(0).toUpperCase() + title.slice(1), note: [...parts, it.note].filter(Boolean).join(' · ') };
+}
+
+/** Rows of a list on their way: the places of a title and a line under it. */
+function BoneRows({ n }: { n: number }) {
+  return (
+    <>
+      {Array.from({ length: n }, (_, i) => (
+        <span key={i} className="lpx-item lpx-item--bone" aria-hidden="true">
+          <span className="lpx-item__body">
+            <span className="lpx-bone" style={{ width: 62 - (i % 3) * 11 + '%' }} />
+            <span className="lpx-bone lpx-bone--thin" style={{ width: 38 + (i % 2) * 9 + '%' }} />
+          </span>
+        </span>
+      ))}
+    </>
+  );
 }
 
 function plainLabel(it: MenuItem): Label {
@@ -141,6 +158,7 @@ function QualityRows({ menu, onPick }: { menu: Menu; onPick(it: MenuItem): void 
       {view.top.map(draw)}
       {view.compressed.length > 0 && <div className="lpx-sect lpx-sect--gap">{T('Сжатие на сервере')}</div>}
       {view.compressed.map(draw)}
+      {checkingReleases() && <BoneRows n={2} />}
     </>
   );
 }
@@ -153,7 +171,23 @@ const SUB_SIZES: [string, string, string][] = [
   ['large', 'settings_param_subtitles_size_bigger', N('Крупный')],
 ];
 
-export function AudioSubsPopup({ lists, onClose }: { /** Snapshot.lists */ lists: number; onClose(): void }) {
+/** A voice of another release: its language and studio, the release under them. */
+function VoiceRow({ v, onPick }: { v: Voice; onPick(): void }) {
+  return (
+    <button type="button" tabIndex={-1} data-tv={'v:' + v.id} className={cls('lpx-item', v.on && 'is-selected')} aria-busy={v.on} onClick={onPick}>
+      {v.on && <span className="lpx-item__check lpx-item__check--wait"><Spinner /></span>}
+      <span className="lpx-item__body">
+        <span className="lpx-item__title">
+          {v.lang ? langName(v.lang) : v.name || T('Другая дорожка')}
+          {v.lang && v.name && <span className="lpx-item__note">{v.name}</span>}
+        </span>
+        {v.release && <span className="lpx-item__sub">{v.release}</span>}
+      </span>
+    </button>
+  );
+}
+
+export function AudioSubsPopup({ lists, releases, onClose }: { /** Snapshot.lists */ lists: number; /** Snapshot.releases */ releases: number; onClose(): void }) {
   const [tracks, setTracks] = useState<Menu | null>(() => openPanelMenu('tracks'));
   const [subs, setSubs] = useState<Menu | null>(() => openPanelMenu('subs'));
   const [size, setSize] = useState(() => storage('subtitles_size', 'normal'));
@@ -172,20 +206,46 @@ export function AudioSubsPopup({ lists, onClose }: { /** Snapshot.lists */ lists
     return () => clearTimeout(timer);
   }, [lists]);
 
+  // the other releases' voices: the first look has the server check more of them
+  const other = useMemo(() => voices(true), [lists, releases]);
+  const coming = !!other && other.list.some((v) => v.on);
+
   const choose = (name: 'tracks' | 'subs', set: (m: Menu) => void) => (it: MenuItem) => {
+    if (name === 'tracks') stay();
     const m = pickTrack(name, it);
     if (m) set(m);
   };
 
-  if (!tracks && !subs) {
+  const more = !!other && (other.list.length > 0 || other.busy);
+  if (!tracks && !subs && !more) {
     return <Popup kind="audio" title={T('Аудио и субтитры')} onClose={onClose}><div className="lpx-empty">{T('Других дорожек нет')}</div></Popup>;
   }
   return (
-    <Popup kind={tracks && subs ? 'audio' : 'audio lpx-pop--single'} title={T('Аудио и субтитры')} onClose={onClose}>
-      {tracks && (
+    <Popup kind={(tracks || more) && subs ? 'audio' : 'audio lpx-pop--single'} title={T('Аудио и субтитры')} onClose={onClose}>
+      {(tracks || more) && (
         <div className="lpx-col">
           <div className="lpx-sect">{T('Аудио')}</div>
-          <div className="lpx-scroll"><Rows menu={tracks} onPick={choose('tracks', setTracks)} label={trackLabel} tv="a" /></div>
+          <div className="lpx-scroll">
+            {tracks && <Rows menu={coming ? { ...tracks, nomark: true } : tracks} onPick={choose('tracks', setTracks)} label={trackLabel} tv="a" />}
+            {!tracks && other && other.now && (
+              <button type="button" tabIndex={-1} data-tv="a:now" className={cls('lpx-item', !coming && 'is-selected')} onClick={stay}>
+                {!coming && <span className="lpx-item__check"><Check /></span>}
+                <span className="lpx-item__body">
+                  <span className="lpx-item__title">
+                    {other.now.lang ? langName(other.now.lang) : other.now.name || T('Дорожка этого видео')}
+                    {other.now.lang && other.now.name && <span className="lpx-item__note">{other.now.name}</span>}
+                  </span>
+                </span>
+              </button>
+            )}
+            {more && other && (
+              <>
+                <div className="lpx-sect lpx-sect--gap">{T('Из других раздач')}</div>
+                {other.list.map((v) => <VoiceRow key={v.id} v={v} onPick={() => takeVoice(v.id)} />)}
+                {other.busy && <BoneRows n={other.list.length ? 1 : 3} />}
+              </>
+            )}
+          </div>
         </div>
       )}
       {subs && (
@@ -300,8 +360,8 @@ function goTo(stack: Menu[], m: Menu): Menu[] {
   return i >= 0 ? [...stack.slice(0, i), m] : [...stack, m];
 }
 
-export function SettingsPopup({ quality, hasFlow, onDone, tvBack }: {
-  quality: string; hasFlow: boolean; onDone(): void;
+export function SettingsPopup({ quality, releases, hasFlow, onDone, tvBack }: {
+  quality: string; /** Snapshot.releases */ releases: number; hasFlow: boolean; onDone(): void;
   /** TV: the remote's Back goes up a menu first (true), and closes the popup only from its root (false). */
   tvBack?: { current: (() => boolean) | null };
 }) {
@@ -310,8 +370,18 @@ export function SettingsPopup({ quality, hasFlow, onDone, tvBack }: {
   // which way the last move went: a menu we come back to slides in from the left
   const [dir, setDir] = useState<'in' | 'back'>('in');
   // rows read Lampa's current values: rebuilt whenever we come back to the root
-  const rows = useMemo(() => buildRows(quality, hasFlow), [version, quality, hasFlow]);
+  const rows = useMemo(() => buildRows(quality, hasFlow), [version, quality, hasFlow, releases]);
   const top = stack.length ? stack[stack.length - 1] : null;
+
+  // the server has checked one more release: its row takes the place of an empty one
+  const seen = useRef(releases);
+  useEffect(() => {
+    if (seen.current === releases) return;
+    seen.current = releases;
+    if (!top || top.kind !== 'quality') return;
+    const m = qualityMenu();
+    if (m) setStack((s) => [...s.slice(0, -1), m]);
+  }, [releases]);
 
   const openRow = (row: Row) => {
     const m = row.open();
@@ -375,7 +445,28 @@ function airDate(d: string): string {
   return m && +m[2] >= 1 && +m[2] <= 12 ? day(new Date(+m[1], +m[2] - 1, +m[3]), { year: 1 }) : '';
 }
 
-const hideBroken = (e: { target: EventTarget }) => { (e.target as HTMLImageElement).style.display = 'none'; };
+/** An episode's still: its place is there at once, the picture comes in over it. wait: TMDB hasn't answered yet. */
+function Still({ src, wait }: { src: string; wait: boolean }) {
+  const [state, setState] = useState<'' | 'on' | 'bad'>('');
+  const img = useRef<HTMLImageElement>(null);
+  useLayoutEffect(() => { // the browser has it already: no blink
+    setState(img.current && img.current.complete && img.current.naturalWidth ? 'on' : '');
+  }, [src]);
+  if (!src || state === 'bad') return wait ? <span className="lpx-bone lpx-bone--fill" /> : null;
+  return (
+    <>
+      {state !== 'on' && <span className="lpx-bone lpx-bone--fill" />}
+      <img ref={img} src={src} alt="" loading="lazy" className={cls('lpx-still', state === 'on' && 'is-on')} onLoad={() => setState('on')} onError={() => setState('bad')} />
+    </>
+  );
+}
+
+/** What an episode is called and about, while TMDB is asked. */
+function BoneLines({ about }: { about?: boolean }) {
+  return about
+    ? <><span className="lpx-bone" style={{ width: '96%' }} /><span className="lpx-bone" style={{ width: '71%' }} /></>
+    : <><span className="lpx-bone" style={{ width: '64%' }} /><span className="lpx-bone lpx-bone--thin" style={{ width: '38%' }} /></>;
+}
 
 /** A row of the episodes list: the playlist's episode (it plays at once) or, in the full list, one auto-search finds. */
 interface EpRow {
@@ -395,6 +486,8 @@ interface EpRow {
   overview: string;
   /** Out already: an episode yet to come can't be played. */
   aired: boolean;
+  /** Its season's names, dates and stills are still on their way. */
+  wait: boolean;
 }
 
 function rowOf(ep: Episode, meta: SeasonMeta): EpRow {
@@ -403,7 +496,7 @@ function rowOf(ep: Episode, meta: SeasonMeta): EpRow {
     key: 'p' + ep.key, season: ep.season, episode: ep.episode, num: ep.episode || ep.key + 1, item: ep,
     current: ep.current, percent: ep.percent, minutes: (m && m.minutes) || ep.minutes, img: (m && m.still) || ep.img,
     name: (m && !genericName(m.name) ? m.name : '') || ep.title, date: m ? m.date : '', overview: m ? m.overview : '',
-    aired: true,
+    aired: true, wait: ep.season > 0 && !meta[ep.season],
   };
 }
 
@@ -430,7 +523,7 @@ function seasonRows(n: number, list: Episode[], meta: SeasonMeta, full: boolean,
       key: 's' + n + 'e' + num, season: n, episode: num, num, item: null,
       current: !listed && cur.s === n && cur.e === num, percent: watchedPercent(n, num),
       minutes: m ? m.minutes : 0, img: m ? m.still : '', name: m && !genericName(m.name) ? m.name : '', date,
-      overview: m ? m.overview : '', aired: airedEpisode(n, num, date),
+      overview: m ? m.overview : '', aired: airedEpisode(n, num, date), wait: !meta[n],
     };
   });
   // the playlist's own episodes with no number stay, at the end
@@ -506,11 +599,22 @@ export function EpisodesPopup({ title, onDone }: { title: string; onDone(): void
     return () => { alive = false; };
   }, [list, full, season, seasons]);
 
-  // open at the episode that plays; the season chosen in sight in its row
-  useLayoutEffect(() => {
+  // open at the episode that plays, and stay there when the descriptions come in (unless the person has moved the list)
+  const put = useRef(-1);
+  const place = () => {
     const box = scroller.current;
     const cur = box && box.querySelector<HTMLElement>('.is-current');
-    if (box) box.scrollTop = cur ? cur.offsetTop - box.clientHeight / 3 : 0;
+    if (!box) return;
+    box.scrollTop = cur ? cur.offsetTop - box.clientHeight / 3 : 0;
+    put.current = box.scrollTop;
+  };
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    if (box && put.current >= 0 && Math.abs(box.scrollTop - put.current) < 2) place();
+  }, [meta]);
+  // the season chosen in sight in its row
+  useLayoutEffect(() => {
+    place();
     const row = tabs.current;
     const on = row && row.querySelector<HTMLElement>('.is-on');
     if (row && on) row.scrollLeft = Math.max(0, on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2);
@@ -565,16 +669,20 @@ export function EpisodesPopup({ title, onDone }: { title: string; onDone(): void
             onClick={() => pickRow(r, onDone)}
           >
             <span className="lpx-ep__still">
-              {r.img ? <img key={r.img} src={r.img} alt="" loading="lazy" onError={hideBroken} /> : null}
+              <Still src={r.img} wait={r.wait} />
               <span className="lpx-ep__num">{r.num}</span>
               {r.minutes > 0 && <span className="lpx-ep__dur">{T('{m} мин', { m: r.minutes })}</span>}
               {r.percent > 0 && <span className="lpx-ep__bar"><span style={{ transform: `scaleX(${r.percent / 100})` }} /></span>}
             </span>
             <span className="lpx-ep__text">
-              <span className="lpx-ep__title">{r.name ? r.num + '. ' + r.name : placeText(0, r.num)}</span>
-              {rowInfo(r)}
+              {r.wait && !r.name ? <BoneLines /> : (
+                <>
+                  <span className="lpx-ep__title">{r.name ? r.num + '. ' + r.name : placeText(0, r.num)}</span>
+                  {r.wait && !r.current ? <span className="lpx-bone lpx-bone--thin" style={{ width: '38%' }} /> : rowInfo(r)}
+                </>
+              )}
             </span>
-            {r.overview && <span className="lpx-ep__about">{r.overview}</span>}
+            {r.wait ? <span className="lpx-ep__about lpx-ep__about--wait"><BoneLines about /></span> : r.overview && <span className="lpx-ep__about">{r.overview}</span>}
           </button>
         ))}
       </div>
@@ -630,7 +738,7 @@ export function EpisodesTv({ title, onDone }: { title: string; onDone(): void })
                   >
                     <span className="lpx-tvcard__still">
                       <span className="lpx-tvcard__num">{r.num}</span>
-                      {r.img ? <img key={r.img} src={r.img} alt="" loading="lazy" onError={hideBroken} /> : null}
+                      <Still src={r.img} wait={r.wait} />
                       {r.minutes > 0 && <span className="lpx-tvcard__dur">{T('{m} мин', { m: r.minutes })}</span>}
                       {r.percent > 0 && <span className="lpx-tvcard__bar"><span style={{ transform: `scaleX(${r.percent / 100})` }} /></span>}
                       <span className="lpx-tvcard__play"><Play /></span>
@@ -638,9 +746,9 @@ export function EpisodesTv({ title, onDone }: { title: string; onDone(): void })
                     <span className="lpx-tvcard__title">
                       {r.current && <em className="lpx-tvcard__now">{T('Сейчас')}</em>}
                       {!r.aired && <em className="lpx-tvcard__soon">{r.date ? T('Выйдет {day}', { day: airDate(r.date) }) : T('Скоро')}</em>}
-                      {r.name ? r.num + '. ' + r.name : placeText(0, r.num)}
+                      {r.wait && !r.name ? <span className="lpx-bone" style={{ width: '64%' }} /> : r.name ? r.num + '. ' + r.name : placeText(0, r.num)}
                     </span>
-                    {r.overview && <span className="lpx-tvcard__about">{r.overview}</span>}
+                    {r.wait ? <span className="lpx-tvcard__about"><BoneLines about /></span> : r.overview && <span className="lpx-tvcard__about">{r.overview}</span>}
                   </button>
                 ))}
               </div>

@@ -31,6 +31,19 @@ export const num = own.num;
 export const day = own.day;
 export const intl = own.intl;
 
+const LANGS: Record<string, string> = { ru: N('Русский'), rus: N('Русский'), uk: N('Украинский'), ukr: N('Украинский'), en: N('Английский'), eng: N('Английский') };
+
+/** A sound track's language code («RU», «eng») as a word; a code nobody knows stays a code. */
+export function langName(code: string): string {
+  const c = String(code || '').toLowerCase();
+  if (LANGS[c]) return T(LANGS[c]);
+  try {
+    const name: string = new (Intl as any).DisplayNames(intl(), { type: 'language' }).of(c);
+    if (name && name.toLowerCase() !== c) return name.charAt(0).toUpperCase() + name.slice(1);
+  } catch (e) { /* an old browser, or not a code */ }
+  return c.toUpperCase();
+}
+
 export const EPISODES = N('{n} серия|{n} серии|{n} серий');
 
 /** «1 сезон, 2 серия», or the half that is known. */

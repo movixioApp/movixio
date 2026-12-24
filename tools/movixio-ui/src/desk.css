@@ -127,13 +127,9 @@ body.mxu.mxu-desk .scroll__body.mvx-hero-list {
   display: flow-root;
 }
 
-/* the wheel's glide is an animation (glideTo in movixio-ui.js), the list's own transition waits for the keys. The posters
-   under a resting pointer no longer re-hover (each did a focus, a ring, a row's arrows). A shield, not pointer-events
-   on the list: that one is inherited, so turning it on and off restyled every element of the page */
-body.mxu.mxu-desk .scroll.mvx-glide > .scroll__content > .scroll__body {
-  transition: none !important;
-}
-
+/* while the page slides (deskGlideOn) the posters that pass under a resting pointer do not re-hover (each did a focus, a
+   ring, a row's arrows). A shield, not pointer-events on the list: that one is inherited, so turning it on and off
+   restyled every element of the page */
 body.mxu.mxu-desk .activity__body > div:not(.mxu-ft-page) > .scroll {
   position: relative;
 }

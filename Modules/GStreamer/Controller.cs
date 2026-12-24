@@ -57,7 +57,7 @@ public class GStreamerController : BaseController
 
     #region add
     [HttpGet("/gst/add")]
-    public async Task<ActionResult> Add(string link, string linkencode, string uid, string token)
+    public async Task<ActionResult> Add(string link, string linkencode, string uid, string token, int audio)
     {
         SetHeadersNoCache();
 
@@ -68,12 +68,9 @@ public class GStreamerController : BaseController
         if (ModInit.conf.allowed_uids != null && !ModInit.conf.allowed_uids.Contains(user_id))
             return StatusCode(401);
 
-        var gstask = await GService.GetOrAdd(link ?? CrypTo.DecodeBase64(linkencode), user_id);
+        var gstask = await GService.GetOrAdd(link ?? CrypTo.DecodeBase64(linkencode), user_id, audio);
         if (gstask.task == null)
-        {
-            HttpContext.Response.StatusCode = StatusCodes.Status502BadGateway;
-            return Content(gstask.error);
-        }
+            return NoTask(gstask.error);
 
         var task = gstask.task;
 
@@ -82,6 +79,7 @@ public class GStreamerController : BaseController
             id = task.id.ToString(),
             task.user_uid,
             hls = $"{host}/gst/{task.id}/master.m3u8",
+            audio = (int?)task.Audio, // a plain 0 is left out of the answer, a client must see it
             task.probe
         });
     }
@@ -90,23 +88,16 @@ public class GStreamerController : BaseController
     #region remove
     [AllowAnonymous]
     [HttpGet("/gst/remove")]
-    public async Task<ActionResult> Remove(ulong id)
+    public ActionResult Remove(ulong id)
     {
         SetHeadersNoCache();
 
         if (!ModInit.conf.enable)
             return StatusCode(403);
 
-        var gstask = GService.Get(id);
-        if (gstask == null)
-            return StatusCode(404);
-
-        gstask.CancelSegmentPrefetch();
-
-        if (GService.TryRemove(id))
-            return Json(new { success = true });
-
-        return StatusCode(503);
+        return GService.Release(id)
+            ? Json(new { success = true })
+            : StatusCode(404);
     }
     #endregion
 
@@ -175,10 +166,7 @@ public class GStreamerController : BaseController
 
         var gstask = await GService.GetOrAdd(link ?? CrypTo.DecodeBase64(linkencode), user_id, audio);
         if (gstask.task == null)
-        {
-            HttpContext.Response.StatusCode = StatusCodes.Status502BadGateway;
-            return Content(gstask.error);
-        }
+            return NoTask(gstask.error);
 
         return LocalRedirect($"/gst/{gstask.task.id}/master.m3u8?audio={audio}");
     }
@@ -187,7 +175,7 @@ public class GStreamerController : BaseController
     #region master.m3u8
     [AllowAnonymous]
     [HttpGet("/gst/{id}/master.m3u8")]
-    public async Task<ActionResult> MasterPlaylist(ulong id, int audio)
+    public async Task<ActionResult> MasterPlaylist(ulong id, [FromQuery(Name = "audio")] int? sound)
     {
         SetHeadersNoCache();
 
@@ -195,8 +183,22 @@ public class GStreamerController : BaseController
         if (gstask == null)
             return NotFound();
 
-        if (!await gstask.EnsureInitAsync(audio, HttpContext.RequestAborted).ConfigureAwait(false))
-            return StatusCode(StatusCodes.Status502BadGateway);
+        // The sound belongs to the stream. An address with another track (a client that adds the file without saying
+        // which track, then plays «?audio=2») used to change the stream under its id: asked for the first track later,
+        // it still gave the third, and after a rebuild the language changed by itself.
+        if (sound.HasValue && sound.Value != gstask.Audio && gstask.HasAudio(sound.Value))
+        {
+            var other = await GService.OtherAudio(gstask, sound.Value);
+            if (other.task == null)
+                return NoTask(other.error);
+
+            return LocalRedirect($"/gst/{other.task.id}/master.m3u8?audio={sound.Value}");
+        }
+
+        int audio = gstask.Audio;
+
+        if (!await gstask.EnsureInitAsync(HttpContext.RequestAborted).ConfigureAwait(false))
+            return NoTask(gstask.IsDead ? "superseded" : null);
 
         var probe = gstask.probe;
         HlsVariantInfo variant = gstask.hlsVariantInfo;
@@ -389,7 +391,7 @@ public class GStreamerController : BaseController
     #region init.mp4
     [AllowAnonymous]
     [HttpGet("/gst/{id}/init.mp4")]
-    public async Task VideoInit(ulong id, int audio)
+    public async Task VideoInit(ulong id)
     {
         SetHeadersNoCache();
 
@@ -400,7 +402,7 @@ public class GStreamerController : BaseController
             return;
         }
 
-        if (!await gstask.EnsureInitAsync(audio, HttpContext.RequestAborted).ConfigureAwait(false))
+        if (!await gstask.EnsureInitAsync(HttpContext.RequestAborted).ConfigureAwait(false))
         {
             Response.StatusCode = StatusCodes.Status502BadGateway;
             return;
@@ -430,23 +432,16 @@ public class GStreamerController : BaseController
             return;
         }
 
+        // warm: the player makes the next stream ready while another one is on the screen (gst.js, prepareGst)
+        if (Request.Query.ContainsKey("warm"))
+            gstask.UpdateLastActive();
+        else
+            gstask.UpdateLastSegment();
+
         gstask.PinSegmentFile(index);
 
         try
         {
-            if (gstask.IsFrozen)
-            {
-                try
-                {
-                    await gstask.semaphore.WaitAsync().ConfigureAwait(false);
-                    gstask.Defrost();
-                }
-                finally
-                {
-                    gstask.semaphore.Release();
-                }
-            }
-
             if (gstask.TryOpenSegmentFile(index, out var cachedSegment))
             {
                 gstask.SetClientSegmentIndex(index, cacheHit: true);
@@ -659,6 +654,16 @@ public class GStreamerController : BaseController
     #endregion
 
     #region Helpers
+    /// <summary>superseded: the viewer has already asked for another stream, this answer is of no use to anyone.</summary>
+    ActionResult NoTask(string error)
+    {
+        HttpContext.Response.StatusCode = error == "superseded"
+            ? StatusCodes.Status409Conflict
+            : StatusCodes.Status502BadGateway;
+
+        return Content(error);
+    }
+
     async Task SendMp4File(CachedSegmentFile file, CancellationToken cancellationToken)
     {
         try

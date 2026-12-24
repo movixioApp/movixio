@@ -45,7 +45,7 @@ Lampa's blocks under its buttons stay off screen and its scroll mask is off: the
 (a transform), and a row lower down lifts the page — never half way: past the tabs the page slides up whole, the
 backdrop with it, and the tabs stay at the top with the title above them (a streaming app's sticky tab bar). On a TV
 the mouse wheel walks the same buttons → tabs → rows (Lampa's own wheel would step into its hidden blocks; a
-computer's wheel scrolls, below). An 18+ title shows no
+computer's wheel, below). An 18+ title shows no
 other titles or people. OK on an episode plays it from the
 remembered release (`mx_watch.episode`) or opens Lampa's sources for its season; back from them, from a title or
 an actor the remote is on the row again.
@@ -82,12 +82,15 @@ torrent and file a card was started from (Lampa's `torrent` / `torrent_file` eve
 the record (hash, link, release title, the file list with timeline hashes — never a position) is kept in
 localStorage `mx_watch` and on the server as row `mxw` of TimeCode's table, so another device continues it. On a TV
 the card page then shows one button first — «Продолжить · 1 сезон, 3 серия / осталось 40 мин · LostFilm · 1080p»,
-or the next episode once one is watched — plus «Другой источник» (Lampa's own «Смотреть»). One press opens the
-remembered release through Lampa's own `Torrent.start` with a «Открываем раздачу» window and presses the
-remembered file in the list, so any TorrServer works. A dead .torrent link is retried once by the info hash; a
+or the next episode once one is watched — plus «Другие источники» (Lampa's own window of sources; it is there on every title at once, «Источники» on a phone). One press
+(there, on a card of «Продолжить просмотр», on the first screen) opens the player at once with its own first screen and
+plays from the saved second (`mx_watch.go` → `window.lampac_resume`, Modules/Sync/TimeCode/plugin.js), no page on the
+way; a title with nothing remembered goes to auto-search. A device with no link of the file yet takes Lampa's own
+`Torrent.start` and presses the remembered file in the list, so any TorrServer works. A dead .torrent link is retried once by the info hash; a
 release the tracker updated (new hash) is matched by season + episode; an error or «Назад» ends it. Hold OK for
-«Забыть выбор раздачи». TimeCode's jump into the player on opening a card is skipped where this button exists
-(`window.lampac_resume_auto(movie)`, Modules/Sync/TimeCode/plugin.js — deploy the two together).
+«Забыть выбор раздачи». Opening a title's page never starts the player by itself (`window.lampac_resume_auto`,
+Modules/Sync/TimeCode/plugin.js — deploy the two together). A release or a voice changed in the player, or the next
+episode, moves the memory too.
 
 A phone (Lampa's `true--mobile`, not a TV) gets the canvas's phone screens (`src/phone.css`, body class
 `mxu-phone`): the tab bar (its own, or player-ui's where player-ui runs its app shell), «Ещё» = Lampa's settings
@@ -113,7 +116,7 @@ click its OK and a right click the card's menu (added where it is off). The whee
 from the first row: the hero), a sideways swipe or Shift + wheel slides a row, and search scrolls. A row under the
 pointer gets ‹ › arrows that page it by the cards that fit, less one (Lampa draws a TV row's cards as the remote
 walks right, so the cards a page needs are drawn first; a row that ends on screen gets none). A title page scrolls as
-a web page: the wheel slides it by its own steps (a short glide), as far as the chosen tab's last row whole over the
+a web page: a notch slides it to its next block (the tabs, a row), as far as the chosen tab's last row whole over the
 bottom edge (a page that fits stays still), the words above stay bright, and past the tabs they stay at the top under
 the title; the keys still go row by row. «Назад» is a pill top left, over the page and that band (Esc, the browser's
 Back and a mouse's back button do the same: Lampa's history). A series' seasons are a strip of their own after the
@@ -123,9 +126,10 @@ The hero gets ‹ dots › (a click turns it; the pointer on its buttons holds i
 its field takes the keys at once (one column: «Недавние» and the genres, then the sources and the results). No
 clock. Lampa's page is in quirks mode, where a bare `:hover` matches links only: hover rules name their element.
 
-The scrolling (`glideTo`): each notch sends the list on from where it is at the speed it has (a critically damped
-spring, run by the compositor), so a quick turn of the wheel is one movement; a CSS transition begun again at every
-notch goes in jerks. No `backdrop-filter` inside a poster, whatever the look: a page holds hundreds of them, and each
+The scrolling is Lampa's own (`pcNotch`): a notch is one step of what is under the pointer, at most one in 200 ms,
+however far the wheel was turned: the page's next row or block, a list's step in a window. It slides there by the
+list's own transition (0.3 s, `ease`); a finger moves it directly. On the right half of the screen the wheel goes along
+the row under the pointer, card by card (Lampa's rule), unless the whole row is in view. No `backdrop-filter` inside a poster, whatever the look: a page holds hundreds of them, and each
 blur is worked out at every frame (the rating's plate alone took over half of an RX 6700 XT at 3440×1300, 180 Hz).
 
 A computer's own look (the canvas «Movixio — концепт для ПК»; on by default, Lampa's interface settings: «Новый вид
@@ -135,7 +139,7 @@ the Top-10's big numbers, wide cards two posters wide, the settings a glass wind
 the main page's hero and a poster's preview are drawn by `dist/movixio-ui/desk.js`, a React 19 + Motion bundle built
 from `tools/movixio-desk` (`npm run build` there writes it here); `movixio-ui.js` loads it and talks to it through
 `window.mxu_desk` (the page, the hero's titles, the poster under the pointer, play/book/open, the glide of the page).
-The wheel glides the page (a smooth step per frame, Lampa's `Scroll.shift`); no preview pops up until the mouse
+The wheel takes the page to its next row; no preview pops up until the mouse
 itself moves; the keys walk rows ↔ hero ↔ top bar (controllers `mvx_hero`, `mvx_top`); Esc in search's field closes
 search (any computer). Options in the interface settings: «Стекло в панелях» (glass or plain plates: body
 `mvx-noglass`), «Анимации» (full, soft, none: `mvx-motion-soft`/`-off`; the system's reduced motion is honoured),

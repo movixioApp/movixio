@@ -598,14 +598,6 @@ body.mxu.mxu-pc:not(.mxu-kbd) .mxu-pc-arr.is-off.is-late {
 }
 
 /* the settings' sections go with the wheel (a TV's remote moves the list by itself) */
-/* a list in a window goes after the keys (the wheel has its own glide: pcLayerWheel, .mxu-glide) */
-body.mxu.mxu-pc .settings .scroll__body:not(.notransition),
-body.mxu.mxu-pc .selectbox .scroll__body:not(.notransition),
-body.mxu.mxu-pc .modal .scroll__body:not(.notransition),
-body.mxu.mxu-pc .extensions .scroll__body:not(.notransition) {
-  transition: transform 0.28s cubic-bezier(0.23, 1, 0.32, 1);
-}
-
 /* the extensions («Расширения», the shop): Lampa's page over everything, on our ground */
 body.mxu.mxu-pc .extensions {
   background: var(--mxu-bg);
@@ -763,20 +755,24 @@ body.mxu.mxu-tv.mxu-pc:not(.mxu-kbd) .mxu-ft-page.mxu-ft-lifted .full-start-new_
   opacity: 1;
 }
 
-/* the wheel's glide (glideTo in movixio-ui.js) moves the page, its backdrop, its gradients and the tabs together (the tabs
-   that stay at the top go down as much as the page goes up: they stand still); the transitions are the remote's */
-body.mxu.mxu-pc .mxu-glide .scroll__body {
-  transition: none !important;
+/* the page, its backdrop, its gradients and the tabs slide together as Lampa's lists do (0.3 s, its easing: the wheel's
+   next step comes while the last one runs, a curve that shoots off and creeps to its end went in jerks) */
+body.mxu.mxu-tv.mxu-pc .mxu-ft-page > .scroll > .scroll__content,
+body.mxu.mxu-tv.mxu-pc .mxu-ft-page > .mxu-ft-shade,
+body.mxu.mxu-tv.mxu-pc .mxu-ft-page .mxu-ft-tabs {
+  transition: transform 0.3s ease;
 }
 
-body.mxu.mxu-tv.mxu-pc .mxu-ft-page.mxu-ft-wheel > .scroll > .scroll__content,
-body.mxu.mxu-tv.mxu-pc .mxu-ft-page.mxu-ft-wheel > .mxu-ft-shade,
-body.mxu.mxu-tv.mxu-pc .mxu-ft-page.mxu-ft-wheel .mxu-ft-tabs {
+body.mxu.mxu-tv.mxu-pc .mxu-ft-page > .full-start__background {
+  transition: opacity 400ms var(--mxu-ease), transform 0.3s ease;
+}
+
+/* under a finger (ftHand) it goes with the finger */
+body.mxu.mxu-tv.mxu-pc .mxu-ft-page.mxu-ft-hand > .scroll > .scroll__content,
+body.mxu.mxu-tv.mxu-pc .mxu-ft-page.mxu-ft-hand > .mxu-ft-shade,
+body.mxu.mxu-tv.mxu-pc .mxu-ft-page.mxu-ft-hand > .full-start__background,
+body.mxu.mxu-tv.mxu-pc .mxu-ft-page.mxu-ft-hand .mxu-ft-tabs {
   transition: none;
-}
-
-body.mxu.mxu-tv.mxu-pc .mxu-ft-page.mxu-ft-wheel > .full-start__background {
-  transition: opacity 400ms var(--mxu-ease);
 }
 
 /* room for «Назад» above the year */

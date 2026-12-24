@@ -333,11 +333,15 @@
         return (Array.isArray(h) ? h : []).map(function (x) { return typeof x === 'string' ? x : (x && (x.title || x.query || x.name)) || ''; }).filter(function (s) { return s && s.trim(); });
       } catch (e) { return []; }
     }
+    // Что играет: карточка из данных плеера («Продолжить» открывает его без страницы фильма), иначе открытая страница.
+    function playedCard() {
+      try { var d = Lampa.Player.opened() && Lampa.Player.playdata(); if (d && d.card && d.card.id) return d.card; } catch (e) {}
+      try { var a = Lampa.Storage.get('activity', {}) || {}; return a.movie || a.card || null; } catch (e) { return null; }
+    }
     // На КАЖДЫЙ старт плеера: +1 к счётчику показов открытой карточки и +1 к числу РАЗНЫХ дней просмотра.
     function logWatch() {
       try {
-        var act = Lampa.Storage.get('activity', {}) || {};
-        var card = act.movie || act.card;
+        var card = playedCard();
         if (!card || !card.id) return;
         var key = card.id + '_' + (card.name ? 'tv' : 'movie');
         var stats = watchStats();
@@ -361,7 +365,7 @@
     // копим реально просмотренные секунды, ставим fin при >=85%. Всё в lampac_watch_stats (p / secs / fin).
     // Не зависит от точных событий плеера Lampa — работает по факту наличия проигрываемого <video>.
     var _w = null, _wsave = 0;
-    function engCard() { try { var a = Lampa.Storage.get('activity', {}) || {}; return a.movie || a.card || null; } catch (e) { return null; } }
+    function engCard() { return playedCard(); }
     function engStart() {
       engFlush(true);
       var c = engCard(); if (!c || !c.id) { _w = null; return; }

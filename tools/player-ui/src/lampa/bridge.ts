@@ -3,6 +3,7 @@
 // and drives it through the same calls Lampa's own panel makes, so those plugins keep working unchanged.
 
 import { placeText, T } from '../i18n';
+import { isChanging, isOpening, target } from './start';
 import { nativeCaps, nativeHdr, nativePip } from './video';
 
 declare const Lampa: any;
@@ -95,6 +96,12 @@ export interface Snapshot {
   open: boolean;
   paused: boolean;
   loading: boolean;
+  /** A play just started: the title's picture instead of a black screen until its first frame. */
+  opening: boolean;
+  /** Another quality, sound or release takes the place of what played: its last frame stays, under a sheen. */
+  changing: boolean;
+  /** What is being got ready while the old video still plays ("Русский · Дубляж", "1080p"), '' otherwise. */
+  wait: string;
   ended: boolean;
   time: number;
   duration: number;
@@ -112,6 +119,10 @@ export interface Snapshot {
   hasSubs: boolean;
   /** Goes up when the player gets a new list of audio tracks or subtitles: an open menu reads it again. */
   lists: number;
+  /** Goes up when more is known about the title's other releases (auto-search): their voices and qualities. */
+  releases: number;
+  /** Other releases may have voices this one lacks: «Дорожки» is there even for a file with one track. */
+  hasVoices: boolean;
   quality: string;
   hasFlow: boolean;
   hasPlaylist: boolean;
@@ -139,8 +150,8 @@ export interface Snapshot {
 }
 
 const initial: Snapshot = {
-  open: false, paused: true, loading: false, ended: false, time: 0, duration: 0, buffered: 0, volume: 1,
-  muted: false, rate: 1, title: '', info: '', name: '', logo: '', hasTracks: false, hasSubs: false, lists: 0,
+  open: false, paused: true, loading: false, opening: false, changing: false, wait: '', ended: false, time: 0, duration: 0, buffered: 0, volume: 1,
+  muted: false, rate: 1, title: '', info: '', name: '', logo: '', hasTracks: false, hasSubs: false, lists: 0, releases: 0, hasVoices: false,
   quality: '', hasFlow: false, hasPlaylist: false, canNext: false, canPrev: false, nextTitle: '', nextImg: '',
   pip: false, fullscreen: false, skip: null, marks: [], cast: 'none', castDevice: '', remote: false, poster: '', hdr: '', together: null, notice: null,
   hop: null,
@@ -343,6 +354,52 @@ export function pickTrack(name: 'tracks' | 'subs', item: MenuItem): Menu | null 
   return 'next' in r ? r.next : 'stay' in r ? r.stay : refresh(m);
 }
 
+/** A voice another release of the title has (Modules/AutoSearch). */
+export interface Voice {
+  id: string;
+  /** "ru" */
+  lang: string;
+  /** "Дубляж", "LostFilm" */
+  name: string;
+  /** "1080p · 8,1 ГБ" */
+  release: string;
+  /** It is being switched on. */
+  on: boolean;
+}
+
+export interface Voices {
+  list: Voice[];
+  /** More releases are still being checked. */
+  busy: boolean;
+  /** The track that plays, for a file whose only one it is. */
+  now: { lang: string; name: string } | null;
+}
+
+/** The voices of the title's other releases; null where there is nothing to offer. open: the menu is on screen, the
+ *  server is asked for more of them. */
+export function voices(open = false): Voices | null {
+  try { return (!remote && W.mx_auto && W.mx_auto.voices && W.mx_auto.voices(open)) || null; } catch (e) { return null; }
+}
+
+/** The film goes on in that voice, from the same second, in the other release. */
+export function takeVoice(id: string) {
+  try { W.mx_auto.takeVoice(id); } catch (e) { /* no auto-search */ }
+}
+
+/** What plays stays: another release on its way is not wanted any more. */
+export function stay() {
+  try { if (W.mx_auto && W.mx_auto.stay) W.mx_auto.stay(); } catch (e) { /* no auto-search */ }
+}
+
+/** The server is still checking releases in other qualities. */
+export function checkingReleases(): boolean {
+  try { return !!(W.mx_auto && W.mx_auto.checking && W.mx_auto.checking()); } catch (e) { return false; }
+}
+
+function readReleases() {
+  set({ releases: state.releases + 1, hasVoices: state.open && !!voices() });
+}
+
 export interface Extra {
   id: string;
   title: string;
@@ -421,7 +478,7 @@ function readMedia() {
   set({
     muted: !!v.muted,
     volume: typeof v.volume === 'number' ? v.volume : 1,
-    paused: !!v.paused,
+    paused: isChanging() ? state.paused : !!v.paused,
     rate: v.playbackRate || 1,
     buffered: bufferedEnd(v),
     hdr: nativeHdr(),
@@ -705,7 +762,7 @@ export function playEpisode(ep: Episode) {
   Lampa.PlayerPlaylist.listener.send('select', { playlist: list, item: ep.raw, position: pos });
 }
 
-function cardOf(data: any): any {
+export function cardOf(data: any): any {
   if (data && data.card) return data.card;
   try { const a = Lampa.Activity.active(); return (a && (a.card || a.movie)) || null; } catch (e) { return null; }
 }
@@ -738,7 +795,7 @@ export function posterOf(card: any): string {
   return typeof card.img === 'string' && !/img_broken/.test(card.img) ? card.img : '';
 }
 
-function titleOf(data: any) {
+export function titleOf(data: any) {
   const card = cardOf(data);
   const name = plain((card && (card.title || card.name)) || (data && data.first_title) || '');
   const raw = plain(data && data.title).replace(/^\d+\s*\/\s*/, '');
@@ -1035,7 +1092,30 @@ function onSkip() {
 function readLoading() {
   if (!playerEl || remote) return;
   const pv = playerEl.querySelector('.player-video');
-  set({ loading: !!(pv && pv.classList.contains('video--load')) || playerEl.classList.contains('player--loading') });
+  const failed = !!(pv && pv.classList.contains('player-video--error'));
+  const changing = isChanging() && !failed;
+  const opening = isOpening() && !changing && !failed;
+  set({
+    loading: !failed && (!!(pv && pv.classList.contains('video--load')) || playerEl.classList.contains('player--loading') || changing || opening),
+    opening, changing,
+  });
+}
+
+/** The video on its way has its second already: the scale shows it, not the zero every video opens with. */
+export function onStart() {
+  if (!state.open) return;
+  const to = target();
+  if (to && !remote) set({ time: to.t, duration: to.duration || state.duration });
+  if (!isOpening()) readMedia();
+  readLoading();
+}
+
+/** What gst.js (a sound track) and auto-search (a release) are getting ready while the old video plays. */
+function readWait() {
+  let text = '';
+  try { const g = W.lampac_gst && W.lampac_gst.switching && W.lampac_gst.switching(); if (g) text = plain(g.label) || T('Звук'); } catch (e) { /* older gst.js */ }
+  try { const a = W.mx_auto && W.mx_auto.changing && W.mx_auto.changing(); if (a) text = plain(a.label) || T('Другая раздача'); } catch (e) { /* no auto-search */ }
+  set({ wait: state.open ? text : '' });
 }
 
 let nameSeq = 0;
@@ -1067,6 +1147,7 @@ export function attach(data: any, player: HTMLElement) {
   readPanel();
   readPlaylist();
   readLoading();
+  setTimeout(() => { if (state.open) readReleases(); }, 0); // auto-search hears of this play after us
   onFullscreen();
   onSkip();
   onTogether();
@@ -1120,16 +1201,19 @@ export function wire() {
   V.follow('timeupdate', (e: any) => {
     if (!state.open || remote) return;
     const v = video();
+    const to = target();
+    if (to && (Number(e.current) || 0) < to.t - 3) return; // it opens: not there yet
     set({
       time: pendingSeek >= 0 ? pendingSeek : Number(e.current) || 0,
       duration: Number(e.duration) || 0,
-      paused: v ? !!v.paused : state.paused,
+      paused: v && !isChanging() ? !!v.paused : state.paused,
       buffered: v ? bufferedEnd(v) : 0,
     });
     warmBeyond(Number(e.current) || 0, Number(e.duration) || 0);
   });
   V.follow('play', () => { if (!remote) set({ paused: false, ended: false }); });
-  V.follow('pause', () => { if (!remote) set({ paused: true }); });
+  // a video that gives its place to another one pauses too: the person didn't, and the controls stay as they were
+  V.follow('pause', () => { if (!remote && !isChanging()) set({ paused: true }); });
   V.follow('canplay', () => { readMedia(); readPanel(); });
   V.follow('loadeddata', () => { readMedia(); readPlaylist(); });
   V.follow('ended', () => {
@@ -1144,6 +1228,9 @@ export function wire() {
   window.addEventListener('lampac-introskip', onSkip);
   window.addEventListener('lampac-wt', onTogether);
   window.addEventListener('mx-auto-hop', readHop);
+  window.addEventListener('mx-gst-switch', readWait);
+  window.addEventListener('mx-auto-switch', () => { readWait(); readReleases(); });
+  window.addEventListener('mx-auto-releases', readReleases);
   // media events don't bubble, but they do pass the capture phase of their ancestors
   const media = (e: Event) => { if (state.open && isOurVideo(e)) readMedia(); };
   ['volumechange', 'ratechange', 'progress'].forEach((n) => document.addEventListener(n, media, true));

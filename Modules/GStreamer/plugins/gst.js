@@ -83,7 +83,8 @@
             vorbis: 'Vorbis',
             flac: 'FLAC',
             dts: 'DTS',
-            truehd: 'TrueHD'
+            truehd: 'TrueHD',
+            'true-hd': 'TrueHD'
         };
 
         return names[codec] || codec.toUpperCase();
@@ -217,7 +218,7 @@
 
     var _gstProbes = {};       // сырой /ts/ -> проба /gst/ (дорожки)
     var _gstRawByTask = {};    // id задачи /gst/ -> сырой /ts/
-    var _gstTracksSeq = 0, _gstSwitchSeek = 0, _gstSwitchSeq = 0, _gstSwitching = false, _gstList = null;
+    var _gstTracksSeq = 0, _gstList = null;
     var _gstSubs = null, _gstKeepSub = -1;   // субтитры текущего потока; номер включённых на время смены дорожки
 
     function gstAudioOf(url) {
@@ -279,7 +280,6 @@
             if (seq !== _gstTracksSeq || !cur || cur.url !== url) return;
             var audios = gstAudioTracks(probe);
             if (audios.length < 2) return;
-            var selected = gstAudioOf(url);
             // тот же поток (canplay приходит и после каждой перемотки): тот же список. Новый список под открытым меню
             // оставлял в нём две галочки: Lampa снимает отметку в текущем списке, а ставит в том, что на экране
             if (_gstList && _gstList.url === url) {
@@ -292,29 +292,20 @@
                 var track = {
                     language: lang,
                     name: lang ? '' : it.title,
-                    label: lang ? it.title : '',
+                    label: lang ? t.title || '' : '',   // «Аудиодорожка 2» рядом с языком ничего не говорит
                     extra: { fourCC: t.isAAC ? 'AAC' : (/^audio\/mpeg$/i.test(t.capsName || '') ? 'MP3' : nameAudioCodec(t.capsName)), channels: t.channels || 0 },
                     ignore_translate: true
                 };
                 // панель включает дорожку через enabled = true (как у дорожек hls.js)
                 Object.defineProperty(track, 'enabled', {
-                    set: function (v) {
-                        if (!v || i === selected) return;
-                        var before = selected;
-                        selected = i;
-                        switchGstAudio(raw, i, function () {   // не переключилась: играет прежняя, отметка снова на ней
-                            selected = before;
-                            useGstAudio(raw, before);
-                            try { Lampa.PlayerPanel.setTracks(tracks); } catch (e) {}
-                        });
-                    },
-                    get: function () { return i === selected; }
+                    set: function (v) { if (v && i !== chosenGstAudio()) chooseGstAudio(raw, i, it.title); },
+                    get: function () { return i === chosenGstAudio(); }
                 });
-                // отметка в меню: всегда одна и у той дорожки, что играет
+                // отметка в меню: всегда одна, у выбранной последней (она играет или уже включается)
                 Object.defineProperty(track, 'selected', {
                     enumerable: true,
                     set: function () {},
-                    get: function () { return i === selected; }
+                    get: function () { return i === chosenGstAudio(); }
                 });
                 return track;
             });
@@ -336,46 +327,192 @@
         } catch (e) {}
     }
 
-    function stopGstSwitch() {
-        if (!_gstSwitching) return;
-        _gstSwitching = false;
-        try { Lampa.Loading.stop(); } catch (e) {}
+    // ===== Видео меняется в открытом плеере: другая озвучка, ремонт потока, другая раздача =====================
+    // Новый поток сперва готовится (задача на сервере, её список, часть с текущей секунды), а прежнее видео всё это
+    // время играет. Потом видео меняется один раз и продолжает с той же секунды. Верен последний выбор: новое нажатие
+    // отменяет ещё не готовый поток, нажатие на играющую дорожку — всю смену.
+    var _sw = null;       // готовится другая озвучка: { raw, audio, label, url: что играет, timer, job }
+    var _swAt = 0;        // прошлое нажатие
+    var _repair = null;   // готовится замена зависшего потока
+    var _open = null;     // новое видео открыто, но ещё не дошло до своего места: { t, until }
+
+    function gstVideo() { try { return Lampa.PlayerVideo.video() || null; } catch (e) { return null; } }
+    function gstPlaydata() { try { return (Lampa.Player.playdata && Lampa.Player.playdata()) || null; } catch (e) { return null; } }
+
+    // Секунда, на которой зритель. У только что открытого видео currentTime = 0: пока оно не дошло до места, это само
+    // место, иначе вторая смена подряд начинала фильм сначала.
+    function gstNow() {
+        var v = gstVideo(), ct = (v && v.currentTime) || 0;
+        if (_open && ((v && v.readyState >= 2 && !v.seeking && ct >= _open.t - 3) || Date.now() > _open.until)) _open = null;
+        return _open ? _open.t : ct;
+    }
+    // зритель перемотал, пока видео открывалось: теперь его место там
+    document.addEventListener('seeking', function (e) {
+        if (_open && e.target === gstVideo() && e.target.readyState >= 1 && Math.abs(e.target.currentTime - _open.t) > 3 && e.target.currentTime > 0.5)
+            _open.t = e.target.currentTime;
+    }, true);
+
+    // hls.js начинает сразу с этой секунды (loadSource ниже, abr.js, player-ui): без части 0 и прыжка после неё
+    function gstPlace(t, ms) {
+        _open = t > 1 ? { t: t, until: Date.now() + ms } : null;
+        try { window.lampac_hls_start = t > 1 ? { t: t, at: Date.now() } : null; } catch (e) {}
     }
 
-    function switchGstAudio(raw, idx, fail) {
-        var pd = Lampa.Player.playdata();
-        var v = Lampa.PlayerVideo.video && Lampa.PlayerVideo.video();
-        var t = v && v.currentTime > 1 ? v.currentTime : 0;
-        var start = gstStartUrl(raw, idx), seq = ++_gstSwitchSeq;
-        useGstAudio(raw, idx);
-        _gstSwitching = true;
-        try { Lampa.Loading.start(function () {}, T('Смена дорожки…')); } catch (e) {}
-        // start.m3u8 создаёт задачу и редиректит на её master.m3u8: узнаём id (heartbeat держит задачу на паузе)
-        var xhr = new XMLHttpRequest();
-        xhr.open('GET', start, true);
-        xhr.timeout = 60000;
-        xhr.onloadend = function () {
-            if (seq !== _gstSwitchSeq) return;   // уже выбрана другая дорожка или плеер закрыт
-            stopGstSwitch();
-            if (xhr.status !== 200) {
-                try { Lampa.Noty.show(T('Не удалось переключить дорожку') + (xhr.responseText ? ': ' + String(xhr.responseText).slice(0, 120) : '')); } catch (e) {}
-                fail();
-                return;
-            }
-            var url = start, id = gstTaskOf(xhr.responseURL);
-            if (id) {
-                url = xhr.responseURL;
-                _gstRawByTask[id] = raw;
-                if (taskId != null) taskId = id;
-            }
-            pd.url = url;
-            _gstSwitchSeek = t;
-            _gstKeepSub = activeSub();
-            try { window.lampac_hls_start = t > 1 ? { t: t, at: Date.now() } : null; } catch (e) {}
-            Lampa.PlayerVideo.destroy(true);
-            Lampa.PlayerVideo.url(url, true);
+    // адрес части списка, в которой лежит секунда at
+    function gstPartAt(list, at) {
+        var lines = String(list || '').split('\n'), t = 0, len = 0, last = '';
+        for (var i = 0; i < lines.length; i++) {
+            var l = lines[i].trim();
+            if (l.indexOf('#EXTINF:') === 0) len = parseFloat(l.slice(8)) || 0;
+            else if (l && l.charAt(0) !== '#') { last = l; t += len; if (t > at) return l; }
+        }
+        return last;
+    }
+
+    // Готовит поток файла с этой озвучкой к показу с текущей секунды: done(ошибка, причина, адрес, id задачи).
+    // Возвращает работу со stop(): после него done не позовут.
+    function prepareGst(raw, audio, done) {
+        var start = gstStartUrl(raw, audio), again = 0;
+        var job = { dead: false, xhr: null, timer: 0 };
+        job.stop = function () {
+            job.dead = true;
+            clearTimeout(job.timer);
+            try { if (job.xhr) job.xhr.abort(); } catch (e) {}
         };
-        xhr.send();
+        // head: хватает заголовков ответа (часть готова), тело потом возьмёт сам плеер
+        function ask(url, ms, head, cb) {
+            var x = job.xhr = new XMLHttpRequest(), over = false;
+            var end = function () { if (over || job.dead) return; over = true; cb(x); };
+            x.open('GET', url, true);
+            x.timeout = ms;
+            x.onreadystatechange = function () {
+                if (!head || over || x.readyState < 2 || !x.status) return;
+                end();
+                try { x.abort(); } catch (e) {}
+            };
+            x.onloadend = end;
+            x.send();
+        }
+        function open() {
+            ask(start, 90000, false, function (x) {
+                // 409: поток забрал другой запрос того же зрителя (вторая вкладка, быстрые нажатия)
+                if (x.status === 409 && again++ < 3) { job.timer = setTimeout(open, 500); return; }
+                if (x.status !== 200) { done(x.status || 'network', String(x.responseText || '').slice(0, 200), '', null); return; }
+                var url = x.responseURL || '', id = gstTaskOf(url);
+                if (!id) { done(null, '', start, null); return; }   // старый браузер не говорит, куда привёл адрес
+                var base = url.replace(/master\.m3u8.*$/, '');
+                ask(base + 'video.m3u8', 20000, false, function (l) {
+                    var part = l.status === 200 ? gstPartAt(l.responseText, gstNow()) : '';
+                    if (!part) { done(null, '', url, id); return; }
+                    // warm: на экране пока другой поток, сервер не должен счесть его брошенным
+                    ask(base + part + (part.indexOf('?') < 0 ? '?' : '&') + 'warm=1', 45000, true, function () { done(null, '', url, id); });
+                });
+            });
+        }
+        open();
+        return job;
+    }
+
+    // видео меняется на готовый поток: одно открытие, с той же секунды, сторожа следят уже за ним
+    function openGst(raw, audio, url, id, t) {
+        var pd = gstPlaydata();
+        if (!pd) return;
+        if (id) { _gstRawByTask[id] = raw; taskId = id; startHeartbeat(); }
+        pd.url = url;
+        pd.url_orig = pd.url_orig || raw;
+        _gstKeepSub = activeSub();
+        _gstList = null;
+        gstPlace(t, 25000);
+        Lampa.PlayerVideo.destroy(true);
+        Lampa.PlayerVideo.url(url, true);
+        armExternalFallback(raw, pd);
+        armStallWatch(raw, audio, pd);
+        armAutoplayUnblock();
+        gstSwitchEvent();
+    }
+
+    // «Автопоиск» включает другую раздачу: её поток готов (prepare), дальше сторожа следят за ним
+    function openRelease(raw, audio, url, id) {
+        dropGstSwitch();
+        if (_repair) { _repair.stop(); _repair = null; }
+        _recoverN = 0;
+        rememberGstAudio(raw, audio);
+        try { if (window.lampac_abr && window.lampac_abr.setAudio) window.lampac_abr.setAudio(audio); } catch (e) {}
+        openGst(raw, audio, url, id, gstNow());
+    }
+
+    // другая раздача идёт мимо /gst/ (MP4): прежний поток больше не наш
+    function leaveGst() {
+        dropGstSwitch();
+        if (_repair) { _repair.stop(); _repair = null; }
+        _gstRecover = null; _gstList = null; _gstTracksSeq++;
+        clearStallWatch();
+        disarmFallback();
+        stopHeartbeat();
+        taskId = null;
+        gstSwitchEvent();
+    }
+
+    // дорожки того, что играет через /gst/: [{ lang, title }], пусто - ещё не известны
+    function gstTracksNow() {
+        var probe = _gstProbes[gstRawOf(gstPlaydata())];
+        return gstAudioTracks(probe).map(function (t) {
+            return { lang: /^(und|unk)?$/i.test(t.language || '') ? '' : String(t.language), title: t.title || '' };
+        });
+    }
+
+    // дорожка, которую отмечает меню: выбранная последней
+    function chosenGstAudio() {
+        var pd = gstPlaydata();
+        return _sw ? _sw.audio : gstAudioOf(pd && pd.url);
+    }
+
+    function dropGstSwitch() {
+        var sw = _sw;
+        _sw = null;
+        if (!sw) return;
+        clearTimeout(sw.timer);
+        if (sw.job) sw.job.stop();
+    }
+
+    // player-ui показывает, какая озвучка включается (lampac_gst.switching()); у панели Lampa — её сообщение
+    function gstSwitchEvent() {
+        try {
+            var e = document.createEvent('Event');
+            e.initEvent('mx-gst-switch', false, false);
+            window.dispatchEvent(e);
+        } catch (x) {}
+    }
+
+    function chooseGstAudio(raw, idx, label) {
+        var pd = gstPlaydata();
+        if (!pd) return;
+        var quick = Date.now() - _swAt < 1500;
+        _swAt = Date.now();
+        dropGstSwitch();
+        useGstAudio(raw, idx);
+        if (idx === gstAudioOf(pd.url)) { gstSwitchEvent(); return; }   // вернулись к той, что играет
+        var sw = _sw = { raw: raw, audio: idx, label: label || '', url: pd.url, timer: 0, job: null };
+        // нажимают одну за другой: сервер готовит только ту, на которой остановились
+        sw.timer = setTimeout(function () {
+            sw.job = prepareGst(raw, idx, function (err, reason, url, id) {
+                if (_sw !== sw) return;
+                _sw = null;
+                var now = gstPlaydata();
+                if (now !== pd || now.url !== sw.url) { gstSwitchEvent(); return; }   // уже другое видео
+                if (err) {   // играет прежняя, отметка снова на ней
+                    useGstAudio(raw, gstAudioOf(pd.url));
+                    try { if (_gstList) Lampa.PlayerPanel.setTracks(_gstList.tracks); } catch (e) {}
+                    try { Lampa.Noty.show(T('Не удалось переключить дорожку') + (reason ? ': ' + gstReadableReason(reason) : '')); } catch (e) {}
+                    gstSwitchEvent();
+                    return;
+                }
+                _recoverN = 0;
+                openGst(raw, idx, url, id, gstNow());
+            });
+        }, quick ? 350 : 0);
+        if (!window.lampac_player_ui_active) { try { Lampa.Noty.show(T('Смена дорожки…')); } catch (e) {} }
+        gstSwitchEvent();
     }
 
     // номер включённых субтитров потока (-1 - выключены)
@@ -400,15 +537,15 @@
         }
     }
 
-    // запасной путь, если hls.js не стартовал с нужной секунды (нет abr.js с его startPosition)
-    function gstSwitchSeekCheck() {
-        if (!_gstSwitchSeek) return;
-        var t = _gstSwitchSeek;
-        _gstSwitchSeek = 0;
+    // запасной путь: видео открылось не с того места (родной HLS iPhone начинает с 0)
+    function gstPlaceCheck() {
+        gstNow();
+        if (!_open) return;
         setTimeout(function () {
             try {
-                var v = Lampa.PlayerVideo.video();
-                if (v && Math.abs((v.currentTime || 0) - t) > 2) Lampa.PlayerVideo.to(t);
+                var v = gstVideo();
+                gstNow();
+                if (_open && v && !v.seeking && Math.abs((v.currentTime || 0) - _open.t) > 3) v.currentTime = _open.t;
             } catch (e) {}
         }, 300);
     }
@@ -422,29 +559,95 @@
         } catch (e) { return false; }
     }
 
-    // Where the page's own <video> plays the file: it knows neither AC3/DTS nor a second audio track of an MKV.
-    // Lampa names only Windows and Mac computers «browser»; Chrome on Android, Linux and ChromeOS has no name there
-    // ('' / 'noname'). They play the same way, so they need /gst/ too: without it the track menu did nothing.
-    // A TV's own browser (LG, Samsung) plays an MKV with its sound by itself; a browser on an Android TV box does not.
-    function webPlayer() {
+    // Who needs the server for a file (it copies the picture and turns the sound into AAC, with every track in the menu):
+    //  'web'   — a browser's <video> on a computer, a phone or an Android box: it knows neither AC3/DTS nor a second
+    //            audio track of an MKV. Lampa names only Windows and Mac computers «browser»; Chrome on Android, Linux
+    //            and ChromeOS has no name there ('' / 'noname');
+    //  'apple' — an iPhone or an iPad: Safari opens no MKV at all;
+    //  'tv'    — the browser of a TV (LG, Samsung) plays an MKV itself, but hardly any has DTS or TrueHD: the server
+    //            comes in only for such a sound (tvSound);
+    //  ''      — plays everything itself (the app, Apple TV).
+    function gstDevice() {
         var P = window.Lampa && Lampa.Platform;
-        if (!P) return false;
-        if (P.is('browser') || P.desktop() || P.is('android')) return true;
+        if (!P) return '';
+        if (P.is('browser') || P.desktop() || P.is('android')) return 'web';
+        if (P.is('apple')) return 'apple';
         var name = String(P.get ? P.get() || '' : '');
-        return (name === '' || name === 'noname') && (!P.tv() || /android/i.test(navigator.userAgent)) && !!window.MediaSource;
+        var nameless = name === '' || name === 'noname';
+        if (nameless && (!P.tv() || /android/i.test(navigator.userAgent)) && window.MediaSource) return 'web';
+        if (name === 'webos' || name === 'tizen' || (nameless && P.tv())) return 'tv';
+        return '';
+    }
+    function webPlayer() {
+        var d = gstDevice();
+        return d === 'web' || d === 'apple';
+    }
+
+    // the player this file opens in is ours (an external one takes the file as it is)
+    function ourPlayer(data) {
+        var url = String(data && data.url || '');
+        var need = (data && data.torrent_hash) || /\/ts\//.test(url) ? 'player_torrent' : 'player';
+        var chosen = Lampa.Storage.field ? Lampa.Storage.field(need) : Lampa.Storage.get(need, 'inner');
+        if (chosen === 'inner' || chosen === 'lampa') return true;
+        var P = Lampa.Platform;
+        return (chosen === 'ios' && P.is('apple')) || (chosen === 'tizen' && P.is('tizen'));
     }
 
     function gstWants(data) {
         try {
-            if (nativeVideo(data)) return false;
-            if (!webPlayer()) return false;
-            var u = String(data && data.url || '');
-            var isTorrent = (data && data.torrent_hash) || /\/ts\//.test(u);
-            var need = isTorrent ? 'player_torrent' : 'player';
-            var chosen = Lampa.Storage.field ? Lampa.Storage.field(need) : Lampa.Storage.get(need, 'inner');
-            if (chosen !== 'inner') return false;
-            return (isMkvSource(data) && !isAviSource(data)) || u.indexOf('/gst/') !== -1;
+            if (nativeVideo(data) || !webPlayer() || !ourPlayer(data)) return false;
+            return (isMkvSource(data) && !isAviSource(data)) || String(data && data.url || '').indexOf('/gst/') !== -1;
         } catch (e) { return false; }
+    }
+
+    function canPlayAudio(codec) {
+        try {
+            var v = document.createElement('video');
+            return !!(v.canPlayType && (v.canPlayType('audio/mp4; codecs="' + codec + '"') || v.canPlayType('video/mp4; codecs="avc1.4d401f, ' + codec + '"')));
+        } catch (e) { return true; }
+    }
+
+    // does this TV play the track's sound? What isn't known to fail is taken for playable
+    function tvPlays(track) {
+        var c = String((track && track.capsName) || '').toLowerCase();
+        if (/dts/.test(c)) return canPlayAudio('dtsc');
+        if (/true-?hd|mlp/.test(c)) return canPlayAudio('mlpa');
+        if (/eac3/.test(c)) return canPlayAudio('ec-3');
+        if (/ac3/.test(c)) return canPlayAudio('ac-3');
+        return true;
+    }
+
+    // A TV starts the file itself at once; the server looks at its tracks meanwhile. Sound the TV has no decoder for (the
+    // picture went on in silence): the same file from the server, from the same second, with every track in the menu.
+    function tvSound(data) {
+        var raw = toPlaySource(data.url_orig || data.url);
+        if (raw.indexOf('/ts/') === -1 || !isMkvSource({ url: raw }) || isAviSource({ url: raw })) return;
+        gstProbe(raw, function (probe) {
+            var audios = gstAudioTracks(probe), map = Lampa.Storage.cache('lampac_gst_audio', 5000, {});
+            var idx = map[raw] != null && audios[map[raw]] ? map[raw] : 0;
+            if (!audios.length || tvPlays(audios[idx]) || _playerClosed || gstPlaydata() !== data || toPlaySource(data.url) !== raw) return;
+            console.log('[lampac gst] TV has no decoder for ' + audios[idx].capsName + ': the sound comes from the server');
+            var url = data.url;
+            _repair = prepareGst(raw, idx, function (err, reason, ready, id) {
+                _repair = null;
+                if (err || _playerClosed || gstPlaydata() !== data || data.url !== url) return;
+                data.url_orig = raw;
+                data.hls_type = 'hlsjs';
+                data.hls_manifest_timeout = 90000;
+                openGst(raw, idx, ready, id, gstNow());
+            });
+        });
+    }
+
+    // Пока поток готовится, на экране уже плеер: чёрный экран с названием и кольцом (player-ui), а не окно «Загрузка»
+    // поверх карточки. Без player-ui — окно Lampa.
+    function openingShow(data, text, cancel) {
+        try { if (window.lampac_opening) { window.lampac_opening.show({ data: data, text: text, back: cancel }); return; } } catch (e) {}
+        Lampa.Loading.start(cancel, text);
+    }
+    function openingHide() {
+        try { if (window.lampac_opening) window.lampac_opening.hide(); } catch (e) {}
+        try { Lampa.Loading.stop(); } catch (e) {}
     }
 
     // браузер не декодирует этот файл (кодек/контейнер): ⚡ сжатие на сервере вместо «откройте на ТВ»
@@ -670,22 +873,19 @@
             }
         } catch (x) {}
 
-        // Transcode AC3/EAC3/DTS → AAC for the players that can't decode it: the browser HTML5 player AND the
-        // Android built-in player (its ExoPlayer build here has no AC3 → no sound). Apple / Tizen / WebOS
-        // native players handle these directly, so we skip them.
-        var isSupported = webPlayer();
-        if (!isSupported) return;
-        if (e && e.data && nativeVideo(e.data)) return;
+        var device = gstDevice();
+        if (!device || !e || !e.data || nativeVideo(e.data)) return;
 
-        // Only transcode for the BUILT-IN ('inner') player. This 'create' event fires BEFORE the client picks
-        // inner-vs-external, so if the user chose an EXTERNAL player for this play type (player_torrent for
-        // torrents, player for online), we must stay out — otherwise we'd hijack every play into the built-in
-        // one and the external mode would never work. Both modes stay selectable this way.
-        var url0 = e.data && e.data.url;
-        var isTorrent = (e.data && e.data.torrent_hash) || /\/ts\//.test(String(url0 || ''));
-        var need = isTorrent ? 'player_torrent' : 'player';
-        var chosen = Lampa.Storage.field ? Lampa.Storage.field(need) : Lampa.Storage.get(need, 'inner');
-        if (chosen !== 'inner') return;
+        // This 'create' event fires BEFORE the client picks inner-vs-external: with an EXTERNAL player chosen for this
+        // play type (player_torrent for torrents, player for online) we must stay out, otherwise we'd hijack every play
+        // into the built-in one and the external mode would never work.
+        if (!ourPlayer(e.data)) return;
+        _open = null;
+
+        if (device === 'tv') {
+            setTimeout(function () { try { if (!_playerClosed && gstPlaydata() === e.data) tvSound(e.data); } catch (x) {} }, 400);
+            return;
+        }
 
         // ===== [FIX #1] Watchdog'и для СЛЕДУЮЩИХ серий =====
         // Следующая серия сериала играет через обёртку /gst/start.m3u8 (createPlaylist), МИНУЯ gstPlay -> у неё
@@ -700,6 +900,7 @@
                 var _epAm = String(e.data.url).match(/[?&]audio=(\d+)/);
                 var _epA = _epAm ? parseInt(_epAm[1]) : null;
                 disarmFallback();
+                gstPlace(resumeTimeFor(e.data), 60000);
                 armExternalFallback(_ep, e.data);
                 armResumeSeek(e.data);
                 _recoverN = 0;
@@ -725,6 +926,7 @@
             }
 
             e.abort()
+            openingShow(e.data, T('Получение потока…'), null);
 
             setTimeout(function () {
                 Lampa.Player.close();
@@ -737,22 +939,24 @@
                 disarmFallback();   // сброс состояния fallback для нового воспроизведения
 
                 function _gstAdd() {
-                Lampa.Loading.start(function () { _cancelled = true; },
-                    _addAttempt === 0 ? T('Получение потока…') : T('Буферизация торрента… {n} из {m}', { n: _addAttempt + 1, m: gstPatience(src) + 1 }));
+                openingShow(e.data, _addAttempt === 0 ? T('Получение потока…') : T('Буферизация торрента… {n} из {m}', { n: _addAttempt + 1, m: gstPatience(src) + 1 }),
+                    function () { _cancelled = true; });
 
                 var network = new Lampa.Reguest();
                 network.timeout(40000);
 
-                network.native(account('{localhost}/gst/add?linkencode=' + encodeURIComponent(Lampa.Base64.encode(src))), function (response) {
-                    Lampa.Loading.stop();
-
+                // сразу с той озвучкой, на которой смотрели: иначе сервер готовил первую, а потом нужную
+                var _was = Lampa.Storage.cache('lampac_gst_audio', 5000, {}), _wasA = _was[src] != null ? _was[src] : _was[String(e.data.url || '')];
+                network.native(account('{localhost}/gst/add?linkencode=' + encodeURIComponent(Lampa.Base64.encode(src))) + '&audio=' + (_wasA || 0), function (response) {
                     var json = typeof response === 'string' ? JSON.parse(response) : response;
                     // [FIX #3] пользователь отменил загрузку -> не открывать плеер, освободить созданную задачу
+                    // (или пока сервер отвечал, включили другое видео)
                     if (_cancelled) { try { if (json && json.id) releaseGstTask(json.id); } catch (e) {} return; }
                     if (!json || !json.id || !json.hls) {
                         var _r0 = (json && (json.error || json.message)) || '';
                         // «probe»/буферизация: торрент ещё грузится -> повторяем; постоянные причины -> внешний плеер
                         if (_addAttempt < gstPatience(src) && gstTransientProbe(_r0)) { _addAttempt++; setTimeout(function () { if (!_cancelled) _gstAdd(); }, 6000 + _addAttempt * 2000); return; }
+                        openingHide();
                         if (gstTransientProbe(_r0)) lostStream(src, e.data, gstReadableReason(_r0), 0);
                         else offerExternal(src, e.data, gstReadableReason(_r0));
                         return;
@@ -762,6 +966,7 @@
                     // внешний плеер/честное сообщение, без 30-сек ожидания. Edge/Safari/умеющие проходят насквозь.
                     var _capReason = hevcDecodeBlockReason(json.probe);
                     if (_capReason) {
+                        openingHide();
                         releaseGstTask(json.id);
                         offerAbrOrExternal(src, e.data, _capReason);
                         return;
@@ -821,7 +1026,9 @@
                         var wrapped = createPlaylist(e.data, audioIndex != null ? audioIndex : json.audioIndex);
                         if (wrapped && wrapped.length) e.data.playlist = wrapped;
 
+                        gstPlace(resumeTimeFor(e.data), 60000);   // видео начнётся сразу с места, на котором остановились
                         Lampa.Player.play(e.data);
+                        setTimeout(function () { try { if (!Lampa.Player.opened()) openingHide(); } catch (x) {} }, 3000);   // запуск перехватил другой плагин
                         // НЕ затираем список серий пустым массивом (если серий нет — оставляем как есть)
                         if (wrapped && wrapped.length) Lampa.Player.playlist(wrapped);
 
@@ -871,8 +1078,9 @@
                         // отдать WatchTogether-плагину СТАБИЛЬНЫЙ исходный /ts/ URL (для расшаривания комнаты):
                         // сам /gst/-адрес эфемерный (per-uid, пересоздаётся) и для гостя даёт 404.
                         try { window.lampac_gst_source = toPlaySource(e.data.url_orig); } catch (e) {}
+                        var before = _onClose;
                         Lampa.Player.callback(function () {
-                            Lampa.Controller.toggle('modal');
+                            backFromPlayer(before);
                             e.data.url = e.data.url_orig;
                             Lampa.PlayerPlaylist.get().forEach(function (p) {
                                 if (p.url_orig) p.url = p.url_orig; // only gst-wrapped items carry url_orig; raw
@@ -895,6 +1103,7 @@
                         return;
                     }
 
+                    openingHide();
                     var last_controller = Lampa.Controller.enabled().name
 
                     Lampa.Select.show({
@@ -919,12 +1128,12 @@
                     // HDR -> сперва окно выбора: внешний плеер (родной HDR устройства) ИЛИ встроенный (SDR).
                     // Не-HDR -> сразу встроенный, как раньше. В браузере (нет внешнего плеера) offerPlayerChoice
                     // сам вызовет _proceedInner. Выбор «внешний» освобождает уже созданную /gst/-задачу.
+                    if (isHdrProbe(json.probe) && window.AndroidJS && typeof AndroidJS.openPlayer === 'function') openingHide();
                     if (isHdrProbe(json.probe))
                         offerPlayerChoice(src, e.data, _proceedInner, function () { releaseGstTask(json.id); });
                     else
                         _proceedInner();
                 }, function (error) {
-                    Lampa.Loading.stop();
                     // причина отказа приходит телом ответа сервера (502)
                     var reason = '';   // пусто = сервер причины не назвал: по ней решаем, поэтому слова для зрителя только в самом конце
                     try {
@@ -935,6 +1144,7 @@
                     // постоянные причины (нет аудио / контейнер / кодек) -> сразу внешний плеер с понятным текстом.
                     if (_cancelled) return;
                     if (_addAttempt < gstPatience(src) && gstTransientProbe(reason)) { _addAttempt++; setTimeout(function () { if (!_cancelled) _gstAdd(); }, 6000 + _addAttempt * 2000); return; }
+                    openingHide();
                     if (gstTransientProbe(reason)) lostStream(src, e.data, reason ? gstReadableReason(reason) : T('Файл не удаётся открыть'), 0);
                     else offerExternal(src, e.data, reason ? gstReadableReason(reason) : T('Файл не удаётся открыть'));
                 });
@@ -946,6 +1156,9 @@
 
     function handlePlayerDestroy() {
         _playerClosed = true;   // [FIX #3] плеер закрыт -> async-колбэки /gst/add НЕ должны его переоткрывать
+        dropGstSwitch();
+        if (_repair) { _repair.stop(); _repair = null; }
+        _open = null;
         disarmFallback();
         clearManifestRetry();
         clearResume();
@@ -980,13 +1193,19 @@
     // seek на сохранённую позицию, но ТОЛЬКО когда <video> готов (duration известна). Позицию берём из
     // data.timeline.time, иначе — из Lampa.Timeline по хэшу фильма (Utils.hash(original_title), как native).
     function resumeTimeFor(data) {
-        var t = 0;
-        try { t = (data && data.timeline && data.timeline.time) || 0; } catch (e) {}
+        var t = 0, tl = data && data.timeline;
+        try {
+            // «Начать с начала» и «Спрашивать» решает сама Lampa; досмотренное (от 90 %) она начинает сначала
+            var how = Lampa.Storage.field('player_timecode');
+            if (how === 'again' || how === 'ask') return 0;
+            if (tl && tl.percent >= 90) return 0;
+        } catch (e) {}
+        try { t = parseFloat((tl && tl.time) || 0) || 0; } catch (e) {}
         if (t >= 10) return t;
         try {
-            var h = (data && data.timeline && data.timeline.hash) || null;
+            var h = (tl && tl.hash) || null;
             if (!h && data && data.original_title && Lampa.Utils && Lampa.Utils.hash) h = Lampa.Utils.hash(data.original_title);
-            if (h && Lampa.Timeline && Lampa.Timeline.view) { var tv = Lampa.Timeline.view(h); if (tv && tv.time > 10) return tv.time; }
+            if (h && Lampa.Timeline && Lampa.Timeline.view) { var tv = Lampa.Timeline.view(h); if (tv && tv.time > 10 && !(tv.percent >= 90)) return tv.time; }
         } catch (e) {}
         return t;
     }
@@ -1172,6 +1391,8 @@
                 if (playingAbr()) { clearStallWatch(); return; }
                 var v = document.querySelector('video');
                 if (!v || v.paused || v.ended) { _stallT0 = Date.now(); _stallCt0 = v ? (v.currentTime || 0) : -1; return; }
+                gstNow();
+                if (_open || _repair) { _stallT0 = Date.now(); _stallCt0 = -1; _beGrowT0 = Date.now(); return; }   // видео ещё открывается: толкать нечего
                 var ct = v.currentTime || 0, be = bufEnd(v), now = Date.now();
                 if (be > _beLast + 0.3) { _beLast = be; _beGrowT0 = now; }              // буфер прирастает (данные идут)
                 if (_stallCt0 < 0) { _stallCt0 = ct; _stallT0 = now; return; }
@@ -1209,27 +1430,17 @@
             return;
         }
         _recoverN++;
-        var rec = _gstRecover;
-        try { console.log('[lampac gst] пересоздаю /gst/ задачу, resume@' + (resumeAt || 0).toFixed(1) + 'с (попытка ' + _recoverN + ')'); } catch (e) {}
-        var net = new Lampa.Reguest(); net.timeout(40000);
-        net.native(account('{localhost}/gst/add?linkencode=' + encodeURIComponent(Lampa.Base64.encode(rec.src))), function (response) {
-            var json = typeof response === 'string' ? JSON.parse(response) : response;
-            // [FIX #3] плеер закрыли (или включили другую серию) за время пересоздания (до 40с) -> не переоткрывать, освободить задачу
-            if (_playerClosed || _gstRecover !== rec) { try { if (json && json.id) releaseGstTask(json.id); } catch (e) {} return; }
-            if (!json || !json.id || !json.hls) { lostStream(rec.src, rec.data, T('Не удалось перезапустить поток'), resumeAt); return; }
-            taskId = json.id;
-            var d = rec.data;
-            d.url_orig = rec.src;
-            d.url = json.hls + (rec.audioIndex != null ? ('?audio=' + rec.audioIndex) : '');
-            d.timeline = d.timeline || {};
-            if (resumeAt > 5) d.timeline.time = resumeAt;   // продолжить с места застоя
-            Lampa.Player.play(d);
-            startHeartbeat();
-            armResumeSeek(d);
-            armStallWatch(rec.src, rec.audioIndex, d);       // перевзвести на свежей задаче
-            armAutoplayUnblock();
-            armManifestRetry(rec.src, rec.audioIndex, d);    // если и эта попытка не стартует за 7с — следующая (до 3)
-        }, function () { if (!_playerClosed && _gstRecover === rec) lostStream(rec.src, rec.data, T('Не удалось перезапустить поток'), resumeAt); });
+        var rec = _gstRecover, at = resumeAt > 1 ? resumeAt : gstNow();
+        try { console.log('[lampac gst] поток завис, готовлю новый, с ' + at.toFixed(1) + 'с (попытка ' + _recoverN + ')'); } catch (e) {}
+        dropGstSwitch();
+        if (_repair) _repair.stop();
+        gstPlace(at, 90000);   // пока готовится: место зрителя
+        _repair = prepareGst(rec.src, rec.audioIndex || 0, function (err, reason, url, id) {
+            _repair = null;
+            if (_playerClosed || _gstRecover !== rec) return;   // закрыли или включили другую серию
+            if (err) { lostStream(rec.src, rec.data, T('Не удалось перезапустить поток'), at); return; }
+            openGst(rec.src, rec.audioIndex || 0, url, id, at);   // в том же плеере: второго запуска нет
+        });
     }
 
     // ===== Авто-ретрай при «холодном» торренте =====
@@ -1449,6 +1660,17 @@
             // блипы за 2-часовой фильм НЕ копились до лимита и не выкидывали во внешний плеер без причины.
             if (H.Events.FRAG_BUFFERED)
                 inst.on(H.Events.FRAG_BUFFERED, function () { netRetry = 0; mediaRetry = 0; netFailed = false; });
+            // start.m3u8 приводит на адрес задачи: её id нужен и тем, кто открыл поток без /gst/add (следующая серия,
+            // «Автопоиск»), — чтобы держать задачу на паузе и освободить при закрытии
+            if (H.Events.MANIFEST_LOADED)
+                inst.on(H.Events.MANIFEST_LOADED, function (evt, data) {
+                    var id = gstTaskOf(data && data.url), pd = gstPlaydata();
+                    if (!id || _playerClosed || !pd || String(pd.url).indexOf('/gst/') === -1) return;
+                    var raw = gstRawOf(pd);
+                    if (raw) _gstRawByTask[id] = raw;
+                    taskId = id;
+                    startHeartbeat();
+                });
             // Сон телефона / пропала сеть: повторы сгорают, пока Wi-Fi поднимается после пробуждения, и плеер
             // остаётся в «вечной загрузке». Вернулась вкладка или сеть -> сброс счётчика и загрузка сразу.
             var wake = function () {
@@ -1495,6 +1717,19 @@
                         attachHlsRecovery(this, H);
                     }
                     return _attachMedia.apply(this, arguments);
+                };
+            }
+            if (H.prototype && typeof H.prototype.loadSource === 'function') {
+                var _loadSource = H.prototype.loadSource;
+                H.prototype.loadSource = function (src) {
+                    try {
+                        var hint = window.lampac_hls_start;
+                        if (hint && this.config && String(src).indexOf('/gst/') !== -1) {
+                            window.lampac_hls_start = null;
+                            if (Date.now() - hint.at < 30000 && !(this.config.startPosition > 0)) this.config.startPosition = hint.t;
+                        }
+                    } catch (e) {}
+                    return _loadSource.apply(this, arguments);
                 };
             }
         } catch (e) {}
@@ -1566,6 +1801,9 @@
     // Дотягиваем недостающие КАДРЫ серий из TMDB (season/episode -> still_path). Картинки идут через TMDB.img =
     // наш img-прокси (30-дневный скользящий кеш) -> это и есть «сохранить и отдавать». seasons() кеширует 3 дня.
     function wtCurrentCard() {
+        // то, что играет: «Продолжить» открывает плеер без страницы фильма
+        var pd = gstPlaydata();
+        if (pd && pd.card && pd.card.id) return pd.card;
         try { var a = Lampa.Activity.active(); return (a && (a.card || a.movie)) || null; } catch (e) { return null; }
     }
     function enrichPlaylistStills(items, done) {
@@ -1619,9 +1857,26 @@
         } catch (e) { return false; }
     }
 
+    // Кому вернуть пульт после плеера. Кто запускал видео, назвал это через Player.callback; наш повторный запуск ставит
+    // свой обработчик и раньше всегда отдавал пульт окну списка файлов: без него (автопоиск, «Продолжить») кнопки молчали.
+    var _onClose = null;
+    function backFromPlayer(before) {
+        var list = !!document.querySelector('.modal');
+        if (!before) return Lampa.Controller.toggle(list ? 'modal' : 'content');
+        before();
+        var now = Lampa.Controller.enabled();
+        if (now && now.name === 'modal' && !list) Lampa.Controller.toggle('content');   // список уже закрыт за зрителя
+    }
+    function installClose() {
+        var set = Lampa.Player.callback;
+        Lampa.Player.callback = function (fn) { _onClose = fn || null; return set.apply(this, arguments); };
+        Lampa.Player.listener.follow('close', function () { _onClose = null; });
+    }
+
     if (!window.lampac_transcoding_plugin) {
         window.lampac_transcoding_plugin = true;
         installHlsHook();
+        installClose();
         Lampa.Utils.putScriptAsync(["{localhost}/gst/tracks.js"]);
 
         Lampa.Player.listener.follow('create', handlePlayerStart);
@@ -1632,12 +1887,21 @@
 
         // fork: «Дорожки» для /gst/ (после встроенного обработчика, который ставит единственную дорожку hls.js)
         Lampa.PlayerVideo.listener.follow('tracks', function () { setTimeout(showGstTracks, 0); });
-        Lampa.PlayerVideo.listener.follow('canplay', function () { showGstTracks(); gstSwitchSeekCheck(); });
+        Lampa.PlayerVideo.listener.follow('canplay', function () { showGstTracks(); gstPlaceCheck(); });
         Lampa.PlayerVideo.listener.follow('subs', function (e) { try { keepSubs(e && e.subs); } catch (x) {} });
-        Lampa.Player.listener.follow('destroy', function () { _gstTracksSeq++; _gstSwitchSeq++; stopGstSwitch(); _gstSwitchSeek = 0; _gstList = null; _gstSubs = null; _gstKeepSub = -1; });
+        Lampa.Player.listener.follow('destroy', function () { _gstTracksSeq++; _gstList = null; _gstSubs = null; _gstKeepSub = -1; });
         // fork: API для abr.js (⚡ сжатие): «Оригинал» MKV-торрента идёт через /gst/ с выбранной дорожкой
         // blocked(probe): the reason this browser surely can't show the picture ('' or null: it can, or it isn't known)
-        window.lampac_gst = { wants: gstWants, startUrl: gstStartUrl, blocked: hevcDecodeBlockReason };
+        // prepare(raw, audio, done): поток другой раздачи готовится, пока играет эта; now(): секунда, на которой зритель
+        // open(raw, audio, url, id): готовый поток другой раздачи на экран, с той же секунды; leave(): другая раздача идёт
+        // мимо /gst/; stop(): озвучка, которая готовилась, больше не нужна
+        // switching(): озвучка, которая включается ({ audio, label }) или null; tracks(): дорожки того, что играет
+        window.lampac_gst = {
+            wants: gstWants, startUrl: gstStartUrl, blocked: hevcDecodeBlockReason, prepare: prepareGst, now: gstNow, place: gstPlace,
+            open: openRelease, leave: leaveGst, tracks: gstTracksNow, stop: function () { if (_sw) { dropGstSwitch(); gstSwitchEvent(); } },
+            audio: function () { var pd = gstPlaydata(); return gstAudioOf(pd && pd.url); }, reason: gstReadableReason,
+            switching: function () { return _sw ? { audio: _sw.audio, label: _sw.label } : null; }
+        };
 
         // Красивый плейлист серий (кадр + прогресс) при открытии панели «Плейлист».
         if (typeof Lampa.Select !== 'undefined' && Lampa.Select.listener && Lampa.Select.listener.follow) {

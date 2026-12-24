@@ -4,11 +4,13 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 // Compile the real service and URL guard; replace only media/native/network dependencies.
+const name = path.basename(process.argv[1]).split('.')[0]; // source-url | streams
 const root = path.resolve(__dirname, '../../..');
-const temp = mkdtempSync(path.join(tmpdir(), 'gst-source-url-'));
+const temp = mkdtempSync(path.join(tmpdir(), 'gst-service-'));
 try {
   writeFileSync(path.join(temp, 'check.csproj'), `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup><Compile Include="${root}/Modules/GStreamer/Services/GService.cs"/><Compile Include="${root}/Shared/Services/Utilities/SafeHttpUrl.cs"/></ItemGroup></Project>`);
-  writeFileSync(path.join(temp, 'Program.cs'), readFileSync(path.join(__dirname, 'source-url.fixture'), 'utf8'));
+  writeFileSync(path.join(temp, 'Program.cs'), readFileSync(path.join(__dirname, `${name}.fixture`), 'utf8'));
+  writeFileSync(path.join(temp, 'Stubs.cs'), readFileSync(path.join(__dirname, 'stubs.fixture'), 'utf8'));
   const command = ['run', '--project', path.join(temp, 'check.csproj'), '--nologo'];
   if (process.argv.includes('--docker')) {
     execFileSync('docker', ['run', '--rm', '-v', `${root}:${root}:ro`, '-v', `${temp}:${temp}`,

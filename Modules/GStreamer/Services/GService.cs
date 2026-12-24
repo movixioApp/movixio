@@ -65,8 +65,157 @@ public static class GService
         return url;
     }
 
+    #region The streams of one viewer
+    // A viewer (uid) watches one file at a time and changes its sound: the stream asked for LAST is the wanted one,
+    // whichever of the requests is answered last. The stream still on the screen while the new one is being made stays
+    // too: nothing is cut off before the new one plays, and the way back is short. Everything else of this viewer goes.
+    // Before: the task that was made last threw out all the others, so an answer to an outdated choice removed the
+    // stream just chosen (its parts then gave 404), and the one on the screen was cut off at the first press.
+    const int StreamsPerUid = 2;
+
+    readonly record struct Wanted(ulong id, DateTime at);
+    static readonly ConcurrentDictionary<string, Wanted> wanted = new(StringComparer.Ordinal);
+
+    static bool IsWanted(string uid, ulong id)
+        => wanted.TryGetValue(uid, out var last) && last.id == id;
+
+    /// <summary>The viewer has gone over to another stream, which lives: this one is kept only for the way back.</summary>
+    static bool IsSpare(GStask task)
+        => wanted.TryGetValue(task.user_uid, out var last) && last.id != task.id &&
+           tasks.TryGetValue(last.id, out var other) && !other.IsDead;
+
+    // under taskAddLock
+    static void TakeExtra(string uid, List<GStask> removed)
+    {
+        var own = new List<GStask>();
+        foreach (var item in tasks)
+        {
+            if (string.Equals(item.Value.user_uid, uid, StringComparison.Ordinal))
+                own.Add(item.Value);
+        }
+
+        if (own.Count <= StreamsPerUid)
+            return;
+
+        // the wanted one, then the one that is watched (its parts were asked for last), then the newest
+        own.Sort((a, b) =>
+        {
+            int order = IsWanted(uid, b.id).CompareTo(IsWanted(uid, a.id));
+            if (order == 0)
+                order = b.lastSegment.CompareTo(a.lastSegment);
+
+            return order != 0 ? order : b.lastActive.CompareTo(a.lastActive);
+        });
+
+        for (int i = StreamsPerUid; i < own.Count; i++)
+        {
+            if (tasks.TryRemove(new KeyValuePair<ulong, GStask>(own[i].id, own[i])))
+                removed.Add(own[i]);
+        }
+    }
+
+    // under taskAddLock
+    static void TakeOverLimit(ulong keepId, List<GStask> removed)
+    {
+        int maxTasks = ModInit.conf.maxTasks;
+
+        while (maxTasks > 0 && tasks.Count > maxTasks)
+        {
+            GStask oldest = null;
+            bool oldestSpare = false;
+
+            foreach (var item in tasks)
+            {
+                if (item.Key == keepId)
+                    continue;
+
+                bool spare = IsSpare(item.Value);
+
+                if (oldest == null || (spare && !oldestSpare) ||
+                    (spare == oldestSpare && item.Value.lastActive < oldest.lastActive))
+                {
+                    oldest = item.Value;
+                    oldestSpare = spare;
+                }
+            }
+
+            if (oldest == null)
+                break;
+
+            if (tasks.TryRemove(new KeyValuePair<ulong, GStask>(oldest.id, oldest)))
+                removed.Add(oldest);
+        }
+    }
+
+    // stopping a pipeline may take seconds: nobody waits for it
+    static void Retire(List<GStask> removed)
+    {
+        foreach (var task in removed)
+            _ = Task.Run(task.Dispose);
+    }
+
+    /// <summary>The player was closed. This request often comes after the same stream has been opened again (the
+    /// episode was started over, the stream was brought back in the open player): a stream somebody asked for in the
+    /// meantime stays.</summary>
+    public static bool Release(ulong id)
+    {
+        if (!tasks.TryGetValue(id, out var task))
+            return false;
+
+        DateTime seen = task.lastActive;
+        task.CancelSegmentPrefetch();
+
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(ReleaseDelay).ConfigureAwait(false);
+
+            var removed = new List<GStask>();
+
+            lock (taskAddLock)
+            {
+                if (task.lastActive > seen)
+                    return;
+
+                bool last = IsWanted(task.user_uid, id);
+
+                if (tasks.TryRemove(new KeyValuePair<ulong, GStask>(id, task)))
+                    removed.Add(task);
+
+                if (last)
+                {
+                    wanted.TryRemove(task.user_uid, out _);
+
+                    // the same file with the sound chosen before
+                    foreach (var item in tasks)
+                    {
+                        if (item.Value.user_uid == task.user_uid && item.Value.origin == task.origin &&
+                            item.Value.lastActive <= seen &&
+                            tasks.TryRemove(new KeyValuePair<ulong, GStask>(item.Key, item.Value)))
+                        {
+                            removed.Add(item.Value);
+                        }
+                    }
+                }
+            }
+
+            Retire(removed);
+        });
+
+        return true;
+    }
+
+    internal static TimeSpan ReleaseDelay = TimeSpan.FromSeconds(4);
+
+    /// <summary>The same file for the same viewer with another sound track.</summary>
+    public static Task<TaskResult> OtherAudio(GStask task, int audio)
+        => GetOrAdd(descriptors.TryGetValue(task.id, out var d) ? d.source : task.origin, task.user_uid, audio);
+
+    static string Origin(string sourceUrl)
+        => RewriteTsToLocal(Regex.Replace(sourceUrl, "/stream/[^\\?]+", "/stream"));
+    #endregion
+
     #region GetOrAdd
-    public static async Task<TaskResult> GetOrAdd(string sourceUrl, string uid, int audio = 0)
+    public static async Task<TaskResult> GetOrAdd(string sourceUrl, string uid, int audio = 0, bool rebuild = false)
     {
         if (string.IsNullOrEmpty(sourceUrl) || string.IsNullOrEmpty(uid))
             return new(null, "uid");
@@ -77,6 +226,10 @@ public static class GService
 
         ulong id = hash.H1;
         RememberDescriptor(id, sourceUrl, uid, audio);   // помним источник ДО любых ранних выходов -> всегда можно пересобрать
+
+        // what the viewer asked for last; a part of an old stream that asks for it again changes nothing
+        if (!rebuild || !wanted.ContainsKey(uid))
+            wanted[uid] = new(id, DateTime.UtcNow);
 
         if (tasks.TryGetValue(id, out var task) && !task.IsDead)
         {
@@ -109,8 +262,24 @@ public static class GService
                     return new(task, null);
                 }
 
-                sourceUrl = Regex.Replace(sourceUrl, "/stream/[^\\?]+", "/stream");
-                sourceUrl = RewriteTsToLocal(sourceUrl);
+                string origin = Origin(sourceUrl);
+
+                // the same file already plays with another sound: its address, length and index are known,
+                // a torrent need not be read for them again
+                GStask sibling = null;
+                foreach (var item in tasks)
+                {
+                    if (!item.Value.IsDead && item.Value.origin == origin && item.Value.user_uid == uid)
+                    {
+                        sibling = item.Value;
+                        break;
+                    }
+                }
+
+                if (sibling != null)
+                    return AddTask(new GStask(sibling, id, audio));
+
+                sourceUrl = origin;
 
                 if (!TrySourceUri(sourceUrl, out var uri))
                     return new(null, "Uri");
@@ -218,67 +387,17 @@ public static class GService
                     ).ConfigureAwait(false);
                 }
 
-                task = new GStask(
+                return AddTask(new GStask(
                     probe,
                     conf,
                     sourceUrl,
+                    origin,
                     id,
                     uid,
                     audio,
                     contentLength,
                     cueTimeline
-                );
-
-                var removedTasks = new List<GStask>();
-
-                lock (taskAddLock)
-                {
-                    foreach (var tk in tasks)
-                    {
-                        if (tk.Value.user_uid == uid && tk.Key != id)
-                        {
-                            // один поток на uid: старую задачу этого uid убираем (клиент сменил серию/аудио).
-                            // Пинг-понг «пересобрать вытесненную» предотвращён guard'ом в GetOrRebuild (не пересобирает,
-                            // если жив другой поток того же uid). uid-эвикция — НЕ корень 404 (при непрерывном
-                            // просмотре клиент бьёт по seg, а не по /gst/add, и сюда не заходит).
-                            if (tasks.TryRemove(tk.Key, out var removed))
-                                removedTasks.Add(removed);
-                        }
-                    }
-
-                    int maxTasks = ModInit.conf.maxTasks;
-
-                    while (maxTasks > 0 && tasks.Count >= maxTasks)
-                    {
-                        ulong oldestId = 0;
-                        GStask oldestTask = null;
-                        DateTime oldestLastActive = DateTime.MaxValue;
-
-                        foreach (var item in tasks)
-                        {
-                            DateTime lastActive = item.Value.lastActive;
-                            if (oldestTask == null || lastActive < oldestLastActive)
-                            {
-                                oldestId = item.Key;
-                                oldestTask = item.Value;
-                                oldestLastActive = lastActive;
-                            }
-                        }
-
-                        if (oldestTask == null)
-                            break;
-
-                        if (tasks.TryRemove(oldestId, out var removed))
-                            removedTasks.Add(removed);
-                    }
-
-                    tasks[id] = task;
-                }
-
-                foreach (var removed in removedTasks)
-                    removed.Dispose();
-
-                return new(task, null);
+                ));
             }
             finally
             {
@@ -288,6 +407,25 @@ public static class GService
                 waiters.TryRemove(id, out _);
             }
         }
+    }
+
+    static TaskResult AddTask(GStask task)
+    {
+        var removed = new List<GStask>();
+
+        lock (taskAddLock)
+        {
+            tasks[task.id] = task;
+            TakeExtra(task.user_uid, removed);
+            TakeOverLimit(task.id, removed);
+        }
+
+        Retire(removed);
+
+        // the viewer has chosen something else twice while this one was being made
+        return removed.Contains(task)
+            ? new(null, "superseded")
+            : new(task, null);
     }
     #endregion
 
@@ -397,13 +535,20 @@ public static class GService
         if (!descriptors.TryGetValue(id, out var d))
             return null;   // источник неизвестен -> честный 404 (чужой/протухший id)
 
-        // P0-1 анти-пинг-понг: если ЖИВ другой поток того же uid — значит этот поток вытеснили (клиент сменил
-        // серию/аудио; один поток на uid). Пересобирать НЕ надо, иначе взаимная резня эвикции (A рессурректит и
-        // выбивает B, B рессурректит и выбивает A). 404 здесь корректен: клиент ушёл на другой поток.
-        foreach (var kv in tasks)
+        // P0-1 анти-пинг-понг: у зрителя уже есть все его потоки, и этот среди них лишний (клиент ушёл на другую
+        // серию/озвучку). Пересобирать НЕ надо, иначе потоки по очереди выбивают друг друга. 404 здесь корректен.
+        // Поток, который зритель выбрал последним, пересобирается всегда.
+        if (!IsWanted(d.uid, id))
         {
-            if (!kv.Value.IsDead && kv.Key != id &&
-                string.Equals(kv.Value.user_uid, d.uid, StringComparison.Ordinal))
+            int alive = 0;
+            foreach (var kv in tasks)
+            {
+                if (!kv.Value.IsDead && kv.Key != id &&
+                    string.Equals(kv.Value.user_uid, d.uid, StringComparison.Ordinal))
+                    alive++;
+            }
+
+            if (alive >= StreamsPerUid)
                 return null;
         }
 
@@ -416,21 +561,8 @@ public static class GService
             return null;
         rebuildBackoff[id] = now;
 
-        var res = await GetOrAdd(d.source, d.uid, d.audio).ConfigureAwait(false);
+        var res = await GetOrAdd(d.source, d.uid, d.audio, rebuild: true).ConfigureAwait(false);
         return res.task;   // null -> 404 (клиент повторит после кулдауна)
-    }
-    #endregion
-
-    #region TryRemove
-    public static bool TryRemove(ulong id)
-    {
-        if (tasks.TryRemove(id, out var task))
-        {
-            task.Dispose();
-            return true;
-        }
-
-        return false;
     }
     #endregion
 
@@ -441,8 +573,7 @@ public static class GService
         if (string.IsNullOrEmpty(sourceUrl))
             return new(null, "Uri");
 
-        sourceUrl = Regex.Replace(sourceUrl, "/stream/[^\\?]+", "/stream");
-        sourceUrl = RewriteTsToLocal(sourceUrl);
+        sourceUrl = Origin(sourceUrl);
 
         if (!TrySourceUri(sourceUrl, out var uri))
             return new(null, "Uri");
@@ -562,10 +693,17 @@ public static class GService
                     if (tasks.TryRemove(new KeyValuePair<ulong, GStask>(id, task)))
                         task.Dispose();
                 }
-                else if (!task.IsFrozen && now > lastActive.AddMinutes(ModInit.conf.inactiveMinutes))
+                else if (!task.IsFrozen &&
+                         now > lastActive.AddMinutes(IsSpare(task) ? 1 : ModInit.conf.inactiveMinutes))
                 {
                     task.Frozen();
                 }
+            }
+
+            foreach (var item in wanted)
+            {
+                if (now > item.Value.at.AddHours(3) && !tasks.ContainsKey(item.Value.id))
+                    wanted.TryRemove(item);
             }
         }
         catch { }
@@ -579,6 +717,14 @@ public static class GService
     {
         foreach (var item in tasks)
             item.Value.Dispose();
+    }
+
+    internal static void Forget()
+    {
+        Dispose();
+        tasks.Clear();
+        wanted.Clear();
+        rebuildBackoff.Clear();
     }
     #endregion
 }

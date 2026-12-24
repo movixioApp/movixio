@@ -282,6 +282,29 @@ function HopScreen({ hop }: { hop: Hop }) {
   );
 }
 
+/**
+ * Until the video's first frame: the title's picture (a play just started; it fades into the film), or a sheen over the
+ * last frame of what played (another quality, sound or release opens at the same second: lampa/start.ts).
+ */
+function Art({ s }: { s: Snapshot }) {
+  return (
+    <>
+      <div className={cls('lpx-art', s.opening && 'is-on')} style={s.poster ? { backgroundImage: `url("${s.poster.replace(/"/g, '%22')}")` } : undefined} />
+      {s.changing && <div className="lpx-sheen" />}
+    </>
+  );
+}
+
+/** What is being got ready while the old video still plays: another sound track, another release. */
+function Waiting({ text }: { text: string }) {
+  return (
+    <div className="lpx-wait" role="status">
+      <span className="lpx-wait__spin"><I.Spinner /></span>
+      <span className="lpx-wait__text">{T('Включаем: {name}', { name: text })}</span>
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ TV
 
 /** A button the remote's focus lands on: an icon, with its name for the ones that open a panel. */
@@ -775,7 +798,7 @@ export function App() {
   const credits = !!s.skip && s.skip.type === 'credits';
   const showNext = s.canNext && !hopping && !nextHidden && s.duration > 0 && (credits || remaining <= 20) && !s.ended;
   const level = s.muted ? 0 : s.volume;
-  const tracks = s.hasTracks || s.hasSubs;
+  const tracks = s.hasTracks || s.hasSubs || s.hasVoices;
   const sheetOpen = (kind: PopupKind) => popup === kind && !leaving;
   // in a room someone else drives: their play, pause, seeking and episodes (the bridge says so when they're tried)
   const locked = lockedOf(s);
@@ -795,6 +818,7 @@ export function App() {
       // a TV's key turns Lampa's pointer events off, and the page reads that as the mouse leaving: the remote decides there
       onPointerLeave={(e) => { if (!tv && e.pointerType === 'mouse' && !s.paused) { clearTimeout(idle.current); setAwake(false); } }}
     >
+      {!s.remote && <Art s={s} />}
       {s.remote && <CastScreen s={s} />}
       <div className="lpx-shade" />
       <div className="lpx-hit" onClick={onHitClick} onPointerUp={onHitPointerUp} />
@@ -807,6 +831,7 @@ export function App() {
         : <TopBar s={s} tv={tv} />}
 
       {s.loading && !s.remote && !hopping && <div className="lpx-loader"><I.Spinner /></div>}
+      {s.wait && !s.remote && !hopping && <Waiting text={s.wait} />}
 
       {ripple && (
         <div key={ripple.n} className={'lpx-ripple lpx-ripple--' + ripple.side} onAnimationEnd={() => setRipple(null)}>
@@ -888,8 +913,8 @@ export function App() {
       {phone && popup && (
         <div className={cls('lpx-scrim', leaving && 'is-leaving')} onClick={(e) => { e.stopPropagation(); closePopup(); }} />
       )}
-      {popup === 'audio' && <AudioSubsPopup lists={s.lists} onClose={tv ? closeTv : closePopup} />}
-      {popup === 'settings' && <SettingsPopup quality={s.quality} hasFlow={s.hasFlow} onDone={tv ? closeTv : closePopup} tvBack={tv ? popBack : undefined} />}
+      {popup === 'audio' && <AudioSubsPopup lists={s.lists} releases={s.releases} onClose={tv ? closeTv : closePopup} />}
+      {popup === 'settings' && <SettingsPopup quality={s.quality} releases={s.releases} hasFlow={s.hasFlow} onDone={tv ? closeTv : closePopup} tvBack={tv ? popBack : undefined} />}
       {popup === 'episodes' && (tv ? <EpisodesTv title={s.title} onDone={closeTv} /> : <EpisodesPopup title={s.title} onDone={closePopup} />)}
       {popup === 'cast' && <CastPopup s={s} onClose={closePopup} />}
       {popup === 'together' && <TogetherPopup s={s} device={device} onClose={tv ? closeTv : closePopup} />}

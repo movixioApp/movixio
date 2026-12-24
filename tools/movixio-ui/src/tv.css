@@ -471,6 +471,11 @@ body.mxu.mxu-tv .mxu-rows-page .activity__body > div > .scroll {
 
 body.mxu.mxu-tv.mxu-hero-on .activity--active.mxu-rows-page .activity__body > div > .scroll {
   transform: translateY(var(--mxu-hero-shift));
+  pointer-events: none; /* its empty top lies over the hero's buttons when a title takes two lines */
+}
+
+body.mxu.mxu-tv.mxu-hero-on .activity--active.mxu-rows-page .activity__body > div > .scroll .scroll__body > * {
+  pointer-events: auto;
 }
 
 /* nothing has come: the page is Lampa's words and «Обновить», no room is kept for the panel */
@@ -1315,7 +1320,7 @@ body.mxu.mxu-tv .full-start__button.button--mx-other svg {
   height: calc(28 * var(--u));
 }
 
-/* Lampa's «Смотреть» while ours stands in (it stays in the DOM: «Другой источник» presses it) */
+/* Lampa's «Смотреть» while ours stands in (it stays in the DOM: «Другие источники» presses it) */
 .full-start__button.mxw-hidden {
   display: none !important;
 }
@@ -1569,6 +1574,11 @@ body.mxu.mxu-tv .mxu-ft-page .full-start-new__buttons .full-start__button.mxu-ft
 body.mxu.mxu-tv .mxu-ft-page .full-start-new__buttons .full-start__button.button--book span,
 body.mxu.mxu-tv .mxu-ft-page .full-start-new__buttons .full-start__button.button--mx-other span {
   display: inline;
+}
+
+/* the quality auto-search found: its dot stands off the words */
+body.mxu.mxu-tv .mxu-ft-page .full-start-new__buttons .full-start__button.button--play .mxa-chip {
+  display: inline-flex;
 }
 
 body.mxu.mxu-tv .mxu-ft-page .full-start__button.button--play,

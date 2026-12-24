@@ -35,21 +35,62 @@ public partial class GStask
         return Seek(index * conf.segment_seconds);
     }
 
+    enum SeekFail
+    {
+        None,
+        /// <summary>The pipeline is of no use any more, the task is: the next part makes a new one.</summary>
+        Pipeline,
+        /// <summary>A new pipeline did not get there either: the task goes.</summary>
+        Task
+    }
+
     bool SeekClockTime(ulong seekNs, bool accurate = false)
     {
+        lock (pipelineLock)
+        {
+            if (IsDead || !statePlaying ||
+                seekNs > long.MaxValue ||
+                Volatile.Read(ref pipelineStopping) != 0)
+            {
+                return false;
+            }
+
+            seekIdle.Reset();
+        }
+
+        SeekFail fail = SeekFail.Task;
+
+        try
+        {
+            fail = SeekPipeline(seekNs, accurate);
+        }
+        catch (Exception ex)
+        {
+            LogTaskError("SeekClockTime", "Exception", ex);
+        }
+        finally
+        {
+            seekIdle.Set();
+        }
+
+        if (fail == SeekFail.Task)
+            Dispose();
+        else if (fail == SeekFail.Pipeline || IsDead)
+            DisposePipeline();
+
+        return fail == SeekFail.None;
+    }
+
+    SeekFail SeekPipeline(ulong seekNs, bool accurate)
+    {
         CancellationTokenSource watchCts = null;
-
-        if (IsDead || !statePlaying)
-            return false;
-
-        if (seekNs > long.MaxValue)
-            return false;
 
         segmentStartNsByIndex.Clear();
 
         try
         {
             bool reusePipeline = pipeline != null;
+            SeekFail failed = reusePipeline ? SeekFail.Pipeline : SeekFail.Task;
 
             if (reusePipeline)
             {
@@ -60,7 +101,7 @@ public partial class GStask
                         bus == null ||
                         sink == null)
                     {
-                        return false;
+                        return SeekFail.Pipeline;
                     }
 
                     Interlocked.Increment(ref pipelineGeneration);
@@ -88,8 +129,7 @@ public partial class GStask
                         seekNs: seekNs
                     );
 
-                    Dispose();
-                    return false;
+                    return failed;
                 }
 
                 InstallSourceThrottleProbe();
@@ -118,14 +158,13 @@ public partial class GStask
                         seekNs: seekNs
                     );
 
-                    Dispose();
-                    return false;
+                    return failed;
                 }
 
                 if (ret == StateChangeReturn.Async)
                 {
                     // ждём завершение команды в pipeline.
-                    // Новый pipeline (Defrost) до preroll не имеет mq.src_0, куда уходит seek:
+                    // Новый pipeline (после заморозки) до preroll не имеет mq.src_0, куда уходит seek:
                     // pad появляется, когда demuxer прочитал заголовок источника. TorrServer
                     // после простоя открывает раздачу дольше 5 с, поэтому ждём как EnsureSegment.
                     ulong prerollTimeoutNs = reusePipeline
@@ -150,8 +189,7 @@ public partial class GStask
                             messageType: type
                         );
 
-                        Dispose();
-                        return false;
+                        return failed;
                     }
                 }
 
@@ -186,8 +224,7 @@ public partial class GStask
                             seekNs: seekNs
                         );
 
-                        Dispose();
-                        return false;
+                        return failed;
                     }
                 }
 
@@ -232,8 +269,7 @@ public partial class GStask
                         seekNs: seekNs
                     );
 
-                    Dispose();
-                    return false;
+                    return failed;
                 }
 
                 // после flushing seek тоже лучше дождаться ASYNC_DONE
@@ -254,8 +290,7 @@ public partial class GStask
                         messageType: flushingType
                     );
 
-                    Dispose();
-                    return false;
+                    return failed;
                 }
             }
             else
@@ -275,8 +310,7 @@ public partial class GStask
                     seekNs: seekNs
                 );
 
-                Dispose();
-                return false;
+                return failed;
             }
 
             if (ret == StateChangeReturn.Async)
@@ -298,28 +332,13 @@ public partial class GStask
                         messageType: type
                     );
 
-                    Dispose();
-                    return false;
+                    return failed;
                 }
             }
 
-            IsFrozen = false;
             IsEos = false;
 
-            if (!StartBusWatch())
-            {
-                DisposePipeline();
-                return false;
-            }
-
-            return true;
-        }
-        catch (Exception ex)
-        {
-            LogTaskError("SeekClockTime", "Exception", ex);
-
-            Dispose();
-            return false;
+            return StartBusWatch() ? SeekFail.None : SeekFail.Pipeline;
         }
         finally
         {
@@ -329,7 +348,7 @@ public partial class GStask
     #endregion
 
     #region EnsureSegment
-    public bool EnsureSegment(int index, CancellationToken ct, int audio = 0)
+    public bool EnsureSegment(int index, CancellationToken ct)
     {
         int segmentIndex = index > 0 ? index : 0;
         bool segmentReadStarted = false;
@@ -360,9 +379,6 @@ public partial class GStask
             if (!statePlaying)
             {
                 statePlaying = true;
-
-                if (probe.Tracks.FirstOrDefault(i => i.Type == "audio" && i.Index == audio) != null)
-                    audioIndex = audio;
 
                 string pipelineArgs = CreatePipelineArgs(probe);
                 pipeline = (Pipeline)Gst.Functions.ParseLaunch(pipelineArgs);
@@ -612,12 +628,14 @@ public partial class GStask
 
             if (disposeTask)
                 Dispose();
+            else if (IsDead)
+                DisposePipeline();   // the task was removed while its pipeline was still being made
         }
     }
     #endregion
 
     #region EnsureInitAsync
-    public async System.Threading.Tasks.Task<bool> EnsureInitAsync(int audio, CancellationToken cancellationToken)
+    public async System.Threading.Tasks.Task<bool> EnsureInitAsync(CancellationToken cancellationToken)
     {
         if (InitMp4Ready)
             return true;
@@ -629,7 +647,7 @@ public partial class GStask
             if (InitMp4Ready)
                 return true;
 
-            EnsureSegment(-1, cancellationToken, audio);
+            EnsureSegment(-1, cancellationToken);
             return InitMp4Ready;
         }
         catch (OperationCanceledException)
@@ -650,6 +668,23 @@ public partial class GStask
     #region EnsureClientSegment
     public bool EnsureClientSegment(int index, CancellationToken ct)
     {
+        for (int attempt = 0; ; attempt++)
+        {
+            if (ReadClientSegment(index, ct))
+                return true;
+
+            // the pipeline was lost under this request (an error on the bus, a torrent that broke off): once more on a
+            // new one, the player need not know. A task that is gone is made again by the next request.
+            if (attempt > 0 || IsDead || ct.IsCancellationRequested ||
+                !(IsFrozen || Volatile.Read(ref pipelineStopping) != 0))
+            {
+                return false;
+            }
+        }
+    }
+
+    bool ReadClientSegment(int index, CancellationToken ct)
+    {
         if (index < 0 ||
             IsDead ||
             (cueTimeline != null && index >= cueTimeline.Count))
@@ -662,11 +697,32 @@ public partial class GStask
         if (SegmentFileReady(index))
             return true;
 
+        try
+        {
+            pipelineDisposeIdle.Wait(ct);
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+
+        // a new pipeline that starts from this very part, wherever the viewer was when the old one was taken down
+        if (IsFrozen)
+        {
+            InitSegmentCache();
+
+            if (!SeekSegment(index))
+                return false;
+
+            Volatile.Write(ref readerSegmentIndex, index - 1);
+            return EnsureSegment(index, ct);
+        }
+
         // Задача, пересобранная по промаху реестра (GetOrRebuild из запроса seg: сон телефона > 60 мин,
         // смерть задачи, рестарт), ещё НЕ запускала пайплайн: его запускают только master/init, а hls.js их
         // повторно не просит. SeekClockTime такую задачу не сикает (!statePlaying) -> дальний сегмент отдавал
         // 502 на каждом ретрае НАВСЕГДА («вечная загрузка»). Запускаем пайплайн как master/init, дальше — seek.
-        if (!statePlaying && !EnsureSegment(-1, ct, audioIndex))
+        if (!statePlaying && !EnsureSegment(-1, ct))
             return false;
 
         int readerIndex = Volatile.Read(ref readerSegmentIndex);
@@ -684,7 +740,7 @@ public partial class GStask
 
         int diff = index - readerIndex;
 
-        if (CanReadForwardWithoutSeek(diff))
+        if (CanReadForwardWithoutSeek(diff) && !AnySegmentReady(readerIndex + 1, index))
         {
             for (int next = readerIndex + 1; next < index; next++)
             {
@@ -904,13 +960,28 @@ public partial class GStask
         if (diff <= 0)
             return false;
 
+        // the parts in between are nobody's: read only when that is quicker than a jump. The whole buffer ahead was read
+        // before, and a film resumed at 1:30 (or moved a minute on) kept the viewer waiting 20 seconds
         if (cueTimeline != null)
-            return diff <= Math.Max(2, conf.segment_buffer);
+            return diff <= 2;
 
         int segmentSeconds = Math.Max(1, conf.segment_seconds);
         int cutoff = Math.Max(2, conf.segment_buffer) * segmentSeconds;
 
         return (long)diff * segmentSeconds <= cutoff;
+    }
+
+    /// <summary>A part kept from an earlier pass isn't read again, so the reader would stay before it and the next one
+    /// would be cut out of its data (a wrong length, and the stream was lost): there a jump is the only way.</summary>
+    bool AnySegmentReady(int from, int to)
+    {
+        for (int i = from; i < to; i++)
+        {
+            if (SegmentFileReady(i))
+                return true;
+        }
+
+        return false;
     }
 
     bool CanReadFromCurrentReader(int index)

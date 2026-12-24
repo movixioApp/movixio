@@ -1,0 +1,52 @@
+// What GService needs around it: no GStreamer, no network.
+using System.Net;
+using System.Net.Http;
+
+namespace Shared {
+    public static class CoreInit { public static App conf = new(); }
+    public class App { public Listen listen = new(); }
+    public class Listen { public string localhost = "127.0.0.1", host = null, scheme = "http"; public int port = 9118; }
+}
+namespace Shared.Services.Utilities {
+    public static class Fnv1a { static ulong Mix(ulong h, string s) { foreach (var c in s) h = (h ^ c) * 1099511628211UL; return h; } public static (ulong H1, ulong H2) Hash(string s) => (Mix(14695981039346656037UL, s), 1); public static void Append<T>(ref (ulong H1, ulong H2) h, T v) { h.H1 = Mix(h.H1, "|" + v); } }
+}
+namespace Shared.Services {
+    public static class Http {
+        public static string RedirectTo; public static int Asked; public static Func<string, Task> Wait;
+        public static async Task<HttpResponseMessage> ResponseHeaders(string url, int timeoutSeconds) {
+            Interlocked.Increment(ref Asked); if (Wait != null) await Wait(url);
+            var response = new HttpResponseMessage(RedirectTo == null ? HttpStatusCode.OK : HttpStatusCode.Found) { RequestMessage = new HttpRequestMessage(HttpMethod.Get, url), Content = new StringContent("") };
+            if (RedirectTo != null) response.Headers.Location = new Uri(RedirectTo);
+            return response;
+        }
+    }
+}
+namespace Shared.Services.Hybrid {
+    public class HybridCache { public static HybridCache Get() => new(); public bool TryGetValue<T>(string key, out T value) { value = default; return false; } public void Set<T>(string key, T value, TimeSpan time) {} }
+}
+namespace GStreamer {
+    public static class ModInit { public static Conf conf = new(); }
+    public class Conf { public Dictionary<string, Conf> conf_uids; public bool hdr_to_sdr, transcodeAVI, transcodeVP8, transcodeH264, transcodeH265, transcodeAV1, transcodeVP9; public int maxTasks, inactiveMinutes = 60; public string[] trusted_origins; }
+}
+namespace GStreamer.Models {
+    public enum VideoTransfer { Pq, Hlg }
+    public class Track { public string Type, Codec; public bool IsHdr; public VideoTransfer VideoTransfer; }
+    public class ProbeInfo { public List<Track> Tracks = new() {new Track {Type="audio"}}; public Track Video; public bool IsAVI, IsMatroskaOrWebM=true, IsH264=true, IsH265, IsAV1, IsVP9, IsVP8; public string ContainerCapsName, ContainerName, VideoCapsName; public long DurationNs; }
+    public class CueTimeline {}
+}
+namespace GStreamer.Services {
+    public static class GSProbe { public static Task<GStreamer.Models.ProbeInfo> Get(string url) => Task.FromResult(new GStreamer.Models.ProbeInfo()); }
+    public static class HdrToneMappingBackend { public static bool IsAvailable = true; public static string UnavailableError = "hdr"; }
+    public static class MatroskaCueReader { public static Task<GStreamer.Models.CueTimeline> Read(string url, long? length, long duration) => Task.FromResult<GStreamer.Models.CueTimeline>(null); }
+    public class GStask {
+        public readonly ulong id; public readonly string user_uid, origin; public readonly int Audio; public readonly GStask Sibling;
+        public volatile bool IsDead, IsFrozen; public int Disposed; public DateTime lastActive = DateTime.UtcNow, lastSegment = DateTime.MinValue;
+        public GStask(GStreamer.Models.ProbeInfo p, GStreamer.Conf c, string s, string origin, ulong id, string uid, int a, long? l, GStreamer.Models.CueTimeline cue) { this.origin = origin; this.id = id; user_uid = uid; Audio = a; }
+        public GStask(GStask other, ulong id, int a) : this(null, null, null, other.origin, id, other.user_uid, a, null, null) { Sibling = other; }
+        public void UpdateLastActive() { lastActive = DateTime.UtcNow; }
+        public void UpdateLastSegment() { lastSegment = lastActive = DateTime.UtcNow; }
+        public void CancelSegmentPrefetch() {}
+        public void Dispose() { IsDead = true; Interlocked.Increment(ref Disposed); }
+        public void Frozen() { IsFrozen = true; }
+    }
+}

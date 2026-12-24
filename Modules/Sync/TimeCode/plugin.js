@@ -51,6 +51,7 @@
                              // <video> is already torn down by the time the 'destroy' event fires)
       this._lastLaunch = { id: null, t: 0 }; // debounce auto-resume so closing the player doesn't re-launch
       this._currentCard = null; // the card currently open (set on 'full' complite) — for stream capture
+      this._playCard = null; // the title resume() plays without its page
     }
     _createClass(Timecode, [{
       key: "init",
@@ -67,6 +68,7 @@
         Lampa.Listener.follow('full', function(e) {
           if (e.type == 'complite') {
             _this._currentCard = (e.data && e.data.movie) || _this._currentCard; // remember the open card
+            _this._playCard = null; // a page is open: what plays from now on is its title (resume() sets its own)
             // NOTE: no restoreAll here — positions are already loaded at startup; re-fetching ALL positions
             // on every card open added latency to opening cards / listing sources. autoResume reads the
             // already-populated local file_view.
@@ -87,8 +89,9 @@
               // /ts/ 'create' the episode playlist may not be attached yet, but it is by the gst 'start'.
               if (url.indexOf('/gst/') !== -1) url = (pd && pd.url_orig) || '';
               if (!url || url.indexOf('/gst/') !== -1) return; // still no stable link -> skip
-              var mv = _this._currentCard || ((Lampa.Storage.get('activity', {}) || {}).movie) || {};
+              var mv = (pd.card && pd.card.id && pd.card) || _this._currentCard || ((Lampa.Storage.get('activity', {}) || {}).movie) || {};
               if (!mv.id) return;
+              if (_this._playCard && _this._playCard.id !== mv.id) _this._playCard = null; // another title since
 
               // Prefer the play data's native hash (correct series episode); fall back to a card+episode hash
               // so a torrent — whose play data carries no timeline at 'create' — still gets a stable, per-
@@ -190,6 +193,13 @@
             _this.finishIfWatched();
             _this._playHash = null;
             _this._lastGood = null;
+            // Lampa fires this between two episodes too: the title goes only when the player is really closed
+            var was = _this._playCard;
+            if (was) setTimeout(function() {
+              if (_this._playCard !== was || document.querySelector('body > .player')) return;
+              _this._playCard = null;
+              if (_this._currentCard === was) _this._currentCard = null;
+            }, 1500);
           });
         }
 
@@ -203,6 +213,14 @@
         // device uid. We deliberately do NOT use Lampa's volatile 'account' object (empty until login /
         // cleared when account_use=false) — that was the root cause of save-under-uid / restore-under-email.
         return Lampa.Storage.get('la_token', '') || Lampa.Storage.get('lampac_unic_id', '');
+      }
+    }, {
+      key: "cardNow",
+      value: function cardNow() {
+        // The title the positions belong to: the one started without its page (resume), else the open page's.
+        if (this._playCard) return this._playCard;
+        var activity = Lampa.Storage.get('activity', {}) || {};
+        return activity.movie || activity.card || { id: 0 };
       }
     }, {
       key: "filename",
@@ -226,8 +244,10 @@
 
           // Native EpisodeParser (app.min.js:14393-14450) keys BOTH the classification and the hash_string on
           // number_of_seasons — NOT on a broad serial guess. Mirror it exactly so our key equals native's.
-          var isSerial = !!card.number_of_seasons;
-          if (!isSerial) return ot ? Lampa.Utils.hash(ot) : null; // movie / lightweight card -> title hash
+          // Native always has the page's full card; a row's card (resume plays without the page) may come without
+          // the number, and a series then got one key for all its episodes: an air date or a series' name tells it too.
+          var isSerial = !!(card.number_of_seasons || card.first_air_date || card.original_name);
+          if (!isSerial) return ot ? Lampa.Utils.hash(ot) : null; // movie -> title hash
 
           var se = this.parseEpisode(streamUrl);
           if (!se) return null;
@@ -398,8 +418,7 @@
         if (profile_id !== '') url = Lampa.Utils.addUrlComponent(url, 'profile_id=' + profile_id);
 
         if (!skipCard) {
-          var activity = Lampa.Storage.get('activity', {}) || {};
-          var card = activity.movie || activity.card || { id: 0 };
+          var card = this.cardNow();
           var card_id = (card.id || 0) + '_' + (card.name ? 'tv' : 'movie');
           url = Lampa.Utils.addUrlComponent(url, 'card_id=' + encodeURIComponent(card_id));
         }
@@ -575,53 +594,117 @@
           console.log('LAMPAC', 'continue auto-resume PLAY card=' + movie.id, 'time=' + (road && road.time), 'hash=' + hash, 'url=' + String(saved.url).slice(0, 60));
 
           var _self = this;
-          setTimeout(function() {
-            try {
-              // Build the playlist: SERIES -> the whole captured episode chain (switch / auto-advance), each
-              // item with its OWN per-episode timeline; MOVIE / single -> just this item.
-              var list, startItem = null;
-              if (saved.playlist && saved.playlist.length > 1) {
-                // Which episode are we resuming? Match by the torrent file index (most reliable), else by url.
-                var savedIndex = (String(saved.url).match(/[?&]index=(\d+)/) || [])[1];
-                list = saved.playlist.map(function(p) {
-                  // Carry the enriched fields (episode name, season/episode, subtitle, thumbnail) so the
-                  // playlist looks like the native one, not raw torrent filenames; a chain stored without
-                  // season/episode gets them from its file names.
-                  var item = _self.chainItem(p);
-                  var pIndex = (String(p.url).match(/[?&]index=(\d+)/) || [])[1];
-                  var isStart = (savedIndex && pIndex === savedIndex) || p.url === saved.url;
-                  var ih = _self.playHash(movie, p.url);
-                  // Resumed episode keeps the SAVED position; others get their own per-episode timeline.
-                  var useHash = isStart ? hash : ih;
-                  if (useHash) item.timeline = Lampa.Timeline.view(useHash);
-                  // Play the item that IS the episode we're resuming, so its url is IN the playlist — otherwise
-                  // Lampa can't locate the position and the "next episode" advance points at the wrong file.
-                  if (isStart) startItem = item;
-                  return item;
-                });
-                if (!startItem) startItem = list[0];
-              } else {
-                startItem = { title: saved.title || movie.title, url: saved.url };
-                // ALWAYS attach a timeline under our hash so Lampa seeks to the saved second and keeps tracking.
-                if (hash) startItem.timeline = road || Lampa.Timeline.view(hash);
-                list = [startItem];
-              }
-
-              // CRITICAL: attach the playlist to the play data BEFORE play(). Lampa's launch does
-              // `data.playlist ? set(data.playlist) : set(PlayerPlaylist.get())`; with no prior playlist,
-              // PlayerPlaylist.get() is undefined and .forEach() throws. Attaching the playlist avoids it.
-              // Play a COPY: startItem is in list, so startItem.playlist = list is a cycle, and Lampa on macOS
-              // (every launch) and the Android external player JSON.stringify data.playlist -> TypeError, nothing
-              // plays. Lampa finds the position by url, so the copy resumes the same episode.
-              var playItem = {};
-              for (var pk in startItem) playItem[pk] = startItem[pk];
-              playItem.playlist = list;
-              Lampa.Player.play(playItem);
-              Lampa.Player.playlist(list);
-              console.log('LAMPAC', 'auto-resume launched', 'episodes=' + list.length, 'startUrl=' + String(startItem.url).slice(0, 55));
-            } catch (e) { console.log('LAMPAC', 'auto-resume play error', e && e.message); }
-          }, 900);
+          setTimeout(function() { _self.playSaved(movie, saved, hash); }, 900);
         } catch (e) {}
+      }
+    }, {
+      key: "savedFor",
+      value: function savedFor(movie, want) {
+        // What continues this title: the captured stream and its timeline hash, or null.
+        // want { link, index, files: [{ i, h }] } — the file the title's memory names (movixio-ui, src/watch.js: the
+        // next episode when the last one is finished, another device's choice): played from here when it is in the
+        // captured torrent.
+        try {
+          if (!movie || !movie.id) return null;
+          var saved = Lampa.Storage.cache('lampac_resume_play', 5000, {})[movie.id];
+          if (!saved || !saved.url) return null;
+          if (!want) {
+            var hash = saved.hash || this.playHash(movie, saved.url);
+            var road = hash ? Lampa.Timeline.view(hash) : null;
+            return road && road.percent >= 90 ? null : { saved: saved, hash: hash, road: road };
+          }
+          var link = String(saved.link || (String(saved.url).match(/[?&]link=([^&]+)/) || [])[1] || '').toLowerCase();
+          if (!link || link !== String(want.link || '').toLowerCase()) return null;
+          var chain = saved.playlist && saved.playlist.length > 1 ? saved.playlist : [{ title: saved.title, url: saved.url }];
+          for (var i = 0; i < chain.length; i++) {
+            if ((String(chain[i].url).match(/[?&]index=(\d+)/) || [])[1] !== String(want.index)) continue;
+            var h = '';
+            (want.files || []).forEach(function(f) { if (String(f.i) === String(want.index)) h = f.h; });
+            h = h || this.playHash(movie, chain[i].url);
+            var copy = {};
+            for (var k in saved) copy[k] = saved[k];
+            copy.url = chain[i].url;
+            copy.title = chain[i].title || saved.title;
+            return { saved: copy, hash: h, road: h ? Lampa.Timeline.view(h) : null };
+          }
+        } catch (e) {}
+        return null;
+      }
+    }, {
+      key: "resume",
+      value: function resume(movie, want, back) {
+        // «Продолжить» outside the title's page: the player opens at once, at the saved second. false: nothing of this
+        // title was captured here (the caller opens it its own way). back: the controller the closed player returns to.
+        var found = this.savedFor(movie, want);
+        if (!found) return false;
+        // no page of this title is open: the card the positions and the captured stream belong to
+        this._currentCard = movie;
+        this._playCard = movie;
+        this._playHash = found.hash;
+        this._lastSave = 0;
+        this._lastLaunch = { id: movie.id, t: Date.now() };
+        console.log('LAMPAC', 'continue PLAY card=' + movie.id, 'time=' + (found.road && found.road.time), 'url=' + String(found.saved.url).slice(0, 60));
+        try { Lampa.Favorite.add('history', movie, 100); } catch (e) {} // as Lampa's own start of a torrent does
+        if (!this.playSaved(movie, found.saved, found.hash, want && want.files)) return false;
+        if (back) try { Lampa.Player.callback(function() { Lampa.Controller.toggle(back); }); } catch (e) {}
+        return true;
+      }
+    }, {
+      key: "playSaved",
+      value: function playSaved(movie, saved, hash, files) {
+        var _self = this;
+        try {
+          // Build the playlist: SERIES -> the whole captured episode chain (switch / auto-advance), each
+          // item with its OWN per-episode timeline; MOVIE / single -> just this item.
+          var list, startItem = null;
+          var known = {}; // file index -> the timeline hash Lampa gave that file
+          var slim = {}; // the title without its lists (cast, seasons…): the external players get the playlist as JSON
+          for (var mk in movie) if (movie[mk] === null || typeof movie[mk] !== 'object') slim[mk] = movie[mk];
+          (files || []).forEach(function(f) { if (f && f.h) known[f.i] = f.h; });
+          if (saved.playlist && saved.playlist.length > 1) {
+            // Which episode are we resuming? Match by the torrent file index (most reliable), else by url.
+            var savedIndex = (String(saved.url).match(/[?&]index=(\d+)/) || [])[1];
+            list = saved.playlist.map(function(p) {
+              // Carry the enriched fields (episode name, season/episode, subtitle, thumbnail) so the
+              // playlist looks like the native one, not raw torrent filenames; a chain stored without
+              // season/episode gets them from its file names.
+              var item = _self.chainItem(p);
+              var pIndex = (String(p.url).match(/[?&]index=(\d+)/) || [])[1];
+              var isStart = (savedIndex && pIndex === savedIndex) || p.url === saved.url;
+              var ih = known[pIndex] || _self.playHash(movie, p.url);
+              // Resumed episode keeps the SAVED position; others get their own per-episode timeline.
+              var useHash = isStart ? hash : ih;
+              if (useHash) item.timeline = Lampa.Timeline.view(useHash);
+              item.card = slim; // the next episode is played from its item: whose it is must be in it
+              // Play the item that IS the episode we're resuming, so its url is IN the playlist — otherwise
+              // Lampa can't locate the position and the "next episode" advance points at the wrong file.
+              if (isStart) startItem = item;
+              return item;
+            });
+            if (!startItem) startItem = list[0];
+          } else {
+            startItem = { title: saved.title || movie.title, url: saved.url };
+            // ALWAYS attach a timeline under our hash so Lampa seeks to the saved second and keeps tracking.
+            if (hash) startItem.timeline = Lampa.Timeline.view(hash);
+            list = [startItem];
+          }
+
+          // CRITICAL: attach the playlist to the play data BEFORE play(). Lampa's launch does
+          // `data.playlist ? set(data.playlist) : set(PlayerPlaylist.get())`; with no prior playlist,
+          // PlayerPlaylist.get() is undefined and .forEach() throws. Attaching the playlist avoids it.
+          // Play a COPY: startItem is in list, so startItem.playlist = list is a cycle, and Lampa on macOS
+          // (every launch) and the Android external player JSON.stringify data.playlist -> TypeError, nothing
+          // plays. Lampa finds the position by url, so the copy resumes the same episode.
+          var playItem = {};
+          for (var pk in startItem) playItem[pk] = startItem[pk];
+          playItem.playlist = list;
+          playItem.card = movie; // the page of this title may not be open: the player asks the play data first
+          Lampa.Player.play(playItem);
+          Lampa.Player.playlist(list);
+          console.log('LAMPAC', 'auto-resume launched', 'episodes=' + list.length, 'startUrl=' + String(startItem.url).slice(0, 55));
+          return true;
+        } catch (e) { console.log('LAMPAC', 'auto-resume play error', e && e.message); }
+        return false;
       }
     }, {
       key: "finishIfWatched",
@@ -637,8 +720,7 @@
         var nearEnd = dur > 180 && (dur - tm) < 90 && (road.percent || 0) >= 90;
         if (!nearEnd) return;
 
-        var activity = Lampa.Storage.get('activity', {}) || {};
-        var card = (activity.movie || activity.card) || {};
+        var card = this.cardNow();
 
         var isSerial = !!(card.number_of_seasons || card.name || card.original_name || card.seasons ||
                           card.episodes || card.first_air_date || card.number_of_episodes || card.source === 'tv');
@@ -692,6 +774,17 @@
     if (Lampa.Timeline.listener) {
       var code = new Timecode();
       code.init();
+      // «Продолжить» wherever it is pressed (movixio-ui): the player from the saved second, no title page before it
+      window.lampac_resume = {
+        // where it stands: { time, duration, season, episode }, or null (nothing captured, or watched to the end)
+        find: function(movie, want) {
+          var f = code.savedFor(movie, want);
+          if (!f) return null;
+          var se = movie.name || movie.number_of_seasons ? code.chainItem({ url: f.saved.url, title: f.saved.title }) : {};
+          return { time: (f.road && f.road.time) || 0, duration: (f.road && f.road.duration) || 0, season: se.season || 0, episode: se.episode || 0 };
+        },
+        play: function(movie, want, back) { return code.resume(movie, want, back); }
+      };
     }
   }
   if (!window.lampac_timecode_plugin) startPlugin();
@@ -823,8 +916,10 @@
     try {
       var pd = (Lampa.Player.playdata && Lampa.Player.playdata()) || {};
       var act = (Lampa.Activity.active && Lampa.Activity.active()) || {};
-      var card = act.movie || (pd.card) || {};
-      var imdb = card.imdb_id || (pd.card && pd.card.imdb_id);
+      // what plays first: «Продолжить» starts a title without its page, another one may be open under it
+      var page = act.movie || {};
+      var card = pd.card && pd.card.id ? pd.card : page;
+      var imdb = card.imdb_id || (page.id === card.id && page.imdb_id);
       // TMDB id: Lampa's own cards (tmdb / cub) carry it as `id`; other catalogues have ids of their own
       var tmdb = (!card.source || card.source === 'tmdb' || card.source === 'cub') && /^\d+$/.test(String(card.id || '')) ? card.id : '';
       if (!imdb && !tmdb) { console.log('LAMPAC', 'introdb skip: no imdb_id/tmdb id'); return; }

@@ -1,0 +1,51 @@
+using GStreamer.Services;
+
+// The streams of one viewer: the sound changed quickly, there and back, answers out of order.
+const string Film = "http://127.0.0.1:9118/ts/stream/film.mkv?link=x", Next = "http://127.0.0.1:9118/ts/stream/next.mkv?link=y";
+int bad = 0;
+void Ok(string name, bool ok) { if (!ok) bad++; Console.WriteLine((ok ? "ok   " : "FAIL ") + name); }
+async Task<GStask> Add(string url, string uid, int audio) { var r = await GService.GetOrAdd(url, uid, audio); return r.task ?? throw new Exception(r.error); }
+
+var first = await Add(Film, "u", 0); first.UpdateLastSegment();
+int asked = Shared.Services.Http.Asked;
+var second = await Add(Film, "u", 1);
+Ok("another sound: the stream on the screen stays", !first.IsDead && GService.Get(first.id) == first);
+Ok("... and is made from what is known, the file is not asked again", second.Sibling == first && Shared.Services.Http.Asked == asked);
+var third = await Add(Film, "u", 2); await Task.Delay(50);
+Ok("a third choice: the wanted one and the watched one stay", !third.IsDead && !first.IsDead);
+Ok("... the one nobody has watched goes", second.IsDead && second.Disposed == 1 && await GService.GetOrRebuild(second.id) == null);
+var back = await Add(Film, "u", 0);
+Ok("back to the stream that still plays: the same one", back == first && !third.IsDead);
+
+// the answer to an outdated choice comes last
+var gate = new TaskCompletionSource(); GService.Forget();
+var watched = await Add(Film, "v", 0); watched.UpdateLastSegment();
+Shared.Services.Http.Wait = url => url.Contains("link=y") ? gate.Task : Task.CompletedTask;
+var slow = GService.GetOrAdd(Next, "v", 0); var chosen = await Add(Film, "v", 1); gate.SetResult(); var late = await slow; Shared.Services.Http.Wait = null; await Task.Delay(50);
+Ok("a late answer does not remove what was chosen after it", !chosen.IsDead && !watched.IsDead && GService.Get(chosen.id) == chosen);
+Ok("... it is told that it came too late", late.task == null && late.error == "superseded");
+
+// the chosen stream is lost and asked for again while another one lives
+chosen.Dispose(); var again = await GService.GetOrRebuild(chosen.id);
+Ok("the chosen stream is made again next to another one", again != null && again != chosen && again.Audio == 1 && !watched.IsDead);
+
+// the player closed, the same stream opened again at once
+GService.ReleaseDelay = TimeSpan.FromMilliseconds(150); GService.Forget();
+var a = await Add(Film, "w", 0); await Task.Delay(20); GService.Release(a.id); await Task.Delay(20); var same = await Add(Film, "w", 0); await Task.Delay(300);
+Ok("closed and opened again: the stream stays", same == a && !a.IsDead);
+var b = await Add(Film, "w", 1); var other = await Add(Film, "z", 0); await Task.Delay(20); GService.Release(b.id); await Task.Delay(350);
+Ok("closed: both sounds of the film go", a.IsDead && b.IsDead);
+Ok("... another viewer's stream does not", !other.IsDead);
+
+// two films of one address (two tabs)
+GService.Forget(); var tab1 = await Add(Film, "t", 0); tab1.UpdateLastSegment(); var tab2 = await Add(Next, "t", 0); tab2.UpdateLastSegment();
+Ok("two tabs live side by side", !tab1.IsDead && !tab2.IsDead);
+
+// the server's own limit
+GStreamer.ModInit.conf.maxTasks = 3; GService.Forget();
+var x0 = await Add(Film, "x", 0); x0.UpdateLastSegment(); await Task.Delay(20); var x1 = await Add(Film, "x", 1); await Task.Delay(20); var y0 = await Add(Film, "y", 0); await Task.Delay(20); var q0 = await Add(Film, "q", 0); await Task.Delay(50);
+Ok("over the limit: a stream kept for the way back goes first", x0.IsDead && !x1.IsDead && !y0.IsDead && !q0.IsDead);
+GStreamer.ModInit.conf.maxTasks = 0;
+
+Console.WriteLine(bad == 0 ? "stream checks passed" : bad + " FAILED");
+Environment.Exit(bad == 0 ? 0 : 1);

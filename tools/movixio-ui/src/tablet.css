@@ -636,7 +636,8 @@ body.mxu.mxu-phone.mxu-tablet .full-start-new__buttons > .full-start__button > s
   border-radius: 27px;
 }
 
-body.mxu.mxu-phone.mxu-tablet .full-start-new__buttons > .full-start__button.button--play {
+body.mxu.mxu-phone.mxu-tablet .full-start-new__buttons > .full-start__button.button--play,
+body.mxu.mxu-phone.mxu-tablet .full-start-new__buttons > .full-start__button.button--mx-resume {
   flex: 0 0 auto;
   min-width: 260px;
   height: 54px;
