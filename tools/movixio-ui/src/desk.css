@@ -127,13 +127,11 @@ body.mxu.mxu-desk .scroll__body.mvx-hero-list {
   display: flow-root;
 }
 
-/* the wheel's glide (movixio-ui.js deskGlideTo): the list's own transform transition, run by the compositor; each notch
-   retargets it from where it is (a strong ease-out: it answers at once, settles softly). Lampa's «notransition»
-   flick on every move must not cut it. A clear shield over the list takes the pointer meanwhile: the posters passing
+/* the wheel's glide is an animation (glideTo in movixio-ui.js), the list's own transition waits for the keys. The posters
    under a resting pointer no longer re-hover (each did a focus, a ring, a row's arrows). A shield, not pointer-events
    on the list: that one is inherited, so turning it on and off restyled every element of the page */
 body.mxu.mxu-desk .scroll.mvx-glide > .scroll__content > .scroll__body {
-  transition: transform 0.42s cubic-bezier(0.23, 1, 0.32, 1) !important;
+  transition: none !important;
 }
 
 body.mxu.mxu-desk .activity__body > div:not(.mxu-ft-page) > .scroll {
@@ -234,9 +232,6 @@ body.mxu.mxu-desk .card__vote {
   font-size: 12px !important;
   line-height: 1 !important;
   border-radius: 7px !important;
-  background: rgba(9, 8, 13, 0.74);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
 }
 
 body.mxu.mxu-desk .card__quality {
@@ -275,6 +270,7 @@ body.mxu.mxu-desk .items-line__more {
 /* the pointer: the poster rises a little, its edge lights up; the keys keep the white ring (mxu-kbd) */
 body.mxu.mxu-desk .card {
   transition: transform 200ms var(--mvx-ease);
+  will-change: auto; /* Lampa keeps a layer for each of hundreds of posters: twice the unfinished frames while scrolling */
 }
 
 body.mxu.mxu-desk .card .card__view::after {

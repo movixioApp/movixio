@@ -581,7 +581,7 @@ body.mxu.mxu-pc:not(.mxu-kbd) .mxu-pc-arr.is-off.is-late {
 }
 
 /* the settings' sections go with the wheel (a TV's remote moves the list by itself) */
-/* the wheel in a window (pcLayerWheel): each turn sends the list on from where it is */
+/* a list in a window goes after the keys (the wheel has its own glide: pcLayerWheel, .mxu-glide) */
 body.mxu.mxu-pc .settings .scroll__body:not(.notransition),
 body.mxu.mxu-pc .selectbox .scroll__body:not(.notransition),
 body.mxu.mxu-pc .modal .scroll__body:not(.notransition),
@@ -710,16 +710,20 @@ body.mxu.mxu-tv.mxu-pc:not(.mxu-kbd) .mxu-ft-page.mxu-ft-lifted .full-start-new_
   opacity: 1;
 }
 
-/* the wheel's glide: quicker than a step of the remote, the same for the page, its backdrop, its gradients and the
-   tabs (the tabs that stay at the top go down as much as the page goes up: they stand still) */
+/* the wheel's glide (glideTo in movixio-ui.js) moves the page, its backdrop, its gradients and the tabs together (the tabs
+   that stay at the top go down as much as the page goes up: they stand still); the transitions are the remote's */
+body.mxu.mxu-pc .mxu-glide .scroll__body {
+  transition: none !important;
+}
+
 body.mxu.mxu-tv.mxu-pc .mxu-ft-page.mxu-ft-wheel > .scroll > .scroll__content,
 body.mxu.mxu-tv.mxu-pc .mxu-ft-page.mxu-ft-wheel > .mxu-ft-shade,
 body.mxu.mxu-tv.mxu-pc .mxu-ft-page.mxu-ft-wheel .mxu-ft-tabs {
-  transition: transform 180ms var(--mxu-ease);
+  transition: none;
 }
 
 body.mxu.mxu-tv.mxu-pc .mxu-ft-page.mxu-ft-wheel > .full-start__background {
-  transition: opacity 400ms var(--mxu-ease), transform 180ms var(--mxu-ease);
+  transition: opacity 400ms var(--mxu-ease);
 }
 
 /* room for «Назад» above the year */

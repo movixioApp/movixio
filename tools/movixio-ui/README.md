@@ -123,6 +123,11 @@ The hero gets ‹ dots › (a click turns it; the pointer on its buttons holds i
 its field takes the keys at once (one column: «Недавние» and the genres, then the sources and the results). No
 clock. Lampa's page is in quirks mode, where a bare `:hover` matches links only: hover rules name their element.
 
+The scrolling (`glideTo`): each notch sends the list on from where it is at the speed it has (a critically damped
+spring, run by the compositor), so a quick turn of the wheel is one movement; a CSS transition begun again at every
+notch goes in jerks. No `backdrop-filter` inside a poster, whatever the look: a page holds hundreds of them, and each
+blur is worked out at every frame (the rating's plate alone took over half of an RX 6700 XT at 3440×1300, 180 Hz).
+
 A computer's own look (the canvas «Movixio — концепт для ПК»; on by default, Lampa's interface settings: «Новый вид
 для ПК» off brings the rail look above back). Body class `mxu-desk` over `mxu-tv mxu-pc`; `src/desk.css` lays out
 Lampa's pages: no rail (it is a drawer for the keys only), the pages under a 72 px top bar, posters with their names,

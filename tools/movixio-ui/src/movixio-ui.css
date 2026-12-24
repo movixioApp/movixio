@@ -193,6 +193,27 @@ body.mxu .card__vote {
   border-radius: 0.8em;
 }
 
+/* a poster's marks are plain plates, never glass: a page holds hundreds of posters, and a blur under each mark is worked
+   out anew at every frame of scrolling (over half of a good video card at 3440x1300, a quarter without; Lampa's glass
+   puts it back on a phone, so it is said aloud) */
+body.mxu .card .card__vote,
+body.mxu .card .card__marker,
+body.mxu .card .card__icons-inner,
+body.mxu .card .card-watched {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+body.mxu .card .card__vote {
+  background: rgba(9, 8, 13, 0.8) !important;
+}
+
+body.mxu.glass--style .card .card__marker,
+body.mxu.glass--style .card .card__icons-inner,
+body.mxu.glass--style .card .card-watched {
+  background-color: rgba(9, 8, 13, 0.8) !important;
+}
+
 body.mxu .card__quality {
   left: 0.6em;
   background: rgba(9, 8, 13, 0.72);

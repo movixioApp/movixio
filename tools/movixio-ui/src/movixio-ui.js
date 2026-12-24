@@ -2946,11 +2946,22 @@
       if (at <= 0) return;
       to = Math.max(0, at + dy);
     }
-    // the wheel's quicker glide while it turns (pc.css), the same for every part that moves
+    // the wheel's own glide, the same for every part that moves (their transitions wait: pc.css, .mxu-ft-wheel)
+    var content = ft.page.querySelector('.scroll__content');
+    var from = ft.page.classList.contains('mxu-ft-wheel') || !content ? at : movedBy(content);
     ft.page.classList.add('mxu-ft-wheel');
-    clearTimeout(ft.wheelT);
-    ft.wheelT = setTimeout(function () { ft.page.classList.remove('mxu-ft-wheel'); }, 400);
     ftLift(ft, to);
+    var ms = 0;
+    if (content && ft.tabsEl) {
+      var stick = ftStick(ft);
+      var parts = [[content, moveY], [ft.tabsEl, function (y) { return moveY(-Math.max(0, y - stick)); }]];
+      each(ft.page.children, function (k) {
+        if (k === ft.shade || k.classList.contains('full-start__background')) parts.push([k, moveY]);
+      });
+      ms = glideTo(ft.page, ft.lift, function () { return from; }, parts);
+    }
+    clearTimeout(ft.wheelT);
+    ft.wheelT = setTimeout(function () { ft.page.classList.remove('mxu-ft-wheel'); }, ms + 40);
   }
 
   /** A computer's window got another size: the page keeps the tabs at the top if they were there, else its slide. */
@@ -6173,6 +6184,93 @@
     return e.shiftKey && !dx ? { x: dy, y: 0 } : { x: dx, y: dy };
   }
 
+  // The wheel's glide: a spring that comes to rest without swinging. A notch while it still runs only moves its end, and
+  // the speed goes on from what it is: a transition begun anew at each notch (as it was) shot off, crept to its end for
+  // 0.4 s and shot off again, the page came after the wheel in jerks. The way is worked out here once a notch and given
+  // to the browser as an animation: it runs on the compositor, whatever the page is busy with (rows coming in).
+  var GLIDE_K = 0.031; // 1/ms: half of the way in 55 ms, nine tenths in 125
+
+  function glideAt(g, t) {
+    var fade = Math.exp(-GLIDE_K * t);
+    var b = g.v + GLIDE_K * g.d;
+    return { d: (g.d + b * t) * fade, v: (b - GLIDE_K * (g.d + b * t)) * fade };
+  }
+
+  /** `own` (whose glide it is) goes to `to`; from: where it stands, asked when it stands. parts: [the element, y -> its
+   *  transform]; their styles are at `to` already. How long it takes, ms; 0: this browser cannot, it is there at once. */
+  function glideTo(own, to, from, parts) {
+    var clock = document.timeline;
+    if (!clock || !parts[0][0].animate || reducedMotion()) return 0;
+    var now = clock.currentTime;
+    var was = own.__mxGlide;
+    var g = { to: to, d: 0, v: 0, at: now, ms: 0, runs: [] };
+    if (was && now - was.at < was.ms) {
+      var s = glideAt(was, Math.max(0, now - was.at));
+      g.d = was.to + s.d - to;
+      g.v = s.v;
+    } else {
+      g.at = now = Math.max(now, performance.now() - 8); // the clock of a page at rest may stand
+      g.d = from() - to;
+    }
+    if (was) each(was.runs, function (a) { a.cancel(); });
+    own.__mxGlide = null;
+    if (Math.abs(g.d) < 0.5 && Math.abs(g.v) < 0.02) return 0;
+    var ways = [];
+    var t = 0;
+    for (;;) {
+      var d = glideAt(g, t).d;
+      if ((t > 60 && Math.abs(d) < 0.4) || t > 1200) break;
+      ways.push(to + d);
+      t += 8;
+    }
+    ways.push(to);
+    g.ms = t;
+    each(parts, function (p) {
+      var a = p[0].animate(ways.map(function (y) { return { transform: p[1](y) }; }), { duration: t, fill: 'backwards' });
+      a.startTime = now; // not «when it is ready»: that is a frame or two of standing still at every notch
+      g.runs.push(a);
+    });
+    own.__mxGlide = g;
+    return t;
+  }
+
+  function moveY(y) {
+    return 'translate3d(0,' + (-y) + 'px,0)';
+  }
+
+  function moveX(x) {
+    return 'translate3d(' + (-x) + 'px,0,0)';
+  }
+
+  /** Where an element is on the screen now, its running transition too. */
+  function movedBy(el, aside) {
+    var m = getComputedStyle(el).transform.match(/^matrix(3d)?\((.+)\)$/);
+    if (!m) return 0;
+    var n = m[2].split(',');
+    return -parseFloat(n[m[1] ? (aside ? 12 : 13) : (aside ? 4 : 5)]) || 0;
+  }
+
+  function boxBody(box) {
+    try { return box.Scroll.body(true); } catch (e) { return null; }
+  }
+
+  /** A list of Lampa's goes by px with the wheel's glide. */
+  function boxWheel(box, px) {
+    var body = boxBody(box);
+    if (!body || !body.style) {
+      box.Scroll.wheel(px);
+      return;
+    }
+    var aside = box.classList.contains('scroll--horizontal');
+    var running = box.__mxGlide && box.classList.contains('mxu-glide');
+    var from = running ? 0 : movedBy(body, aside);
+    box.classList.add('mxu-glide');
+    box.Scroll.wheel(px);
+    var ms = glideTo(box, -(box.Scroll.vieport().position || 0), function () { return from; }, [[body, aside ? moveX : moveY]]);
+    clearTimeout(box.__mxGlideT);
+    box.__mxGlideT = setTimeout(function () { box.classList.remove('mxu-glide'); }, ms + 40);
+  }
+
   /** The wheel in a window (the settings, a picker, a notice, the extensions, the menu): its list goes as far as the
    *  wheel was turned. Lampa's own went one step at most five times a second, however fast the wheel, and in a notice
    *  walked its buttons instead. */
@@ -6194,7 +6292,7 @@
     if (!box || !box.Scroll) return;
     pcStop(e);
     var px = aside ? turn.x : turn.y;
-    box.Scroll.wheel(Math.max(-600, Math.min(600, px)));
+    boxWheel(box, Math.max(-600, Math.min(600, px)));
   }
 
   /** The wheel. Lampa's own: the left half of the screen walks the rows, the right half the row's cards, a sideways
@@ -6246,7 +6344,7 @@
       if (!sc || !sc.Scroll) return;
       pcStop(e);
       if (desk) deskRest(true); // the results go from under an open preview
-      sc.Scroll.wheel(Math.max(-400, Math.min(400, dy * 1.5)));
+      boxWheel(sc, Math.max(-400, Math.min(400, dy * 1.5)));
       return;
     }
     if (ft) {
@@ -6259,7 +6357,7 @@
       var col = t.closest('.explorer__left .scroll');
       if (col && col.Scroll && typeof col.Scroll.isFilled === 'function' && col.Scroll.isFilled()) {
         pcStop(e);
-        col.Scroll.wheel(Math.max(-400, Math.min(400, dy)));
+        boxWheel(col, Math.max(-400, Math.min(400, dy)));
         return;
       }
       // the desk look: the page glides with the wheel (not a row a notch)
@@ -6598,29 +6696,43 @@
   }
 
   /** No video card behind the page (a remote desktop, a virtual machine, a driver that is not there): the processor draws
-   *  it, and a blurred plate costs it a tenth of a second a frame. Glass is off there by itself. Asking takes the
-   *  browser a while: the answer is kept for the next start and asked again later, off the start's way. */
+   *  it, and a blurred plate costs it a tenth of a second a frame. Glass is off there by itself. */
   function deskSoft() {
     try {
-      return localStorage.getItem('mxu_soft') === '1';
+      return /^1/.test(localStorage.getItem('mxu_soft') || '');
     } catch (e) {
       return false;
     }
   }
 
+  /** Asked once in two weeks and in a worker: a WebGL context waits for the video card, 13 ms when it is idle and half a
+   *  second when it is busy, and the page would wait too. «0 20811»: the answer and its day. */
   function deskSoftAsk() {
-    var soft = true;
-    var gl = document.createElement('canvas').getContext('webgl');
-    if (gl) {
-      var ext = gl.getExtension('WEBGL_debug_renderer_info');
-      soft = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
-      var gone = gl.getExtension('WEBGL_lose_context');
-      if (gone) gone.loseContext();
-    }
-    if (soft === deskSoft()) return;
-    localStorage.setItem('mxu_soft', soft ? '1' : '0');
-    deskClasses();
-    deskEmit('settings', deskSettings());
+    var day = Math.floor(Date.now() / 864e5);
+    var kept = (localStorage.getItem('mxu_soft') || '').split(' ');
+    if (kept[1] && day - kept[1] < 14) return;
+    if (!window.Worker || !window.OffscreenCanvas) return;
+    var ask = function () {
+      var name = '';
+      try {
+        var gl = new OffscreenCanvas(1, 1).getContext('webgl');
+        var ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
+        name = gl ? String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : 'software';
+      } catch (e) { /* not in a worker here: glass stays */ }
+      self.postMessage(name);
+    };
+    var url = URL.createObjectURL(new Blob(['(' + ask + ')()'], { type: 'text/javascript' }));
+    var worker = new Worker(url);
+    worker.onmessage = safe(function (e) {
+      worker.terminate();
+      URL.revokeObjectURL(url);
+      var soft = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(e.data);
+      var was = deskSoft();
+      localStorage.setItem('mxu_soft', (soft ? '1 ' : '0 ') + day);
+      if (soft === was) return;
+      deskClasses();
+      deskEmit('settings', deskSettings());
+    });
   }
 
   function deskSettings() {
@@ -7418,12 +7530,9 @@
     }
   }
 
-  /** The wheel: the page glides to where the wheel sends it. The glide itself is a CSS transition of the list's
-   *  transform (desk.css, .mvx-glide), so it runs on the compositor: no work per frame here (a glide stepped from
-   *  script made the top bar and the hero redraw every frame and the posters re-hover under a resting pointer — the
-   *  page stuttered on an ordinary computer). Each notch retargets the running transition from where it is. */
-  var DESK_GLIDE_MS = 420;
-
+  /** The wheel: the page glides to where the wheel sends it (glideTo). It runs on the compositor: no work per frame here
+   *  (a glide stepped from script made the top bar and the hero redraw every frame and the posters re-hover under a
+   *  resting pointer — the page stuttered on an ordinary computer). */
   function deskWheel(dy) {
     var sc = deskScrollEl();
     if (!sc) return false;
@@ -7587,6 +7696,8 @@
       deskScrolled(cur);
       return;
     }
+    var body = boxBody(sc);
+    var from = dsc.glide === sc || instant || !body ? cur : movedBy(body); // the keys' step may still run
     if (!instant) deskGlideOn(sc, wheel);
     dsc.own = true;
     try {
@@ -7598,6 +7709,7 @@
     dsc.el = sc;
     dsc.target = at;
     dsc.mine = at;
+    var ms = instant || !body ? 0 : glideTo(sc, at, function () { return from; }, [[body, moveY]]);
     deskScrolled(at);
     var now = Date.now();
     if (instant) {
@@ -7608,13 +7720,19 @@
     // posters a screen or two ahead get drawn while it glides (Lampa's layer reads where the list is now); near the
     // end the next rows come now, not only when it stops (Lampa's main page adds a queued row each time its list
     // stops moving: one glide for a whole turn of the wheel left the end reached and the rows still waiting)
+    // (after a frame: the page answers the wheel first)
     if (now - dsc.seen > 120) {
       dsc.seen = now;
-      deskVisible(sc);
-      deskMore(sc);
+      requestAnimationFrame(function () {
+        setTimeout(safe(function () {
+          if (dsc.glide !== sc) return;
+          deskVisible(sc);
+          deskMore(sc);
+        }), 0);
+      });
     }
     clearTimeout(dsc.endT);
-    dsc.endT = setTimeout(safe(deskGlideEnd), DESK_GLIDE_MS + 60);
+    dsc.endT = setTimeout(safe(deskGlideEnd), ms + 40);
   }
 
   /** A glide starts: the list takes the transition and stops taking the pointer (nothing re-hovers under a resting
