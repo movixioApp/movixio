@@ -21,11 +21,28 @@ right. Lampa's «head» controller is ours on a TV and hands every «go up to th
 the main page, else the controller that was on). The rail is Lampa's menu, always on (`menu_always`, switched on
 once), 192 wide: the mark on top, the canvas's sections («Поиск», Главная, Фильмы, Сериалы, Мультфильмы, Моё,
 Настройки; the one on screen marked), and the profile at the bottom (UserAccount's login or Lampa's profile).
-Open, it is a 480 panel that slides out (the mark turns into the wordmark in its place: one logo) while the page
-steps aside 328 and dims (nothing cut at the panel's edge; the hero stays and stops turning), with the names,
+Open, it has no slab of its own: the page steps aside 328 and sinks into the dark on the left (one gradient sheet; the
+hero stays and stops turning), the mark turns into the wordmark in its place (one logo), the names come out from behind
+their pictures one after another and one soft light glides between the lines. It has
 «Смотреть вместе» (the WatchTogether head button) and «Все разделы» (Lampa's other sections and the notices, as a
 list); → or Назад closes it back to where the remote was. One focus at a time (a white plate for a button, a white ring for a card).
-The title page is the canvas's «Карточка»: the backdrop 1264×800 top right under two gradients (in full
+From a card to its page and back is one movement (`src/tvopen.js`, `window.MxOpen`): a sheet of ours lies between the two
+pages while Lampa builds its own, the rows sink, the picture and the name go from the panel's places to the page's, and
+the page's lines, buttons and rows come up one after another when it is whole; «Back» is the same way in reverse. Only
+for the remote's OK on a card and its «Back», not in Lampa's light mode or with reduced motion; anything else is Lampa's
+own. The page keeps the picture and the line breaks of the name the panel had (`MxOpen.pictured`, `size`, `panel`).
+From the search it is one movement too. Lampa throws the search away before it opens anything, and the page under it was
+seen for a moment. On a TV the search dissolves into the title's picture first, and only then the card hears of its OK
+(`seek`). Everywhere else, and for a person or «Ещё», a copy of the search dissolves over what is opened (`back.js`,
+`dissolve`). «Back» shows that copy while Lampa builds the search anew under it (`toSearch`). A copy in the page must not
+be found by Lampa: it puts its keyboard and the line one types in into every `.simple-keyboard` (`MxBack.mask`).
+A catalogue has no panel: there the list goes as a whole, and the picture is asked for once the remote has rested on a
+card for 0.3 s (`ahead.js`), so it is there at OK.
+A TV left alone shows pictures of the page's titles with the clock, after twenty minutes the clock alone on black
+(`src/tvrest.js`, `window.MxRest`, the kind «Movixio» in Lampa's list of screensavers). Lampa's default there was a film
+in full HD: on a 2 GB box it took most of the processor and the last of the memory for hours, and the app did not answer
+the next key. Who has chosen another kind keeps it; its film is let go when it ends.
+The title page is the canvas's «Карточка»: the backdrop 1422×800 top right under two gradients (in full
 HD where the box has the room) and Lampa's own lines in the canvas's look — «2026 · США, Испания», the title
 (one line from 72 down to 56, a longer one two lines from 56 down to 44), the slogan, the TMDB / IMDb / КП ratings,
 age, status and quality as chips, «1 ч 42 мин · Приключения · Мультфильм» («5 сезонов · 62 серии · … · серии по 56
@@ -157,6 +174,10 @@ exactly the form it will have; a first visit takes them from `src/bones.json`, a
 cards. A title page draws its first screen at once from the card that was pressed (picture, name, year, rating) in
 `.mxb-layer` beside Lampa's slide; the page fades in under it and the words that stand elsewhere on it leave at once
 (`settle`). A picture appears when it has been decoded, by its opacity; its place has the right size from the start.
+Posters come in as one wave from the upper left corner: on a new page one that has come waits for those before it, 0.9 s
+at the most (`tick`, `wave`), and a card's rating and quality come with its picture. A big picture is shown by the
+address it was loaded from (`fadeTo`): `lampainit.js` sends every `<img>` to the server's store of pictures, a CSS
+background by any other address is fetched again and drawn strip by strip.
 What is needed next is asked for before it is needed: the next rows and cards five screens before the end (three on a
 TV), with the row's own shape as the page's tail till they come; the posters under the screen once those on it are there;
 a title's data while the finger, the pointer or the remote rests on its card (the page then takes that answer, it does
@@ -179,7 +200,8 @@ in it) goes to the console, not over the page (`quietErrors`); on a TV a message
 Build: `node build.mjs` → `dist/movixio-ui.js` (`watch-core.js` + `skeleton.js` + `ahead.js` + `back.js` + `movixio-ui.js` with
 `movixio-ui.css`, `phone.css`, `tv.css`, `pc.css`, `desk.css`, `old.css`, `skeleton.css` and `bones.json` inlined + `watch.js`) and `dist/movixio-ui/` (fonts, wordmark, mark). No
 dependencies. The styles go in as pieces by the look they are for (the body class in their selectors: a phone, a TV, a
-computer, or everyone), and a device puts only its own on the page: half of them. The desk bundle: `npm install` once, then `npm run build` in `tools/movixio-desk` →
+computer, or everyone), and a device puts only its own on the page: half of them. The build stops when a piece is cut in
+the middle of a rule: the device would lose all of the style after it. The desk bundle: `npm install` once, then `npm run build` in `tools/movixio-desk` →
 `dist/movixio-ui/desk.js` (deploy it next to the fonts).
 
 Tests: `node --test test/watch-core.test.mjs` (the memory's logic).

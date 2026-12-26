@@ -152,7 +152,9 @@ public class TmdbProxyController : BaseController
         // A CUB mirror answers a title blocked at a rights holder's request with {"blocked":true}, and can be down:
         // TMDB itself has the title. api.themoviedb.org isn't reachable from here directly; the init's globalproxy
         // whose pattern covers themoviedb.org carries this request.
-        if (officialUri != null && (blocked || statusCode == 0 || statusCode >= 500))
+        // Not where the block is to stand (LampaWeb.respect_blocked, its middleware says so).
+        bool stands = blocked && HttpContext.Items.ContainsKey("respect_blocked");
+        if (officialUri != null && !stands && (blocked || statusCode == 0 || statusCode >= 500))
         {
             var official = await FetchApi(officialUri, null, 20, 1, null, null).ConfigureAwait(false);
             if (official.status == 200 && !Blocked(official.body))

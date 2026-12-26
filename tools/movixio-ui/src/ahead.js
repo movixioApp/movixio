@@ -374,7 +374,7 @@
     if (!c || !c.__mxbMore) return;
     clearTimeout(c.__mxbFill);
     c.__mxbFill = setTimeout(safe(function () {
-      if (document.hidden || !onPage(object) || !c.scroll) return;
+      if (document.hidden || !onPage(object) || !c.scroll || c.__mxuStage) return;
       if (!c.scroll.isEnd()) return;
       if (c.loaded && c.loaded.length) { // it has come, but Lampa puts it on the page when the scrolling stops
         c.emit(c.pages ? 'scroll' : 'pushLoaded');
@@ -388,6 +388,7 @@
 
   /** The plates after the last row, in its shape, while the next ones are on their way. */
   function tail(c) {
+    if (c.__mxuStage) return; // a TV's rows are drawn apart (tvrows.js), and asked for ahead
     var el = c.__mxbTail;
     var more = c.__mxbNext || (c.loaded && c.loaded.length);
     if (!more || c.destroyed) {
@@ -503,10 +504,12 @@
   var flying = {}; // the titles asked for from here: not answered yet, or answered and not opened yet
   var WARM = 3;    // so many answers wait in memory for their page (Lampa's store has them all)
   var titleTimer = 0;
+  var pictureTimer = 0;
   var titleEl = null;
 
   function forget() {
     clearTimeout(titleTimer);
+    clearTimeout(pictureTimer);
     titleTimer = 0;
     titleEl = null;
   }
@@ -589,6 +592,17 @@
     }), ms);
   }
 
+  /** A TV's title page opens with its picture (tvopen.js): in a catalogue nothing has asked for it yet, and the data waits
+   *  for a longer rest, so OK gave a name on an empty screen for a second. */
+  function pictureOf(el) {
+    pictureTimer = setTimeout(safe(function () {
+      if (saving || navigator.onLine === false || titleEl !== el || !el.classList.contains('focus')) return;
+      var card = env.cardOf(el);
+      var url = isTitle(card) && env.picture ? env.picture(card) : '';
+      if (url) new Image().src = url;
+    }), 300);
+  }
+
   /** A hero's title that stays on the screen (TV and computer: under the buttons; a phone: its slide). */
   var heroTimer = 0;
 
@@ -619,7 +633,10 @@
     // the remote and the keys: a card they rest on
     document.addEventListener('hover:focus', safe(function (e) {
       var t = e.target && e.target.closest && e.target.closest(CARD);
-      if (t) wait(t, env.tvBox ? 600 : 350, function (el) { return el.classList.contains('focus'); });
+      if (!t) return;
+      var other = t !== titleEl;
+      wait(t, env.tvBox ? 1000 : 350, function (el) { return el.classList.contains('focus'); });
+      if (env.tvBox && other) pictureOf(t);
     }), true);
     if (env.desk || env.pc) {
       document.addEventListener('mouseover', safe(function (e) {

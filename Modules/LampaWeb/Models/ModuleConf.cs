@@ -27,6 +27,12 @@ public class ModuleConf : ModuleBaseConf
 
     public TelegramAuthGateConf telegramAuthGate { get; set; } = new();
 
+    /// <summary>
+    /// Titles blocked at a rights holder's request (CUB's list) are neither shown nor played: Lampa's own screen
+    /// «Контент заблокирован», and the server refuses their cards, online sources and auto-search.
+    /// </summary>
+    public bool respect_blocked { get; set; }
+
     public Dictionary<string, string> appReplace { get; set; }
 
     public Dictionary<string, string> cssReplace { get; set; }

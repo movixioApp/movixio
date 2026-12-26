@@ -388,10 +388,12 @@ body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-page .full-start__button.button--mx-resume
 /* ------------------------------------------------------------------ the mouse: what the pointer is on */
 
 @media (hover: hover) and (pointer: fine) {
+  body.mxu.mxu-pc:not(.mxu-kbd) .card.mxo-on,
   body.mxu.mxu-pc:not(.mxu-kbd) .card:hover {
     transform: scale(1.04);
   }
 
+  body.mxu.mxu-pc:not(.mxu-kbd) .card.mxo-on .card__view::after,
   body.mxu.mxu-pc:not(.mxu-kbd) .card:hover .card__view::after {
     content: "";
     position: absolute;

@@ -2,16 +2,22 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Shared;
 using Shared.Models.Base;
+using Shared.Services;
 using System;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 
 namespace NativeAppleTV;
 
-/// <summary>Подтверждение кода: страница по QR (пароль администратора) и вызов бота (общий секрет).</summary>
+/// <summary>
+/// Подтверждение кода: страница по QR (аккаунт сайта, а где его нет — пароль администратора) и вызов бота (общий секрет).
+/// </summary>
 public class ConfirmController : BaseController
 {
+    public record AccountBody(string code, string token);
     public record BotBody(string code, int days = 0, string device = null, string user = null);
 
     static bool Same(string a, string b)
@@ -20,12 +26,76 @@ public class ConfirmController : BaseController
 
     [HttpGet, AllowAnonymous]
     [Route("nativeappletv/confirm")]
-    public ActionResult Page(string code) => Html(Form(code, null));
+    public async Task<ActionResult> Page(string code)
+    {
+        if (!await SiteAccount.Enabled())
+            return Html(Form(code, null));
+
+        string c = Regex.Replace(ChallengeStore.Normalize(code), "[^A-Z0-9]", string.Empty);
+        bool known = ChallengeStore.TryGet(c, out var item) && item.token == null;
+
+        // чужая страница не должна подложить кнопку «Подключить» под палец
+        Response.Headers["X-Frame-Options"] = "DENY";
+
+        return Html(FileCache.ReadAllText($"{ModInit.modpath}/confirm.html", "nativeappletv.html")
+            .Replace("{code}", c.Length == ChallengeStore.CodeLength ? c : string.Empty)
+            .Replace("{known}", known ? "1" : string.Empty));
+    }
+
+    /// <summary>
+    /// Человек подключает приставку к своему аккаунту. Она получает тот же токен, что и остальные его устройства:
+    /// закладки и таймкоды общие, а хранить на сервере нечего.
+    /// </summary>
+    [HttpPost, AllowAnonymous]
+    [Route("nativeappletv/account/confirm")]
+    public async Task<ActionResult> AccountConfirm([FromBody] AccountBody body)
+    {
+        SetHeadersNoCache();
+
+        string ip = requestInfo.IP;
+        if (ChallengeStore.IsBlocked(ip))
+            return StatusCode(429, new { error = "rate_limited" });
+
+        if (!await SiteAccount.Enabled())
+            return StatusCode(503, new { error = "temporarily_unavailable" });
+
+        if (!ChallengeStore.TryGet(body?.code, out var item))
+        {
+            ChallengeStore.Fail(ip);
+            return StatusCode(404, new { error = "expired_code" });
+        }
+
+        switch (await SiteAccount.Find(body.token))
+        {
+            case SiteAccount.State.Unavailable:
+                return StatusCode(503, new { error = "temporarily_unavailable" });
+
+            case SiteAccount.State.NotFound:
+                ChallengeStore.Fail(ip);
+                return StatusCode(401, new { error = "invalid_account" });
+        }
+
+        lock (item)
+        {
+            // код уже подтвердил кто-то другой; повторное нажатие того же человека — не ошибка
+            if (item.token != null && item.token != body.token)
+                return StatusCode(404, new { error = "expired_code" });
+
+            item.token = body.token;
+        }
+
+        ChallengeStore.ResetFails(ip);
+        return Json(new { confirmed = true });
+    }
 
     [HttpPost, AllowAnonymous]
     [Route("nativeappletv/confirm")]
-    public ActionResult Submit([FromForm] string code, [FromForm] string passwd, [FromForm] string user)
+    public async Task<ActionResult> Submit([FromForm] string code, [FromForm] string passwd, [FromForm] string user)
     {
+        // на сервере с аккаунтами форма пароля администратора закрыта: незачем давать его подбирать
+        if (await SiteAccount.Enabled())
+            return await Page(code);
+
         string ip = requestInfo.IP;
         if (ChallengeStore.IsBlocked(ip))
             return Html(Form(code, "Слишком много попыток, подождите 10 минут"), 429);

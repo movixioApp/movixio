@@ -110,6 +110,9 @@
     } catch (e) {}
   })();
 
+  // Titles blocked at a rights holder's request, when this server respects the list (LampaWeb.respect_blocked); else null.
+  var blockedTitles = '{blocked_titles}';
+
   // Disable the remote DMCA / LGBT content block. Stock Lampa fetches a block list from ITS OWN servers
   // (tmdb.<cub_domain>/blocked and /lgbt.json via ServiceDMCA.init / lgbt init) and then hides flagged cards
   // behind the "…заблокирован по просьбе правообладателя…" screen (Utils.dcma + the search this.dmca filter,
@@ -117,6 +120,8 @@
   // lampa_settings.disable_features.dmca / .lgbt — which, when true, SKIPS those server fetches entirely. We
   // force it on the instant lampa_settings is created so (a) nothing is ever requested from Lampa's servers
   // and (b) no card is ever blocked. Belt-and-suspenders: keep the lists empty + make the check always pass.
+  // With LampaWeb.respect_blocked the rights holders' part stays: the list comes with this script (nothing is asked
+  // from the browser), it can't be replaced, and Lampa shows its own «Контент заблокирован».
   (function() {
     function harden(v) {
       if (!v || typeof v !== 'object') return;
@@ -124,7 +129,9 @@
         v.disable_features = v.disable_features || {};
         v.disable_features.dmca = true;
         v.disable_features.lgbt = true;
-        if (!Array.isArray(v.dcma)) v.dcma = [];
+        if (blockedTitles) {
+          Object.defineProperty(v, 'dcma', { configurable: true, enumerable: true, get: function () { return blockedTitles; }, set: function () {} });
+        } else if (!Array.isArray(v.dcma)) v.dcma = [];
         // Make .lgbt PERMANENTLY empty: the /lgbt.json fetch runs LATER and repopulates it (which is why the
         // block came back). A getter that always returns {} + a no-op setter makes lampa_settings.lgbt[key]
         // forever undefined, so the "Контент ограничен / ЛГБТ" screen (Lgbt.onVisible) never triggers.
@@ -151,19 +158,41 @@
       tries++;
       try {
         if (window.lampa_settings) {
-          window.lampa_settings.dcma = [];
+          if (!blockedTitles) window.lampa_settings.dcma = [];
           window.lampa_settings.lgbt = {};
           window.lampa_settings.disable_features = window.lampa_settings.disable_features || {};
           window.lampa_settings.disable_features.dmca = true;
           window.lampa_settings.disable_features.lgbt = true;
         }
-        if (window.Lampa && Lampa.Utils && Lampa.Utils.dcma && !Lampa.Utils.__nodmca) {
+        if (blockedTitles && window.Lampa && Lampa.Player && Lampa.Player.listener && Lampa.Activity) {
+          clearInterval(t);
+          return guardPlayer();
+        }
+        if (!blockedTitles && window.Lampa && Lampa.Utils && Lampa.Utils.dcma && !Lampa.Utils.__nodmca) {
           Lampa.Utils.dcma = function() { return false; };
           Lampa.Utils.__nodmca = true;
         }
       } catch (e) {}
-      if ((window.Lampa && Lampa.Utils && Lampa.Utils.__nodmca) || tries > 80) clearInterval(t);
+      if ((window.Lampa && Lampa.Utils && Lampa.Utils.__nodmca) || (!blockedTitles && tries > 80)) clearInterval(t);
     }, 250);
+
+    // «Продолжить» and the main banner play a title without opening its page: the page opens instead, with the notice.
+    function guardPlayer() {
+      Lampa.Player.listener.follow('create', function (e) {
+        try {
+          var act = Lampa.Activity.active() || {};
+          var card = (e.data && e.data.card) || act.movie || act.card;
+          if (!card || !card.id || (card.source && card.source !== 'tmdb' && card.source !== 'cub')) return;
+          var cat = card.name || card.number_of_seasons || card.first_air_date ? 'tv' : 'movie';
+          var hit = blockedTitles.some(function (b) { return b.cat === cat && b.id == card.id; });
+          if (!hit) return;
+          e.abort();
+          if (act.component !== 'full' || String(act.id) !== String(card.id)) {
+            Lampa.Activity.push({ url: '', component: 'full', id: card.id, method: cat, card: card, source: card.source || 'tmdb' });
+          }
+        } catch (err) {}
+      });
+    }
   })();
 
   // ── Nothing goes from the browser to CUB's servers ──
@@ -1048,9 +1077,12 @@
   // What has to change in a viewer's list of plugins (nothing is changed here):
   //   drop: a plugin under its plain address when the viewer has the same one with a token; and our own (author
   //         lampac/movixio) that came from another of our servers and that this one does not offer: a site that moved
-  //         to a server of its own kept giving out plugins from the old address;
+  //         to a server of its own kept giving out plugins from the old address; and a section this server had and
+  //         has switched off (`retired`): Lampa would report it missing at every start;
   //   add:  what the site offers and the list has not got. Every start: a backup restored from the cloud replaces
   //         the whole list.
+  var retired = ['sisi'];
+
   function planPlugins(list) {
     var here = hostOf('{localhost}');
     var urls = offered.map(function (p) { return p.url; });
@@ -1062,6 +1094,8 @@
     var drop = list.filter(function (p) {
       if (tokenized[pluginBaseName(p.url)] && !/\/js\//.test(p.url) && /\.js(\?|$)/.test(p.url)) return true;
       var host = hostOf(p.url);
+      var base = pluginBaseName(p.url);
+      if (!!host && host === here && retired.indexOf(base) >= 0 && !hasPluginFamily(offered, base)) return true;
       return !!host && !!here && host !== here && urls.indexOf(p.url) < 0 && (p.author === 'lampac' || p.author === 'movixio');
     });
     var result = list.filter(function (p) { return drop.indexOf(p) < 0; });

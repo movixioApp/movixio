@@ -27,6 +27,8 @@ const TARGETS = 2;                   // files taken at once (the second while th
 const RESERVE = 300 << 20;           // storage kept free
 const STALL_MS = 30000;              // a range that got nothing for this long is asked again
 const READY_POLL_MS = 10 * 60000;    // a ready job is asked about now and then
+const FULL_WAIT_MS = 5 * 60000;      // the storage refused a piece: one more try after this, then twice as long, ...
+const FULL_TRIES = 6;                // ... and after this many refusals only when the person asks
 
 type St = 'queued' | 'server' | 'downloading' | 'paused' | 'done' | 'error' | 'space';
 type Q = 'src' | 'max' | 'opt' | 'min';
@@ -91,6 +93,7 @@ interface Flight {
   last: number;
   got: number;
   stalled?: boolean;
+  refused?: boolean;   // the piece came, the storage did not take it
 }
 
 const S = {
@@ -110,6 +113,8 @@ const counted = new Map<string, number>();        // item id -> bytes since the 
 const finishing = new Set<string>();
 const assetRetry = new Map<string, number>();     // link -> not before
 let storage = { free: 0, total: 0 };
+let fullUntil = 0;                                // no ranges before this: the storage refused a piece
+let fullTimes = 0;                                // refusals in a row
 let lastAssets = 0;
 let lastStorage = 0;
 
@@ -366,6 +371,23 @@ function spaceShort(it: Item): number {
   return left + RESERVE - storage.free;
 }
 
+/** The browser's estimate may promise room that is not there (a full disk): the refused write is what counts.
+ *  Without the wait the same pieces would be fetched and refused again without end. */
+function storageFull() {
+  const now = Date.now();
+  if (now >= fullUntil) { // the ranges beside it are refused in the same moment: that is one refusal
+    fullTimes++;
+    fullUntil = fullTimes >= FULL_TRIES ? Infinity : now + Math.min(60 * 60000, FULL_WAIT_MS * Math.pow(2, fullTimes - 1));
+  }
+  S.items.forEach((it) => { if (pending(it)) stopFlights(it.id); });
+}
+
+/** Something was deleted, or the person asks for it: one piece is tried right away. */
+function tryStorage() {
+  fullUntil = 0;
+  fullTimes = Math.min(fullTimes, 1);
+}
+
 function askPersist() {
   try {
     const nav: any = navigator;
@@ -575,14 +597,16 @@ function wanted(it: Item): number[] {
 }
 
 function schedule(list: Item[]) {
+  if (Date.now() < fullUntil) return;
+  const most = fullTimes ? 1 : CONNECTIONS; // after a refusal one piece shows whether there is room again
   for (const it of targets(list)) {
-    if (flights.size >= CONNECTIONS) return;
+    if (flights.size >= most) return;
     if (spaceShort(it) > 0) continue;
     // the pieces here are of another attempt: they go
     if (it.srvRun && it.run && it.srvRun !== it.run) startOver(it);
     if (!it.run && it.srvRun) it.run = it.srvRun;
     for (const n of wanted(it)) {
-      if (flights.size >= CONNECTIONS) return;
+      if (flights.size >= most) return;
       startPiece(it, n);
     }
   }
@@ -595,10 +619,16 @@ function startPiece(it: Item, n: number) {
   pieceTask(it, f)
     .catch((e) => {
       if (f.ctrl.signal.aborted && !f.stalled) return; // paused, deleted, started over
-      if (e && (e.name === 'QuotaExceededError' || /quota/i.test(String(e.message || e)))) {
-        void refreshStorage();
-        it.state = 'space';
-        changed();
+      if (f.refused) {
+        log('store', it.id, n, e && (e.name || e.message || e));
+        if (e && (e.name === 'QuotaExceededError' || /quota|disk is full|no space/i.test(String(e.message || e)))) {
+          storageFull();
+          void refreshStorage();
+          it.state = 'space';
+          changed();
+        } else {
+          backoff(it);
+        }
         return;
       }
       it.failures = (it.failures || 0) + 1;
@@ -663,7 +693,13 @@ async function pieceTask(it: Item, f: Flight) {
   }
   if (size !== b - a + 1) throw new Error('short piece: ' + size + ' of ' + (b - a + 1));
   if (f.gen !== genOf(it.id) || S.items.indexOf(it) < 0) return; // started over or deleted meanwhile
-  await put('pieces', [it.id, f.n], new Blob(chunks as BlobPart[]));
+  try {
+    await put('pieces', [it.id, f.n], new Blob(chunks as BlobPart[]));
+  } catch (e) {
+    f.refused = true;
+    throw e;
+  }
+  if (fullTimes && Date.now() >= fullUntil) fullTimes = 0;
   if (f.gen !== genOf(it.id) || S.items.indexOf(it) < 0) {
     void del('pieces', [it.id, f.n]).catch(() => undefined);
     return;
@@ -860,7 +896,7 @@ async function step(): Promise<boolean> {
   let moved = false;
   left.forEach((it) => {
     let st: St;
-    if (spaceShort(it) > 0 && (it.job || it.state === 'space')) st = 'space';
+    if ((now < fullUntil || spaceShort(it) > 0) && (it.job || it.state === 'space')) st = 'space';
     else if (taking.has(it.id)) st = 'downloading';
     else if (it.job && it.srvState && it.srvState !== 'ready') st = 'server';
     else st = 'queued';
@@ -1021,6 +1057,7 @@ function command(cmd: string, ids: string[], auth?: string) {
           it.state = 'queued';
           it.retryAt = 0;
           it.failures = 0;
+          tryStorage();
         }
         break;
       case 'retry':
@@ -1030,6 +1067,7 @@ function command(cmd: string, ids: string[], auth?: string) {
           if (it.srvState !== 'ready') it.job = undefined;
           it.retryAt = 0;
           it.failures = 0;
+          tryStorage();
         }
         break;
       case 'delete':
@@ -1040,6 +1078,7 @@ function command(cmd: string, ids: string[], auth?: string) {
         speeds.delete(it.id);
         if (!it.acked && it.job) gone.push(it.job);
         void dropFile(it.id).catch((e) => log('drop', e));
+        tryStorage();
         it.subtitles.forEach((s) => { if (s.local) void del('assets', s.local).catch(() => undefined); });
         break;
       default:

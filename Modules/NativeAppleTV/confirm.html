@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#09080d">
+<title>Apple TV · Movixio</title>
+<style>
+@font-face{font-family:Onest;font-weight:400 700;font-display:swap;src:url(/lampa-main/plugins/movixio-ui/fonts/onest-cyrillic.woff2) format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:Onest;font-weight:400 700;font-display:swap;src:url(/lampa-main/plugins/movixio-ui/fonts/onest-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html{background:#09080d;color:#f4f2f7;font:400 17px/1.45 Onest,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+body{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;padding:calc(28px + env(safe-area-inset-top)) 20px calc(28px + env(safe-area-inset-bottom))}
+.top{width:100%;max-width:400px;margin-bottom:auto}
+.top img{display:block;height:26px;width:auto}
+main{width:100%;max-width:400px;margin:32px 0 auto}
+h1{font-size:28px;font-weight:700;line-height:1.2;letter-spacing:-.01em}
+p{margin-top:10px;color:#a8a4b4}
+.code{display:flex;gap:8px;margin-top:24px}
+.code span{flex:1;height:58px;border-radius:12px;background:#1b1922;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:700}
+.hint{font-size:15px}
+.who{margin-top:24px;color:#f4f2f7;overflow-wrap:anywhere}
+.who b{font-weight:600}
+.btn,input{display:block;width:100%;min-height:54px;border-radius:14px;border:0;font-family:inherit;font-size:17px;font-weight:600;line-height:1.3}
+.btn{margin-top:24px;padding:16px 18px;text-align:center;text-decoration:none;background:#f4f2f7;color:#111016;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .14s cubic-bezier(.23,1,.32,1)}
+.btn:active{transform:scale(.98)}
+.btn[disabled]{opacity:.55;cursor:default;transform:none}
+.link{display:inline-block;min-height:44px;margin-top:10px;padding:10px 0;border:0;background:none;color:#d6d2de;font-family:inherit;font-size:16px;font-weight:500;line-height:1.4;text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(255,255,255,.3);cursor:pointer}
+input{margin-top:12px;padding:0 16px;font-weight:400;background:#1b1922;color:#f4f2f7;box-shadow:inset 0 0 0 1px rgba(255,255,255,.09)}
+#mail{margin-top:24px}
+input::placeholder{color:#a8a4b4}
+#typed{margin-top:24px;font-size:26px;font-weight:700;letter-spacing:.3em;text-align:center;text-transform:uppercase}
+:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.error{margin-top:16px;color:#ff8080}
+@media (prefers-reduced-motion:reduce){.btn{transition:none}}
+</style>
+</head>
+<body data-code="{code}" data-known="{known}">
+<div class="top"><img src="/lampa-main/movixio/wordmark.png" alt="Movixio" onerror="this.remove()"></div>
+<main>
+  <h1 id="title"></h1>
+  <p id="lead"></p>
+  <div class="code" id="code" hidden></div>
+  <p class="hint" id="check" hidden></p>
+
+  <section id="connect" hidden>
+    <p class="who"><span id="as"></span> <b id="name"></b></p>
+    <button class="btn" id="go" type="button"></button>
+    <button class="link" id="other" type="button"></button>
+  </section>
+
+  <section id="signin" hidden>
+    <a class="btn" id="tg" target="_blank" rel="noopener" hidden></a>
+    <p class="hint" id="tgnote" hidden></p>
+    <button class="link" id="bymail" type="button" hidden></button>
+    <form id="mail" hidden>
+      <input id="email" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button class="btn" id="enter" type="submit"></button>
+    </form>
+  </section>
+
+  <form id="ask" hidden>
+    <input id="typed" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="6" required>
+    <button class="btn" id="next" type="submit"></button>
+  </form>
+
+  <p class="error" id="error" role="alert" hidden></p>
+</main>
+<script>
+(function () {
+  'use strict';
+
+  var TEXT = {
+    ru: {
+      title: 'Подключить Apple TV', signin: 'Войдите в свой аккаунт Movixio, и телевизор подключится к нему.',
+      connect: 'Осталось подтвердить.', check: 'Подключайте, только если этот код сейчас на вашем телевизоре.',
+      as: 'Аккаунт:', go: 'Подключить', other: 'Войти в другой аккаунт',
+      tg: 'Войти через Telegram', tgnote: 'Нажмите «Запустить» в боте и вернитесь на эту страницу.',
+      bymail: 'Войти по e-mail и паролю', email: 'E-mail', password: 'Пароль', enter: 'Войти',
+      asktitle: 'Введите код с телевизора', ask: 'Код из шести знаков показывает приложение на Apple TV.', next: 'Продолжить',
+      old: 'Этот код уже не действует. Откройте подключение на Apple TV ещё раз и введите новый код.',
+      done: 'Готово', donelead: 'Вернитесь к телевизору: он подключится сам за несколько секунд.',
+      badmail: 'Неверный e-mail или пароль.', badaccount: 'Аккаунт не найден. Войдите ещё раз.',
+      many: 'Слишком много попыток. Подождите 10 минут.', offline: 'Сервер не отвечает. Проверьте интернет и попробуйте ещё раз.'
+    },
+    en: {
+      title: 'Connect your Apple TV', signin: 'Sign in to your Movixio account and the TV will connect to it.',
+      connect: 'One last step: confirm it.', check: 'Connect only if this code is on your TV right now.',
+      as: 'Account:', go: 'Connect', other: 'Use another account',
+      tg: 'Sign in with Telegram', tgnote: 'Press “Start” in the bot, then come back to this page.',
+      bymail: 'Sign in with e-mail and password', email: 'E-mail', password: 'Password', enter: 'Sign in',
+      asktitle: 'Enter the code from your TV', ask: 'The app on your Apple TV shows a six-character code.', next: 'Continue',
+      old: 'This code no longer works. Start connecting again on your Apple TV and enter the new code.',
+      done: 'Done', donelead: 'Go back to your TV: it will connect by itself in a few seconds.',
+      badmail: 'Wrong e-mail or password.', badaccount: 'Account not found. Please sign in again.',
+      many: 'Too many attempts. Wait 10 minutes.', offline: 'The server is not responding. Check your connection and try again.'
+    },
+    uk: {
+      title: 'Підключити Apple TV', signin: 'Увійдіть у свій акаунт Movixio, і телевізор підключиться до нього.',
+      connect: 'Залишилося підтвердити.', check: 'Підключайте, лише якщо цей код зараз на вашому телевізорі.',
+      as: 'Акаунт:', go: 'Підключити', other: 'Увійти в інший акаунт',
+      tg: 'Увійти через Telegram', tgnote: 'Натисніть «Запустити» в боті й поверніться на цю сторінку.',
+      bymail: 'Увійти за e-mail і паролем', email: 'E-mail', password: 'Пароль', enter: 'Увійти',
+      asktitle: 'Введіть код із телевізора', ask: 'Код із шести знаків показує застосунок на Apple TV.', next: 'Продовжити',
+      old: 'Цей код уже не діє. Відкрийте підключення на Apple TV ще раз і введіть новий код.',
+      done: 'Готово', donelead: 'Поверніться до телевізора: він підключиться сам за кілька секунд.',
+      badmail: 'Неправильний e-mail або пароль.', badaccount: 'Акаунт не знайдено. Увійдіть ще раз.',
+      many: 'Забагато спроб. Зачекайте 10 хвилин.', offline: 'Сервер не відповідає. Перевірте інтернет і спробуйте ще раз.'
+    },
+    be: {
+      title: 'Падключыць Apple TV', signin: 'Увайдзіце ў свой акаўнт Movixio, і тэлевізар падключыцца да яго.',
+      connect: 'Засталося пацвердзіць.', check: 'Падключайце, толькі калі гэты код зараз на вашым тэлевізары.',
+      as: 'Акаўнт:', go: 'Падключыць', other: 'Увайсці ў іншы акаўнт',
+      tg: 'Увайсці праз Telegram', tgnote: 'Націсніце «Запусціць» у боце і вярніцеся на гэтую старонку.',
+      bymail: 'Увайсці па e-mail і паролі', email: 'E-mail', password: 'Пароль', enter: 'Увайсці',
+      asktitle: 'Увядзіце код з тэлевізара', ask: 'Код з шасці знакаў паказвае праграма на Apple TV.', next: 'Працягнуць',
+      old: 'Гэты код ужо не дзейнічае. Адкрыйце падключэнне на Apple TV яшчэ раз і ўвядзіце новы код.',
+      done: 'Гатова', donelead: 'Вярніцеся да тэлевізара: ён падключыцца сам за некалькі секунд.',
+      badmail: 'Няправільны e-mail або пароль.', badaccount: 'Акаўнт не знойдзены. Увайдзіце яшчэ раз.',
+      many: 'Занадта шмат спроб. Пачакайце 10 хвілін.', offline: 'Сервер не адказвае. Праверце інтэрнэт і паспрабуйце яшчэ раз.'
+    }
+  };
+
+  function $(id) { return document.getElementById(id); }
+  // the site's own storage; closed in some private windows
+  function stored(key) { try { return localStorage.getItem(key) || ''; } catch (e) { return ''; } }
+  function keep(key, value) { try { if (value) sessionStorage.setItem(key, value); else sessionStorage.removeItem(key); } catch (e) {} }
+  function kept(key) { try { return sessionStorage.getItem(key) || ''; } catch (e) { return ''; } }
+  function show(id, on) { $(id).hidden = !on; }
+
+  var lang = (stored('language') || navigator.language || 'ru').replace(/"/g, '').slice(0, 2).toLowerCase();
+  if (!TEXT[lang]) lang = lang === 'ru' ? 'ru' : 'en';
+  var t = TEXT[lang];
+  document.documentElement.lang = lang;
+
+  ['check', 'as', 'go', 'other', 'tg', 'tgnote', 'bymail', 'enter', 'next'].forEach(function (id) { $(id).textContent = t[id]; });
+  $('email').placeholder = t.email; $('email').setAttribute('aria-label', t.email);
+  $('password').placeholder = t.password; $('password').setAttribute('aria-label', t.password);
+  $('typed').setAttribute('aria-label', t.asktitle);
+
+  var code = document.body.getAttribute('data-code');
+  var token = '', tgCode = '', timer = null, asking = false;
+
+  function fail(text) { $('error').textContent = text || ''; show('error', !!text); }
+
+  function view(name, title, lead) {
+    $('title').textContent = title;
+    $('lead').textContent = lead;
+    ['connect', 'signin', 'ask'].forEach(function (id) { show(id, id === name); });
+    var withCode = name === 'connect' || name === 'signin';
+    show('code', withCode); show('check', withCode);
+    if (withCode) {
+      $('code').textContent = '';
+      code.split('').forEach(function (c) { var s = document.createElement('span'); s.textContent = c; $('code').appendChild(s); });
+      $('code').setAttribute('aria-label', code); $('code').setAttribute('role', 'img');
+    }
+    fail('');
+  }
+
+  // answer(status, json); status 0: no connection
+  function call(method, url, body, answer) {
+    var x = new XMLHttpRequest();
+    x.open(method, url, true);
+    x.timeout = 20000;
+    if (body) x.setRequestHeader('Content-Type', typeof body === 'string' && body.charAt(0) === '{' ? 'application/json' : 'application/x-www-form-urlencoded; charset=UTF-8');
+    x.onloadend = function () {
+      var j = {};
+      try { j = JSON.parse(x.responseText) || {}; } catch (e) {}
+      answer(x.status, j);
+    };
+    x.send(body || null);
+  }
+
+  // ---- the code ----
+  function askCode(old) {
+    stopTelegram();
+    view('ask', t.asktitle, old ? t.old : t.ask);
+    $('typed').value = '';
+  }
+
+  $('ask').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var typed = $('typed').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (typed.length !== 6) return;
+    code = typed;
+    begin();
+  });
+
+  // ---- the account ----
+  function begin() {
+    if (token) return account(token);
+    account(stored('la_token').replace(/"/g, ''));
+  }
+
+  function account(saved) {
+    if (!saved) return signIn();
+    call('GET', '/users/get?token=' + encodeURIComponent(saved), null, function (status, j) {
+      if (j.account) signedIn(j.account);
+      else signIn();
+    });
+  }
+
+  function signedIn(a) {
+    stopTelegram();
+    token = a.token;
+    view('connect', t.title, t.connect);
+    $('name').textContent = a.name || a.email;
+    $('go').disabled = false;
+  }
+
+  function signIn() {
+    token = '';
+    view('signin', t.title, t.signin);
+    var before = kept('mx_atv_tg');
+    if (before) { try { before = JSON.parse(before); } catch (e) { before = null; } }
+    if (before && before.code) telegram(before); // the phone dropped the page while Telegram was in front
+    else newTelegram();
+  }
+
+  $('other').addEventListener('click', signIn);
+
+  // ---- Telegram: the same code the site signs in with ----
+  function newTelegram() {
+    stopTelegram();
+    call('POST', '/users/telegram/code', null, function (status, j) {
+      if (token || $('signin').hidden) return;
+      if (j.code && j.link) telegram(j);
+      else mail(true); // no bot on this server
+    });
+  }
+
+  function telegram(info) {
+    tgCode = info.code;
+    keep('mx_atv_tg', JSON.stringify({ code: info.code, link: info.link }));
+    $('tg').href = info.link; // a plain link: a window opened later than the tap would be blocked
+    show('tg', true); show('bymail', $('mail').hidden);
+    clearInterval(timer);
+    timer = setInterval(poll, 3000);
+    poll();
+  }
+
+  function stopTelegram() { clearInterval(timer); timer = null; tgCode = ''; keep('mx_atv_tg', ''); }
+
+  function poll() {
+    if (!tgCode || asking) return;
+    var asked = tgCode;
+    asking = true;
+    call('GET', '/users/telegram/check?code=' + encodeURIComponent(asked), null, function (status, j) {
+      asking = false;
+      if (asked !== tgCode) return;
+      if (j.account) signedIn(j.account);
+      else if (j.status === 'expired' || j.status === 'notfound') { show('tgnote', false); newTelegram(); }
+    });
+  }
+
+  $('tg').addEventListener('click', function () { show('tgnote', true); });
+  // back from Telegram: do not wait for the timer the phone had stopped
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
+
+  // ---- e-mail ----
+  function mail(only) { show('mail', true); show('bymail', false); if (only) show('tg', false); }
+  $('bymail').addEventListener('click', function () { mail(false); $('email').focus(); });
+
+  $('mail').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var body = 'email=' + encodeURIComponent($('email').value.trim()) + '&password=' + encodeURIComponent($('password').value);
+    fail(''); $('enter').disabled = true;
+    call('POST', '/users/login', body, function (status, j) {
+      $('enter').disabled = false;
+      if (j.account) { $('password').value = ''; signedIn(j.account); }
+      else fail(status === 200 ? t.badmail : t.offline);
+    });
+  });
+
+  // ---- connect ----
+  $('go').addEventListener('click', function () {
+    fail(''); $('go').disabled = true;
+    call('POST', '/nativeappletv/account/confirm', JSON.stringify({ code: code, token: token }), function (status, j) {
+      $('go').disabled = false;
+      if (j.confirmed) view('', t.done, t.donelead);
+      else if (j.error === 'expired_code') askCode(true);
+      else if (j.error === 'invalid_account') { signIn(); fail(t.badaccount); }
+      else if (j.error === 'rate_limited' || status === 429) fail(t.many);
+      else fail(t.offline);
+    });
+  });
+
+  if (code.length !== 6) askCode(false);
+  else if (!document.body.getAttribute('data-known')) askCode(true);
+  else begin();
+})();
+</script>
+</body>
+</html>

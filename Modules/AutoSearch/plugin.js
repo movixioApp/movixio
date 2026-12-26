@@ -516,9 +516,12 @@
     if (p.waiter) p.waiter(p.view);
   }
 
+  /** In the page that is open, not in the whole document (a TV box takes 15 ms to look through that). */
   function playButton() {
-    return document.querySelector('.activity--active .full-start-new__buttons .button--play') ||
-      document.querySelector('.activity--active .button--play');
+    var a = Lampa.Activity.active();
+    var root = a && a.activity && a.activity.render && a.activity.render(true);
+    if (!root || !root.querySelector || !root.classList.contains('activity--active')) root = document.querySelector('.activity--active');
+    return root ? root.querySelector('.full-start-new__buttons .button--play') || root.querySelector('.button--play') : null;
   }
 
   function chipText(s) {

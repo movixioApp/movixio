@@ -6,6 +6,7 @@
     "Models/NativeAppleTVConf.cs",
     "Services/TokenStore.cs",
     "Services/ChallengeStore.cs",
+    "Services/SiteAccount.cs",
     "Controllers/AuthController.cs",
     "Controllers/ConfirmController.cs"
   ]

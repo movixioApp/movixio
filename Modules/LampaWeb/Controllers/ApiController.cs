@@ -711,6 +711,8 @@ public class ApiController : BaseController
             sb = sb.Replace("{initiale}", JsonConvert.SerializeObject(plugins));
             #endregion
 
+            sb = sb.Replace("'{blocked_titles}'", Rightsholders.Page);
+
             if (ModInit.conf.initPlugins.pirate_store)
             {
                 string storejs = FileCache.ReadAllText($"{ModInit.modpath}/plugins/pirate_store.js", "pirate_store.js");

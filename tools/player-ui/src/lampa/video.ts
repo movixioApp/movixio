@@ -10,6 +10,8 @@ declare const Lampa: any;
 
 const W = window as any;
 const SETTING = 'mx_video_engine';
+/** before the app is asked for a link that gave broken data once more */
+const RETRY_MS = 500;
 
 interface Api {
   caps(): string;
@@ -66,8 +68,15 @@ function engineOn(): boolean {
   try { return String(Lampa.Storage.get(SETTING, 'native')) !== 'web'; } catch (e) { return true; }
 }
 
-/** Links that failed in the app before the first picture: they play in the browser instead. */
-const failed: Record<string, boolean> = {};
+/**
+ * Links the app could not open: they play in the browser instead. 'now': the source gave no usable data this time (the
+ * network, a torrent still loading): only until this player closes, the next start asks the app again. 'never': a file
+ * the app can't read or decode: until the page is loaded anew.
+ */
+const failed: Record<string, 'now' | 'never'> = {};
+
+/** ExoPlayer's 2000…2999: the data did not come, or came broken; the file itself may be fine. */
+const badData = (code: number) => code >= 2000 && code < 3000;
 
 /** The app plays this link (not the browser). */
 export function handles(src: unknown, data?: any): boolean {
@@ -78,6 +87,8 @@ export function handles(src: unknown, data?: any): boolean {
   if ((s.indexOf('/__mx/') >= 0 && !(s.indexOf('/__mx/file/') >= 0 && nativeCaps()?.local)) || failed[s]) return false;
   let d = data;
   if (!d) { try { d = Lampa.Player.playdata(); } catch (e) { d = null; } }
+  // the server's stream of a file the app could not open (gst.js rescue): the browser plays it
+  if (d && d.url_orig && s.indexOf('/gst/') >= 0 && failed[String(d.url_orig)]) return false;
   return !(d && (d.iptv || d.tv));
 }
 
@@ -180,6 +191,8 @@ function make(): any {
   let rate = 1;
   let fit = 'default';
   let startAt = -1;
+  /** the app has been asked for this link a second time */
+  let again = false;
   let commandAt = 0;
   let progressAt = 0;
   let audio: any[] = [];
@@ -208,7 +221,7 @@ function make(): any {
     Object.defineProperty(el, name, { configurable: true, enumerable: true, get, set: set || (() => { /* read-only */ }) });
   };
 
-  prop('src', () => src, (v) => { src = String(v || ''); });
+  prop('src', () => src, (v) => { src = String(v || ''); again = false; });
   prop('currentSrc', () => src);
   prop('currentTime', position, (v) => seek(Number(v)));
   prop('duration', () => (live ? Infinity : dur));
@@ -540,16 +553,33 @@ function make(): any {
         const code = Number(data && data.code) || 0;
         const before = !(data && data.ready) && !loaded;
         try { console.log('Player', 'native error', code, data && data.name, data && data.message); } catch (e) { /* no console */ }
+        if (before && src && badData(code) && !again) {
+          // a torrent's server can give a wrong piece once: the same file opens a moment later. The browser is no
+          // match for the app here (no AC3 or DTS, one track of an MKV), so the app is asked again first
+          again = true;
+          const was = id;
+          setTimeout(() => {
+            if (current !== el || id !== was) return;
+            startAt = t > 0 ? t : -1;
+            el.load();
+          }, RETRY_MS);
+          return;
+        }
         if (before && src && !failed[src]) {
-          // the app can't open it: the browser tries, as before
-          failed[src] = true;
+          failed[src] = badData(code) ? 'now' : 'never';
           const url = src;
           el.__mxClose();
-          setTimeout(() => {
+          const browser = () => {
             try {
               Lampa.PlayerVideo.destroy(true);
               Lampa.PlayerVideo.url(url);
             } catch (e) { /* player gone */ }
+          };
+          setTimeout(() => {
+            // an MKV: the server turns its sound into one the browser knows, with every track in the menu (gst.js)
+            let taken = false;
+            try { taken = !!(W.lampac_gst && W.lampac_gst.rescue && W.lampac_gst.rescue(Lampa.Player.playdata(), browser)); } catch (e) { /* no server stream */ }
+            if (!taken) browser();
           }, 0);
           return;
         }
@@ -611,6 +641,12 @@ export function initNativeVideo() {
       return v;
     },
   });
+  // the player closed: what did not open for want of data may open the next time
+  try {
+    Lampa.Player.listener.follow('destroy', () => {
+      Object.keys(failed).forEach((k) => { if (failed[k] === 'now') delete failed[k]; });
+    });
+  } catch (e) { /* older Lampa */ }
   // the player closed: the page is the app again at once. A next episode also closes the player, and opens it again
   // in the same moment: then the page stays see-through.
   try {

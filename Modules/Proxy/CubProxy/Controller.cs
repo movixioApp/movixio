@@ -345,13 +345,15 @@ public class CubProxyController : BaseController
     /// <summary>
     /// CUB answers a title blocked at a rights holder's request with 500 or {"blocked":true}; TMDB itself has it.
     /// api.themoviedb.org isn't reachable from here directly: the init's globalproxy whose pattern covers
-    /// themoviedb.org carries the request.
+    /// themoviedb.org carries the request. Not where the block is to stand (LampaWeb.respect_blocked, its middleware
+    /// says so).
     /// </summary>
     async Task TmdbAsync(ModuleConf init, string requri, string uri, IReadOnlyList<HeadersModel> headers, WebProxy proxy, ProxyManager proxyManager)
     {
         var (status, body) = await FetchJson(requri, headers, 15, proxy).ConfigureAwait(false);
 
-        if (status != 200 || Blocked(body))
+        bool stands = Blocked(body) && HttpContext.Items.ContainsKey("respect_blocked");
+        if (!stands && (status != 200 || Blocked(body)))
         {
             var official = await FetchJson($"https://api.themoviedb.org/{uri}", null, 20, null).ConfigureAwait(false);
             if (official.status == 200 && !Blocked(official.body))

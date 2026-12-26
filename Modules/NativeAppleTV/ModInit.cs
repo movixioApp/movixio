@@ -18,9 +18,12 @@ namespace NativeAppleTV;
 public class ModInit : IModuleLoaded
 {
     public static NativeAppleTVConf conf;
+    public static string modpath;
 
     public void Loaded(InitspaceModel baseconf)
     {
+        modpath = baseconf.path;
+
         updateConf();
         EventListener.UpdateInitFile += updateConf;
         EventListener.Accsdb += AllowAuthRoutes;

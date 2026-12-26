@@ -2,7 +2,8 @@
 //   - back from what was opened from the search: the search again, with its word, its results and the place in them;
 //   - «Моё» and its lists show what is in them now: a title taken out (on its own page, by the menu of its card, on
 //     another device) is gone, a new one is there.
-// env (movixio-ui.js): { phone, keys(), settled() } — are the keys in use; the page's list has been moved from here.
+// env (movixio-ui.js): { phone, box, keys(), settled() } — a TV box; are the keys in use; the page's list has been moved
+// from here.
 (function () {
   'use strict';
   if (window.MxBack) return;
@@ -51,7 +52,7 @@
   }
 
   function word() {
-    var field = document.querySelector('.search .simple-keyboard-input');
+    var field = document.querySelector('.main-search .simple-keyboard-input');
     return field ? field.value : (open && open.query.replace(/\s+$/, '')) || '';
   }
 
@@ -84,7 +85,155 @@
       each(line.items, function (item, i) { if (item.render(true) === line.last) k.card = i; });
     }
     found = found.filter(function (f) { return f.from && all.indexOf(f.from) >= 0; }).slice(-4);
+    each(found, function (f) { f.copy = null; });
     found.push(k);
+    if (window.MxOpen && window.MxOpen.copies()) k.copy = copyOf(box); // (not in the light look, not without motion)
+    if (!window.MxOpen || !window.MxOpen.going()) dissolve(k); // (a title on a TV has a way of its own)
+  }
+
+  // ---- a copy of the search as it was left: it dissolves over what is opened from it, and stands for the search at «back»
+  // while Lampa builds that anew (tvopen.js toSearch)
+
+  var GOES_MS = 220;
+  var PLATES_MS = 350; // the page's data is not here yet: its plates are shown
+  var LATE_MS = 600;
+  var laid = null; // it lies over the page now
+
+  function copyOf(box) {
+    var page = box.querySelector('.scroll.search');
+    if (!page) return null;
+    var out = document.createElement('div');
+    out.className = 'mxo-copy';
+    out.setAttribute('aria-hidden', 'true');
+    // the card under the pointer stays up: a copy has no :hover (desk.css, pc.css). Asked first: once the styles below
+    // are read, the browser has none either
+    var hot = env.keys() ? -1 : [].indexOf.call(page.querySelectorAll('.card'), page.querySelector('.card:hover'));
+    var copy = page.cloneNode(true);
+    copy.style.opacity = copy.style.transition = ''; // it is dissolving
+    // what a query shows and hides is told by the body's class (mxu-sq), and that goes with the search
+    var parts = '.search__sources, .search__results, .search__history, .mxu-sechead, .mxu-genres';
+    var has = page.querySelectorAll(parts);
+    each(copy.querySelectorAll(parts), function (el, i) {
+      el.style.setProperty('display', has[i] ? window.getComputedStyle(has[i]).display : 'none', 'important');
+    });
+    var fields = page.querySelectorAll('input');
+    each(copy.querySelectorAll('input'), function (el, i) {
+      if (fields[i]) el.value = fields[i].value;
+      el.tabIndex = -1;
+      el.removeAttribute('id');
+    });
+    each(page.querySelectorAll('.scroll, .scroll__content'), function (el, i) { // a phone's lists are the browser's own
+      if (el.scrollTop || el.scrollLeft) out.__at = (out.__at || []).concat([[i, el.scrollTop, el.scrollLeft]]);
+    });
+    if (page.scrollTop) out.__top = page.scrollTop;
+    if (hot >= 0) {
+      var card = copy.querySelectorAll('.card')[hot];
+      card.classList.remove('focus');
+      card.classList.add('mxo-on');
+    }
+    each(copy.querySelectorAll('.selector'), function (el) { el.classList.remove('selector'); });
+    each(copy.querySelectorAll('img'), function (img) { img.decoding = 'sync'; });
+    out.appendChild(copy);
+    return out;
+  }
+
+  /** The copy where the search is. low: over the page only, under the bars of a phone and of a computer (the search has
+   *  them over itself while it is open). */
+  function lay(el, low) {
+    var at = document.querySelector('.main-search');
+    var copy = el.firstChild;
+    el.style.zIndex = low ? '10' : '';
+    at.parentNode.insertBefore(el, at.nextSibling);
+    if (el.__top) copy.scrollTop = el.__top;
+    if (!el.__at) return;
+    var lists = copy.querySelectorAll('.scroll, .scroll__content');
+    each(el.__at, function (a) {
+      if (!lists[a[0]]) return;
+      lists[a[0]].scrollTop = a[1];
+      lists[a[0]].scrollLeft = a[2];
+    });
+  }
+
+  /** Lampa finds its keyboard by that class wherever it is, and put the line one types in into the copy's: while it builds a
+   *  search the copy has none. */
+  function mask(el, on) {
+    each(el.querySelectorAll(on ? '.simple-keyboard' : '.mxo-keys'), function (k) {
+      k.classList.remove(on ? 'simple-keyboard' : 'mxo-keys');
+      k.classList.add(on ? 'mxo-keys' : 'simple-keyboard');
+    });
+  }
+
+  /** Lampa throws the search away before the page from it is there: what lay under it was seen for a moment. Without a
+   *  copy that page is only kept out of sight. */
+  function dissolve(k) {
+    lift();
+    var slide = k.under && k.under.activity && k.under.activity.render(true);
+    var me = laid = { el: k.copy, slide: slide, timer: 0, run: null };
+    var began = Date.now();
+    if (me.el) lay(me.el, !env.box);
+    if (slide) slide.classList.add('mxo-off');
+    var go = safe(function () {
+      if (laid !== me) return;
+      if (Lampa.Activity.active() === k.under) {
+        if (Date.now() - began < 400) {
+          me.timer = setTimeout(go, 30);
+          return;
+        }
+        if (slide) slide.classList.remove('mxo-off'); // nothing came of it
+      }
+      if (!me.el) {
+        me.timer = setTimeout(lift, 200);
+        return;
+      }
+      // The page is being built under it, then the screen draws it for the first time: a fading told before that was over
+      // before one frame of it was seen. It goes when the page is there (or its plates are) and the frames come evenly.
+      var page = Lampa.Activity.active();
+      page = page && page.activity && page.activity.render(true);
+      var last = 0;
+      var even = 0;
+      (function step() {
+        requestAnimationFrame(safe(function () {
+          if (laid !== me) return;
+          var now = Date.now();
+          var built = !page || !page.classList.contains('activity--load') || now - began > PLATES_MS;
+          even = built && now - last < 45 ? even + 1 : 0;
+          last = now;
+          if (even < 2 && now - began < LATE_MS) return step();
+          me.run = me.el.animate && me.el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: GOES_MS, easing: 'ease-out', fill: 'both' });
+          if (!me.run) return lift();
+          me.run.onfinish = function () { if (laid === me) lift(); }; // (by the screen's clock, not by ours)
+          me.timer = setTimeout(function () { if (laid === me) lift(); }, GOES_MS + 1500);
+        }));
+      })();
+    });
+    me.timer = setTimeout(go, 0);
+  }
+
+  function lift() {
+    var was = laid;
+    laid = null;
+    if (!was) return;
+    clearTimeout(was.timer);
+    if (was.el && was.el.parentNode) was.el.parentNode.removeChild(was.el);
+    if (was.run) was.run.cancel();
+    if (was.slide) was.slide.classList.remove('mxo-off');
+  }
+
+  /** Does «back» from this page lead to the search, is there a copy of it? */
+  function copied(object) {
+    var top = found[found.length - 1];
+    return !!top && !!object && top.from === object && !!top.copy;
+  }
+
+  /** That copy: it is taken from here. */
+  function copy(object) {
+    if (!copied(object)) return null;
+    lift();
+    var top = found[found.length - 1];
+    var c = top.copy;
+    top.copy = null;
+    each(c.querySelectorAll('.mxo-on'), function (el) { el.classList.remove('mxo-on'); });
+    return c;
   }
 
   function again(k) {
@@ -92,7 +241,7 @@
     Lampa.Search.open({ input: k.text });
     var mine = open;
     if (!mine || !searching()) return;
-    var field = document.querySelector('.search .simple-keyboard-input');
+    var field = document.querySelector('.main-search .simple-keyboard-input');
     if (env.phone && field) { // the results are what one comes back for: no keyboard over them
       field.blur();
       setTimeout(function () { field.blur(); }, 100);
@@ -119,6 +268,7 @@
           if (Date.now() - began > 5000 || word() !== k.text || root().querySelector('.focus')) return;
           if ((Lampa.Controller.enabled() || {}).name === 'items_line') place(k);
         });
+        if (window.MxOpen) window.MxOpen.landed();
         return blank(false);
       }
       if (!asked && k.query && Date.now() - began > 700) { // Lampa keeps the results for a day
@@ -403,5 +553,5 @@
     return found.some(function (f) { return f.from === object; });
   }
 
-  window.MxBack = { start: safe(start), leave: safe(leave), searched: searched };
+  window.MxBack = { start: safe(start), leave: safe(leave), searched: searched, copied: copied, copy: safe(copy), lay: lay, mask: mask };
 })();

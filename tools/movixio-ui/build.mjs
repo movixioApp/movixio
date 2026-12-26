@@ -19,6 +19,9 @@ const assets = join(dist, 'movixio-ui');
 // what a page shows while it is being loaded (skeleton.css, src/skeleton.js; src/ahead.js loads things before they are asked for)
 const read = (f) => readFileSync(join(here, 'src', f), 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '')
+  // a brace in a string ([data-skbtn="{SPACE}"]) by its number: counted as a rule's own, it cut the rule in two, and a
+  // phone, given the half that names no TV, lost all of the style after it
+  .replace(/"[^"\n]*"/g, (t) => t.replace(/\{/g, '\\7b ').replace(/\}/g, '\\7d '))
   .replace(/\s+/g, ' ')
   .replace(/\s*([{};])\s*/g, '$1')
   .trim();
@@ -48,6 +51,14 @@ for (const text of sheets.map(read)) {
     from = i + 1;
     if (css.length && css[css.length - 1][0] === who) css[css.length - 1][1] += rule;
     else css.push([who, rule]);
+  }
+}
+
+for (const [who, text] of css) { // every device's part has to stand on its own
+  const bare = text.replace(/"[^"]*"|'[^']*'/g, '');
+  const odd = /["']/.exec(bare);
+  if (odd || (bare.match(/\{/g) || []).length !== (bare.match(/\}/g) || []).length || /(^|\})\s*[\]),>+~]/.test(bare)) {
+    throw new Error('a piece of the style (' + (who || 'everybody') + ') is cut in the middle: ' + text.slice(0, 200));
   }
 }
 
@@ -81,13 +92,16 @@ const skeleton = readFileSync(join(here, 'src', 'skeleton.js'), 'utf8');
 if (!skeleton.includes("'__BONES__'")) throw new Error('the place for bones.json is missing');
 
 // the texts' language first (window.MxT), the memory's pure part (window.MxWatchCore), the skeletons (window.MxBones), what comes ahead (window.MxAhead,
-// needs them), the way back (window.MxBack), the look, then the memory (src/watch.js needs the first and the look)
+// needs them), the way back (window.MxBack), a TV's rows (window.MxRows), its way from a card to a page (window.MxOpen), a TV left alone (window.MxRest), the look, then the memory (src/watch.js needs the first and the look)
 const js = [
   readFileSync(join(here, '..', 'i18n', 'i18n.js'), 'utf8'),
   readFileSync(join(here, 'src', 'watch-core.js'), 'utf8'),
   skeleton.replace("'__BONES__'", () => bones),
   readFileSync(join(here, 'src', 'ahead.js'), 'utf8'),
   readFileSync(join(here, 'src', 'back.js'), 'utf8'),
+  readFileSync(join(here, 'src', 'tvrows.js'), 'utf8'),
+  readFileSync(join(here, 'src', 'tvopen.js'), 'utf8'),
+  readFileSync(join(here, 'src', 'tvrest.js'), 'utf8'),
   src.replace("'__CSS__'", () => JSON.stringify(css)).replace('__VERSION__', version),
   readFileSync(join(here, 'src', 'watch.js'), 'utf8')
 ].join('\n');

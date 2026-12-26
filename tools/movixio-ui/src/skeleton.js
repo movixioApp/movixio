@@ -462,8 +462,20 @@
   var burstTill = 0;
   var waiting = 0; // pictures on the screen still on their way
 
+  // Pictures come in as one wave from the upper left corner. On a new page one that has come waits, not for long, for
+  // those before it: each by itself they jumped out all over the page, the last of a row before the first.
+  var HOLD_MS = 900;     // a new page: so long for those before it
+  var BATCH_MS = 120;    // later, while the page is walked
+  var WAVE_MS = 260;     // from the first of a wave to the last
+  var COME_MS = 320;     // one picture
+  var turn = [];
+  var turnTimer = 0;
+  var newTill = 0;       // a page is new till then
+  var lastAt = 0;        // when the last of the wave before starts
+
   function burst() {
     burstTill = now() + 400;
+    newTill = now() + 3500;
   }
 
   function onScreen(el) {
@@ -553,14 +565,106 @@
       if (frame && frame.classList && !CARDS.test(frame.parentNode && frame.parentNode.className || '')) frame.classList.remove('mxb-tile');
       return;
     }
+    // out of the browser's cache it is simply there, unless the page is new: then it comes with the rest
+    var cached = now() - img.__mxbAt < 70;
+    if (cached && now() > newTill) return there(img);
+    var ready = safe(function () {
+      if (img.__mxbAt && img.complete && img.naturalWidth && !stub(img) && turn.indexOf(img) < 0) comes(img);
+    });
+    img.__mxbQuick = cached;
+    if (cached || typeof img.decode !== 'function') return ready();
+    var late = setTimeout(ready, 700); // (a browser that does not say when)
+    img.decode().then(ready, ready).then(function () { clearTimeout(late); });
+  }
+
+  function there(img) {
+    var frame = img.parentNode;
     if (frame && frame.classList) frame.classList.remove('mxb-tile');
-    // out of the browser's cache it is simply there; one that took its time comes in softly
-    if (now() - img.__mxbAt > 70) {
-      img.classList.add('mxb-in');
-      setTimeout(function () { img.classList.remove('mxb-in'); }, 400);
-    }
     img.__mxbAt = 0;
     img.classList.remove('mxb-wait');
+  }
+
+  function comes(img) {
+    img.__mxbCame = now();
+    turn.push(img);
+    if (!turnTimer) turnTimer = setTimeout(safe(tick), now() < newTill ? 30 : BATCH_MS);
+  }
+
+  function tick() {
+    turnTimer = 0;
+    var list = turn;
+    turn = [];
+    if (now() < newTill) {
+      var next = nextOne(list);
+      list = list.filter(function (img) {
+        if (now() - img.__mxbCame >= HOLD_MS || place(img) <= next) return true;
+        turn.push(img);
+        return false;
+      });
+    }
+    if (turn.length) turnTimer = setTimeout(safe(tick), 50);
+    if (list.length) wave(list);
+  }
+
+  /** The place in the wave of the first picture on the screen that is still on its way (2: none is). */
+  function nextOne(come) {
+    var least = 2;
+    each(document.querySelectorAll('.activity--active .mxb-wait'), function (img) {
+      if (come.indexOf(img) < 0 && !stub(img) && !hidden(img) && onScreen(img)) least = Math.min(least, place(img));
+    });
+    return least;
+  }
+
+  /** 0 (the upper left corner) … 1. */
+  function place(img) {
+    var r = img.getBoundingClientRect();
+    return Math.max(0, Math.min(1, (r.left / window.innerWidth) * 0.65 + (r.top / window.innerHeight) * 0.35));
+  }
+
+  /** The originals under a TV's stage (tvrows.js): nobody sees them. */
+  function hidden(img) {
+    return !!(img.closest && img.closest('.mxu-under'));
+  }
+
+  function calm() {
+    return document.body.classList.contains('no--animation') || document.body.classList.contains('mvx-motion-off') ||
+      !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  function wave(list) {
+    var W = window.innerWidth;
+    var H = window.innerHeight;
+    var least = 1;
+    var seen = [];
+    var still = calm() || list.every(function (img) { return img.__mxbQuick; }); // nothing was waited for
+    each(list, function (img) {
+      if (!img.isConnected || !img.__mxbAt) return;
+      var r = hidden(img) ? null : img.getBoundingClientRect();
+      if (!r || !r.width || r.bottom < 0 || r.top > H || r.right < 0 || r.left > W || still || typeof img.animate !== 'function') return there(img);
+      var at = place(img);
+      least = Math.min(least, at);
+      seen.push([img, at]);
+    });
+    if (!seen.length) return;
+    var from = Math.max(0, Math.min(WAVE_MS, lastAt - now())); // after the wave before, not into it
+    var end = 0;
+    each(seen, function (x) {
+      var after = Math.round(from + (x[1] - least) * WAVE_MS);
+      end = Math.max(end, after);
+      x[0].classList.add('mxb-come'); // its marks wait for it (skeleton.css)
+      x[0].__mxbAt = 0;
+      x[0].classList.remove('mxb-wait');
+      var full = /\bmxu-f/.test(x[0].parentNode.className) ? window.getComputedStyle(x[0]).opacity : 1; // an episode that is not out yet is dim
+      x[0].animate([{ opacity: 0 }, { opacity: full }], { duration: COME_MS, delay: after, easing: 'cubic-bezier(0.33, 0, 0.3, 1)', fill: 'backwards' });
+    });
+    lastAt = now() + end;
+    setTimeout(function () {
+      each(seen, function (x) {
+        var frame = x[0].parentNode;
+        x[0].classList.remove('mxb-come');
+        if (frame && frame.classList && !x[0].__mxbAt) frame.classList.remove('mxb-tile');
+      });
+    }, end + COME_MS * 0.6);
   }
 
   /** Is a picture on the screen still on its way? (ahead.js: those under the screen wait for it.) */

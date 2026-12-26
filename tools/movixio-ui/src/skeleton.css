@@ -24,6 +24,13 @@ body.mxb-on .activity > .activity__body {
   z-index: 1;
 }
 
+/* a TV's plates stand where the page's own frames will, in their colour: one takes the place of the other at once. While
+   one faded into the other the plates of the words lay over the words */
+body.mxb-on.mxb-still .activity:not(.activity--load) > .activity__loader,
+body.mxb-on.mxb-still .activity:not(.activity--load) > .activity__body {
+  transition: none;
+}
+
 body.mxb-on .activity:not(.activity--load) > .activity__body {
   animation: none !important;
   transition: opacity 200ms ease-out;
@@ -171,16 +178,13 @@ body.mxu.mxu-phone .full-start-new .full-start-new__img.mxu-now {
 
 /* ------------------------------------------------------------------ pictures on their way
 
-   A poster's frame is a quiet plate until its picture comes; one that keeps the viewer waiting breathes. The picture
-   comes in softly, unless it was in the browser's cache: then it is simply there. */
+   A poster's frame is a quiet plate until its picture comes: nothing blinks in it, and its marks (the rating, the
+   quality) come with the picture. Those that have come wait a moment for the others and come in as one wave (skeleton.js);
+   out of the browser's cache a picture is simply there. */
 
 .mxb-wait,
 body.mxu .activity__body img[src*='img_load.svg'] {
   opacity: 0 !important;
-}
-
-.mxb-in {
-  animation: mxb-in 240ms ease-out;
 }
 
 @keyframes mxb-in {
@@ -193,6 +197,11 @@ body.mxu .activity__body img[src*='img_load.svg'] {
   }
 }
 
+/* (by the frame's own class: «everything after the picture» restyled the whole page at every picture) */
+body.mxu .card__view.mxb-tile > div:not(.mxu-wide__box) {
+  opacity: 0;
+}
+
 .mxb-tile::before {
   content: '';
   position: absolute;
@@ -202,9 +211,23 @@ body.mxu .activity__body img[src*='img_load.svg'] {
   bottom: 0;
   border-radius: inherit;
   background: rgba(255, 255, 255, 0.07);
-  opacity: 0;
-  animation: mxb-breathe 900ms ease-in-out 250ms infinite alternate;
   pointer-events: none;
+}
+
+/* the picture comes over its plate (a frame's own background is the plate of a card) */
+.mxb-tile > img {
+  position: relative;
+}
+
+.card__view.mxb-tile::before,
+.mxu-fcard__img.mxb-tile::before,
+.mxu-fep__img.mxb-tile::before,
+.mxu-fperson__img.mxb-tile::before {
+  display: none;
+}
+
+.card__view.mxb-tile > img {
+  position: absolute;
 }
 
 /* a row's sign: Lampa puts a drawing where a picture was waited for, and that frame holds no plate: it lay over the page */
@@ -216,22 +239,6 @@ body.mxu .activity__body img[src*='img_load.svg'] {
   display: none;
 }
 
-@keyframes mxb-breathe {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
-}
-
-body.mxb-still .mxb-tile::before,
-body.no--animation .mxb-tile::before,
-body.mvx-motion-off .mxb-tile::before {
-  animation: none;
-}
-
 body.no--animation .mxb__sweep,
 body.mvx-motion-off .mxb__sweep {
   display: none;
@@ -240,11 +247,6 @@ body.mvx-motion-off .mxb__sweep {
 @media (prefers-reduced-motion: reduce) {
   .mxb__sweep {
     display: none;
-  }
-
-  .mxb-tile::before,
-  .mxb-in {
-    animation: none;
   }
 }
 
@@ -338,6 +340,41 @@ body.mvx-motion-off .mxb__sweep {
 .search.mxb-seek .search__results > .mxb-search {
   opacity: 1;
   transition: opacity 160ms ease-out;
+}
+
+/* the search as it was left: it dissolves over what is opened from it, and stands over the one that is being built anew at
+   «back» (back.js, tvopen.js) */
+.mxo-copy {
+  position: fixed;
+  z-index: 51;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* the page that lies under a search: it is not to be seen when that goes */
+.activity.mxo-off {
+  display: none !important;
+}
+
+.mxo-copy > .scroll {
+  background: var(--mxu-bg);
+  pointer-events: none;
+}
+
+.mxo-copy .scroll,
+.mxo-copy .scroll__body,
+.mxo-copy .card,
+.mxo-copy .card__view,
+.mxo-copy .search__input,
+.mxo-copy .search__keypad,
+.mxo-copy .search__results > .items-line,
+.mxo-copy .search__history {
+  animation: none !important;
+  transition: none !important;
 }
 
 /* ------------------------------------------------------------------ Lampa's other spinners (img/loader.svg)

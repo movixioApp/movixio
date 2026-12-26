@@ -217,6 +217,10 @@ body.mxu.mxu-phone.orientation--portrait .navigation-bar .navigation-bar__body.m
   bottom: max(20px, var(--mx-bottom, 0px), env(safe-area-inset-bottom, 0px));
   display: grid !important;
   grid-template-columns: repeat(5, minmax(0, 1fr));
+  /* Lampa's own bar is a row of centred icons: left as it was, a tab was as big as its word, and so was its plate */
+  align-items: stretch;
+  justify-items: stretch;
+  justify-content: stretch;
   gap: 2px;
   height: 68px;
   margin: 0;
@@ -2199,6 +2203,15 @@ body.mxu.mxu-phone .full-descr__text {
 
 /* ------------------------------------------------------------------ a phone held sideways */
 
+/* the bar's width there: its longest word and some air */
+body.mxu.mxu-phone {
+  --mxu-bar: 74px;
+}
+
+html[lang="uk"] body.mxu.mxu-phone {
+  --mxu-bar: 96px;
+}
+
 /* Lampa puts its bar on the right and lays the pages out beside it. The header's glass covered the bar's top; the bar
    is over it now, drawn as the one below the pages is. */
 body.mxu.mxu-phone.orientation--landscape .navigation-bar.mxu-tabbar,
@@ -2232,7 +2245,7 @@ body.mxu.mxu-phone.orientation--landscape .navigation-bar .navigation-bar__body.
   align-items: stretch;
   justify-items: stretch;
   gap: 2px;
-  width: 74px;
+  width: var(--mxu-bar);
   margin: 0;
   padding: 6px;
   box-sizing: border-box;
@@ -2245,7 +2258,7 @@ body.mxu.mxu-phone.orientation--landscape .navigation-bar .navigation-bar__body.
 
 /* the header ends where the bar begins */
 body.mxu.mxu-phone.orientation--landscape .head .head__body {
-  padding-right: calc(98px + env(safe-area-inset-right, 0px)) !important;
+  padding-right: calc(var(--mxu-bar) + 24px + env(safe-area-inset-right, 0px)) !important;
 }
 
 /* the sections stand in the header's line: a phone's browser leaves some 300px of height. The header is over them and
@@ -2253,7 +2266,7 @@ body.mxu.mxu-phone.orientation--landscape .head .head__body {
 body.mxu.mxu-phone.orientation--landscape .mxu-cats {
   top: calc(var(--mxu-head-h, 60px) - 50px);
   left: 150px;
-  right: 108px;
+  right: calc(var(--mxu-bar) + 34px);
   gap: 2px;
   padding: 0 24px 0 0;
   -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
@@ -2261,7 +2274,7 @@ body.mxu.mxu-phone.orientation--landscape .mxu-cats {
 }
 
 body.mxu.mxu-phone.orientation--landscape:has(.head .notice--icon.active) .mxu-cats {
-  right: 158px;
+  right: calc(var(--mxu-bar) + 84px);
 }
 
 body.mxu.mxu-phone.orientation--landscape .mxu-cat {
@@ -2439,7 +2452,7 @@ body.mxu.mxu-phone.orientation--landscape .search .head-backward {
 }
 
 body.mxu.mxu-phone.orientation--landscape .search__body {
-  padding: 8px calc(98px + max(12px, env(safe-area-inset-right, 0px))) 32px 20px;
+  padding: 8px calc(var(--mxu-bar) + 24px + max(12px, env(safe-area-inset-right, 0px))) 32px 20px;
 }
 
 /* an empty page: a small picture, so that its words are on the screen */

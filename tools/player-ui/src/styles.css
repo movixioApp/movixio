@@ -3130,6 +3130,13 @@ html.mx-pip .player-video__subtitles {
   animation: lpx-tv-pop 0.2s var(--ease);
 }
 
+/* its button is the left one there */
+.lpx--tv .lpx-pop--audio {
+  right: auto;
+  left: var(--side);
+  transform-origin: 0 100%;
+}
+
 /* (most TVs' browsers know no @starting-style) */
 @keyframes lpx-tv-pop {
   from { opacity: 0; transform: translateY(0.5em) scale(0.98); }

@@ -27,11 +27,13 @@ public class ModInit : IModuleLoaded
             CoreInit.conf.WAF.limit_map.Insert(0, m);
 
         LampaCron.Start();
+        Rightsholders.Start();
     }
 
     public void Dispose()
     {
         LampaCron.Stop();
+        Rightsholders.Stop();
         EventListener.UpdateInitFile -= updateConf;
         EventListener.Accsdb -= accsdbEvent;
     }

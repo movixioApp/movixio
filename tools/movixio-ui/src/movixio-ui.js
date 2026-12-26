@@ -160,6 +160,11 @@
   }
 
   function qa(sel, root) {
+    // of the page on the screen: looked for in it, not among everything Lampa keeps (a box: 5 ms a look)
+    if (!root && sel.indexOf('.activity--active ') === 0 && sel.indexOf(',') < 0) {
+      root = activeBody();
+      if (!root) return [];
+    }
     return Array.prototype.slice.call((root || document).querySelectorAll(sel));
   }
 
@@ -386,8 +391,14 @@
     }
   }
 
+  var slidesBox = null;
+
+  /** The page on the screen. Asked for at every turn: Lampa's slides are a handful, the document thousands of elements. */
   function activeBody() {
-    return document.querySelector('.activity--active');
+    if (!slidesBox || !slidesBox.isConnected) slidesBox = document.querySelector('.activitys__slides');
+    if (!slidesBox) return document.querySelector('.activity--active');
+    for (var el = slidesBox.firstElementChild; el; el = el.nextElementSibling) if (el.classList.contains('activity--active')) return el;
+    return null;
   }
 
   function isTv() {
@@ -439,6 +450,10 @@
 
   function openCard(card) {
     var tvShow = card.media_type === 'tv' || (!card.media_type && !!card.name);
+    if (layerOpen('search--open')) { // a computer's preview of a card there: as by the card itself, «back» is the search
+      if (window.MxBack) window.MxBack.leave();
+      try { Lampa.Search.close(); } catch (e) { /* closed */ }
+    }
     Lampa.Activity.push({
       url: '',
       component: 'full',
@@ -559,7 +574,9 @@
 
   function headHeight() {
     var head = document.querySelector('.head');
-    if (head) document.documentElement.style.setProperty('--mxu-head-h', head.offsetHeight + 'px');
+    var root = document.documentElement;
+    var h = head ? head.offsetHeight + 'px' : '';
+    if (h && root.style.getPropertyValue('--mxu-head-h') !== h) root.style.setProperty('--mxu-head-h', h);
   }
 
   // the page scrolled under the header (phones scroll natively)
@@ -1325,6 +1342,9 @@
       movie.backdrop_path = card.backdrop_path;
       movie.poster_path = card.poster_path;
     }
+    // the list knows the title by another picture than the catalogue has today: the one that is on the screen stays
+    var stays = movie.backdrop_path && window.MxOpen && window.MxOpen.pictured(e.object);
+    if (stays) movie.backdrop_path = stays;
     var season = e.data && e.data.episodes;
     var n = season && /^Season (\d+)$/.exec(season.name || '');
     if (n) season.name = Lampa.Lang.translate('torrent_serial_season') + ' ' + n[1];
@@ -1438,6 +1458,7 @@
     var m = object.card || object.movie;
     var name = m && (m.title || m.name);
     if (!name || !m.id) return false;
+    if (window.MxOpen && window.MxOpen.covers(object)) return true; // a TV: the page comes out from under its sheet (tvopen.js)
     var serial = object.method === 'tv' || !!(m.name || m.first_air_date);
     var year = String(m.release_date || m.first_air_date || '').slice(0, 4);
     var vote = parseFloat(m.vote_average) || 0;
@@ -1715,6 +1736,9 @@
     ft.shade.setAttribute('aria-hidden', 'true');
     page.appendChild(ft.shade);
     ftTop(ft);
+    var ready = window.MxOpen && window.MxOpen.source(e.object);
+    var back = ready && page.querySelector('.full-start__background');
+    if (back && back.src !== ready) back.src = ready;
     ftBackdrop(ft);
     ftLow(ft);
     ftWheel(ft);
@@ -2048,7 +2072,16 @@
 
   function ftFit(ft) {
     var t = ft.start.querySelector('.full-start-new__title');
-    if (!t || !t.offsetWidth) return;
+    if (!t) return;
+    // a TV: by the letters' own widths (tvopen.js); to try the sizes on the page is to have it laid out for each
+    var size = tvBox && window.MxOpen && window.MxOpen.size(t.textContent.trim());
+    if (size) {
+      t.style.fontSize = 'calc(' + size.px + ' * var(--u))';
+      t.style.maxWidth = 'calc(' + size.box + ' * var(--u))';
+      ft.page.classList.toggle('mxu-ft-two', size.lines > 1);
+      return;
+    }
+    if (!t.offsetWidth) return;
     t.classList.add('mxu-fit');
     var lines = 1;
     for (var i = 0; i < FT_FIT.length; i++) {
@@ -2087,6 +2120,7 @@
     if (!img || !path) return;
     var size = backdropSize(0.72);
     if (size === 'w1280' || size === 'w780') return;
+    if (tvBox && screenPx() <= 1920) return; // 1382 dots of a full-HD screen: nobody sees the difference, a box decodes twice
     var url = image(path, size);
     if (!url) return;
     var pre = new Image();
@@ -2368,6 +2402,7 @@
       if (!ft.eps[n]) html = '<div class="mxu-ft-lost">' + html + '<div class="mxu-ft-again selector">' + T('Повторить') + '</div></div>';
       ftFill(ft, ft.rows[0], html, list.slice());
       ftEpisodes(ft, ft.rows[0]);
+      if (!ft.rows[0].last) ftHold(ft, ft.rows[0]); // (it stands where the series goes on otherwise: that may be far)
       var again = ft.rows[0].track.querySelector('.mxu-ft-again');
       if (again) {
         onEnter(again, safe(function () {
@@ -2442,7 +2477,44 @@
       }));
       onEnter(el, safe(function () { ftOpen(ft, row, +el.getAttribute('data-i')); }));
     });
+    row.rest = null;
+    if (row.key !== 'episodes') ftHold(ft, row);
     setTimeout(function () { track.classList.add('is-in'); }, 16);
+  }
+
+  // A TV: the cards past the edge of the screen wait outside the page while it opens (thirty in each of three rows; a box
+  // needs about a millisecond for every element). They come a few at a time once it stands, or at once when the remote
+  // comes to their row.
+  var FT_NEAR = 7;
+
+  function ftHold(ft, row) {
+    if (!tvBox || row.key === 'about' || row.track.children.length <= FT_NEAR + 1) return;
+    row.rest = Array.prototype.slice.call(row.track.children, FT_NEAR);
+    each(row.rest, function (el) { row.track.removeChild(el); });
+    clearTimeout(ft.restTimer);
+    var more = safe(function () {
+      if (!ft.page.isConnected) return;
+      if (activeFt() !== ft || (window.MxOpen && window.MxOpen.state())) {
+        ft.restTimer = setTimeout(more, 500);
+        return;
+      }
+      for (var k = 0; k < ft.rows.length; k++) {
+        if (!ft.rows[k].rest) continue;
+        ftRest(ft.rows[k], 4);
+        ft.restTimer = setTimeout(more, 140);
+        return;
+      }
+    });
+    ft.restTimer = setTimeout(more, 1500);
+  }
+
+  function ftRest(row, n) {
+    var rest = row && row.rest;
+    if (!rest) return;
+    var box = document.createDocumentFragment();
+    each(rest.splice(0, n || rest.length), function (el) { box.appendChild(el); });
+    if (!rest.length) row.rest = null;
+    row.track.appendChild(box);
   }
 
   /** An episode's card; what was watched and where to go on are painted over it (ftEpPaint), again after a mark. */
@@ -2541,7 +2613,7 @@
   function ftEpPaint(ft, row) {
     var done = epDone();
     var nx = ft.next;
-    each(qa('.mxu-fep', row.track), function (el) {
+    each(qa('.mxu-fep', row.track).concat(row.rest || []), function (el) {
       var ep = row.list[+el.getAttribute('data-i')];
       if (!ep) return;
       var s = ep.season_number;
@@ -3055,6 +3127,7 @@
     };
     var intoRow = function (ft, k) {
       var row = ft.rows[k];
+      ftRest(row);
       var list = cardsOf(row);
       if (!list.length) return false;
       ft.prow = k;
@@ -3182,7 +3255,7 @@
 
   function searchGenres() {
     if (tv && !pc) return;
-    var results = document.querySelector('.search .search__results');
+    var results = document.querySelector('.main-search .search .search__results');
     if (!results) return;
     var box = results.parentNode.querySelector('.mxu-genres');
     // a phone, a computer: the query decides (phone.css, pc.css show the genres and «Недавние» without one, the
@@ -3239,7 +3312,7 @@
 
   /** Nothing found for a Latin query that reads as Russian on the other layout: one press searches that. */
   function searchFix() {
-    var s = document.querySelector('.search');
+    var s = document.querySelector('.main-search .search');
     var inp = s && s.querySelector('.simple-keyboard-input');
     var look = s && s.querySelector('.search__results .search-looking');
     var old = s && s.querySelector('.mxu-sfix');
@@ -3273,7 +3346,7 @@
   var searchAuto = { q: '', done: false, tab: null };
 
   function searchSwitch() {
-    var s = document.querySelector('.search');
+    var s = document.querySelector('.main-search .search');
     var inp = s && s.querySelector('.simple-keyboard-input');
     if (!inp) return;
     var q = String(inp.value || '').replace(/\s+/g, ' ').trim();
@@ -3514,7 +3587,7 @@
   }
 
   function searchPage() {
-    var s = document.querySelector('.search');
+    var s = document.querySelector('.main-search .search');
     if (!s) return;
     var inp = s.querySelector('.simple-keyboard-input');
     if (inp) {
@@ -3536,7 +3609,7 @@
         '<button type="button" class="mxu-sechead__btn">' + T('Очистить') + '</button>');
       head.querySelector('button').addEventListener('click', safe(function () {
         try { Lampa.Storage.set('search_history', []); } catch (e) { /* storage */ }
-        each(qa('.search .search-history-key'), function (k) { k.parentNode.removeChild(k); });
+        each(qa('.main-search .search-history-key'), function (k) { k.parentNode.removeChild(k); });
         searchPage();
       }));
       hist.parentNode.insertBefore(head, hist);
@@ -3886,6 +3959,7 @@
     if (!Lampa.Select || typeof Lampa.Select.show !== 'function' || Lampa.Select.__mxu) return;
     var show = Lampa.Select.show;
     Lampa.Select.__mxu = true;
+    if (tv && Lampa.Select.listener) Lampa.Select.listener.follow('toggle', safe(panelHead));
     Lampa.Select.show = function (params) {
       // a remote has no finger: the param is the focused row
       if (tv && document.body.classList.contains('settings--open')) safe(rememberParam)({ target: document.querySelector('.settings .settings-param.focus') });
@@ -3897,6 +3971,8 @@
       } catch (e) { /* a picker of its own */ }
       if (safe(leaving)(params)) return;
       safe(addStatuses)(params);
+      if (tv) safe(cardMenu)(params);
+      if (tv) safe(panelWaits)();
       var out = show.apply(this, arguments);
       if (phone || tv) safe(sheetHead)(fresh ? picked.descr : '');
       picked.name = '';
@@ -3960,6 +4036,117 @@
       }
     });
     params.items = items.slice(0, at + 1).concat(add, items.slice(at + 1));
+  }
+
+  // ------------------------------------------------------------------ the right panel of a TV and a computer
+
+  // the pictures of a card's menu, by the list the item keeps the card in
+  var MENU_ICON = {
+    play: '<path d="M7.5 4.6v14.8L19 12z"/>',
+    book: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+    like: '<path d="M12 20.3 4.6 13a4.9 4.9 0 0 1 0-7 4.9 4.9 0 0 1 7 0l.4.4.4-.4a4.9 4.9 0 0 1 7 7z"/>',
+    wath: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5.2l3.4 2"/>',
+    history: '<path d="M4 12a8 8 0 1 1 2.6 5.9"/><path d="M3.2 8.4 4 12l3.6-.9"/><path d="M12 8v4.3l2.8 1.6"/>',
+    look: '<path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
+    viewed: '<circle cx="12" cy="12" r="8.5"/><path d="m8.2 12.3 2.6 2.6 5-5.4"/>',
+    scheduled: '<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 9.8h16M8.5 3v4M15.5 3v4"/>',
+    continued: '<circle cx="12" cy="12" r="8.5"/><path d="M8.2 12h.01M12 12h.01M15.8 12h.01" stroke-width="2.6"/>',
+    thrown: '<circle cx="12" cy="12" r="8.5"/><path d="m9 9 6 6M15 9l-6 6"/>',
+    other: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>'
+  };
+
+  /** The menu of a card and of a title's page: it is named after the title, every line has its picture. The pictures go
+   *  through Lampa's own way of drawing a line, so they are there again when it comes back from a list over it. */
+  function cardMenu(params) {
+    var items = params && params.items;
+    var card = checkedCard;
+    if (!items || !card || !card.id) return;
+    var ours = items.some(function (it) { return it && it.checkbox && (it.where || it.type) === 'book'; });
+    if (!ours) return;
+    if (!params.title || params.title === Lampa.Lang.translate('title_action')) params.title = card.title || card.name || params.title;
+    params.mxu_card = card;
+    each(items, function (it) {
+      if (!it || it.separator || it.html || it.template || it.thumbnail || it.mxu_icon) return;
+      it.mxu_icon = MENU_ICON[it.mxu_status || it.where || it.type] || MENU_ICON[it.title === T('Смотреть онлайн') ? 'play' : 'other'];
+      var own = it.onDraw || params.onDraw;
+      it.onDraw = function (item, el) {
+        var ico = make('div', 'mxu-li__ico', railSvg(it.mxu_icon));
+        item[0].classList.add('mxu-li');
+        item[0].insertBefore(ico, item[0].firstChild);
+        if (own) return own.apply(this, arguments);
+      };
+    });
+  }
+
+  /** The panel is painted before it moves. A weak TV needs 50–80 ms for the words and the pictures of a list, and the
+   *  movement had begun by then: it started with a jump. For two frames the panel lies where it starts from, all but
+   *  unseen (a layer of no opacity at all is not painted ahead), and only then it goes. */
+  function panelWaits() {
+    var box = document.querySelector('.selectbox');
+    if (!box || layerOpen('selectbox--open')) return;
+    box.classList.add('mxu-wait');
+    var go = function () { box.classList.remove('mxu-wait'); };
+    requestAnimationFrame(function () { requestAnimationFrame(go); });
+    setTimeout(go, 400); // no frames in a hidden tab
+  }
+
+  /** What the remote was on stays lit under the panel. Lampa puts it out and lights it again when the panel goes, and a
+   *  card that grows and shrinks is a layer of its own for that while: its whole row was painted twice on the way in and
+   *  twice on the way out, right under the movement. The classes change within one breath now, so nothing is painted. */
+  function keepLight() {
+    var C = Lampa.Controller;
+    var toggle = C.toggle;
+    var kept = [];
+    var drop = function (which) {
+      kept = kept.filter(function (el) {
+        if (which && !el.closest(which)) return true;
+        el.classList.remove('focus');
+        return false;
+      });
+    };
+    C.toggle = function (name) {
+      var over = name === 'select' || name === 'menu';
+      try {
+        if (over) {
+          if (name === 'menu') drop('.wrap__left'); // back in the menu: it lights its own line
+          each(qa(name === 'menu' ? '.card.focus' : '.focus'), function (el) {
+            if (kept.indexOf(el) < 0 && !el.closest('.selectbox')) kept.push(el);
+          });
+        } else drop();
+      } catch (e) { /* Lampa's own light */ }
+      var out = toggle.apply(this, arguments);
+      if (over) each(kept, function (el) { el.classList.add('focus'); });
+      return out;
+    };
+  }
+
+  /** What the panel is about, next to its name: the poster the page has already (nothing is loaded for it) and a line. */
+  function panelHead(e) {
+    var head = document.querySelector('.selectbox .selectbox__head');
+    var card = e && e.active && e.active.mxu_card || null;
+    if (!head || head.mxuCard === card) return;
+    head.mxuCard = card;
+    each(qa('.mxu-panel__pic, .mxu-panel__meta', head), function (x) { x.parentNode.removeChild(x); });
+    head.classList.toggle('mxu-panel--card', !!card);
+    head.classList.remove('mxu-panel--pic');
+    if (!card) return;
+    var serial = !!(card.name || card.original_name || card.first_air_date);
+    var parts = [serial ? T('Сериал') : T('Фильм')];
+    var year = String(card.release_date || card.first_air_date || '').slice(0, 4);
+    if (/^\d{4}$/.test(year) && year !== '0000') parts.push(year);
+    var vote = +card.vote_average;
+    if (vote > 0) parts.push('★ ' + vote.toFixed(1));
+    head.appendChild(make('div', 'mxu-panel__meta', esc(parts.join(' · '))));
+    var name = String(card.poster_path || card.poster || card.img || '').split('/').pop();
+    var there = name && qa('.activity--active img').filter(function (x) { return x.naturalWidth && x.src.indexOf(name) > 0; })[0];
+    if (!there) return;
+    var pic = make('div', 'mxu-panel__pic');
+    var img = make('img');
+    img.alt = '';
+    img.src = there.currentSrc || there.src;
+    pic.appendChild(img);
+    head.insertBefore(pic, head.firstChild);
+    head.classList.add('mxu-panel--pic');
   }
 
   // ------------------------------------------------------------------ «Скрывать просмотренное»
@@ -4324,7 +4511,7 @@
   function tabPress(tab) {
     if (tab === 'more') return openMore();
     if (tab === 'search' && layerOpen('search--open')) {
-      var field = document.querySelector('.search .simple-keyboard-input');
+      var field = document.querySelector('.main-search .search .simple-keyboard-input');
       if (field) field.focus();
       return;
     }
@@ -4435,6 +4622,7 @@
 
   /** Lampa's own bar: the open section in the app's colour. */
   function navState() {
+    if (tvBox) return; // it has none, and to look for it in the whole document costs a box 5–25 ms
     var cls = document.body.className;
     var on = /\bsettings--open\b/.test(cls) ? 'settings' : /\bsearch--open\b/.test(cls) ? 'search' : component() === 'main' ? 'main' : '';
     each(qa('.navigation-bar__item[data-action]'), function (it) {
@@ -4446,6 +4634,7 @@
     scanQueued = false;
     markLines();
     rowsNone();
+    if (tvBox && window.MxRows) window.MxRows.look();
     oldGrid();
     listHead();
     guestPage();
@@ -4484,8 +4673,10 @@
     tabName();
   }
 
-  function queueScan() {
+  function queueScan(list) {
     if (scanQueued) return;
+    // a TV's rows moving on their stage (tvrows.js): nothing new on the page
+    if (tvBox && list && list.length && !list.some(function (m) { return !m.target.closest || !m.target.closest('.mxu-stage'); })) return;
     scanQueued = true;
     (window.requestAnimationFrame || setTimeout)(safe(scan));
   }
@@ -4672,6 +4863,197 @@
     return el;
   }
 
+  /** Lampa paints the picture of the card in focus, blurred, over the whole screen and fades it in for 0.7 s. A page of
+   *  rows and a title's page do not show it (tv.css): a box was busy with it after every key all the same. A phone and the
+   *  computer's own look never do (movixio-ui.css, desk.css), and a title was 0.3 s late for it on a phone. */
+  function quietBackground() {
+    var B = Lampa.Background;
+    each(['change', 'immediately'], function (name) {
+      var own = B && B[name];
+      if (typeof own !== 'function') return;
+      B[name] = function () {
+        if (!phone && !desk && !rowsPage() && component() !== 'full') return own.apply(this, arguments);
+      };
+    });
+  }
+
+  /** On Android window.innerWidth is not a plain number: the browser lays the whole page out before it answers (the size
+   *  may hang on the page's zoom), and Lampa and we ask for it dozens of times while a page is built. A TV's window has
+   *  one size: it is asked once, and again after a «resize». */
+  function windowSize() {
+    var m = /Chrome\/(\d+)/.exec(navigator.userAgent);
+    if (!/Android/i.test(navigator.userAgent) || !m || +m[1] < 89) return; // before 89 our «resize» may come after Lampa's
+    var kept = {};
+    each(['innerWidth', 'innerHeight'], function (name) {
+      var own = Object.getOwnPropertyDescriptor(window, name);
+      if (!own || !own.get || !own.configurable) return;
+      Object.defineProperty(window, name, {
+        configurable: true,
+        enumerable: true,
+        get: function () {
+          if (!kept[name]) kept[name] = own.get.call(window);
+          return kept[name];
+        },
+        set: own.set
+      });
+    });
+    window.addEventListener('resize', function () { kept = {}; }, true);
+  }
+
+  /** The first key turns the pointer off for the whole page (Lampa's HoverSwitcher puts a «*» rule into it), and all of
+   *  the page was restyled in the middle of that key. On a TV with a remote it is off from the start; a pointer that
+   *  moves turns it on, as before. */
+  function keysFirst() {
+    var e;
+    try {
+      e = new KeyboardEvent('keydown', { bubbles: true });
+    } catch (x) {
+      return;
+    }
+    document.dispatchEvent(e); // no key's code: nobody else does anything with it
+  }
+
+  /** Every time the remote goes from one part of the screen to another (the menu, a row, the buttons) Lampa sizes all of
+   *  its lists again, and has the page laid out for that in the middle of the key: 30-40 ms on a box. Their sizes are
+   *  the window's; while each list has one, it waits till the remote rests. */
+  function quietLayer() {
+    var L = Lampa.Layer;
+    var C = Lampa.Controller;
+    if (!L || typeof L.update !== 'function' || !C || typeof C.toggle !== 'function') return;
+    var update = L.update;
+    var toggle = C.toggle;
+    var inside = 0;
+    var timer = 0;
+    var bare = function () {
+      return qa('.layer--wheight, .layer--height, .layer--width').some(function (el) {
+        var s = el.style;
+        return el.classList.contains('layer--width') ? !s.width : !s.height;
+      });
+    };
+    C.toggle = function () {
+      inside++;
+      try {
+        return toggle.apply(this, arguments);
+      } finally {
+        inside--;
+      }
+    };
+    L.update = function (where) {
+      clearTimeout(timer);
+      if (where || !inside || bare()) return update.apply(this, arguments);
+      timer = setTimeout(safe(function () { update.call(L); }), 350);
+    };
+  }
+
+  /** 15 s after the start Lampa's app takes every plugin once more, for a copy to start with while the server is away:
+   *  a dozen files, two megabytes, through the app's bridge, in the first minute of the evening and in the middle of
+   *  the keys (up to 150 ms each). A copy a day old does as well: one at a time, while the remote rests. */
+  function quietPlugins() {
+    var A = Lampa.Android;
+    if (!A || typeof A.httpReq !== 'function') return;
+    var ls = window.localStorage;
+    var own = A.httpReq;
+    var queue = [];
+    var timer = 0;
+    var key = Date.now();
+    var kept = {};
+    try { kept = JSON.parse(ls.getItem('mxu_plugins_at') || '{}') || {}; } catch (e) { /* none */ }
+    document.addEventListener('keydown', function (e) { if (e.keyCode) key = Date.now(); }, true);
+    var next = safe(function () {
+      if (Date.now() - key < 20000 || document.hidden || document.body.classList.contains('player--viewing')) {
+        timer = setTimeout(next, 10000);
+        return;
+      }
+      var q = queue.shift();
+      timer = queue.length ? setTimeout(next, 3000) : 0;
+      if (!q) return;
+      var call = q.args[1];
+      var done = call && call.complite;
+      if (done) {
+        call.complite = function (text) {
+          if (text && String(text).length > 100) {
+            kept[q.name] = Date.now();
+            ls.setItem('mxu_plugins_at', JSON.stringify(kept));
+          }
+          return done.apply(this, arguments);
+        };
+      }
+      own.apply(A, q.args);
+    });
+    A.httpReq = function (params) {
+      var url = params && params.url;
+      if (typeof url !== 'string' || params.dataType !== 'text' || !/[?&]cache=true\b/.test(url)) return own.apply(this, arguments);
+      var name = url.split('?')[0];
+      if (Date.now() - (kept[name] || 0) < 24 * 3600 * 1000) return;
+      queue.push({ name: name, args: arguments });
+      if (!timer) timer = setTimeout(next, 10000);
+    };
+  }
+
+  /** A catalogue grows by twenty cards at a time and Lampa keeps all of them: every frame of a TV's old browser goes
+   *  through each piece of each card, seen or not. While the remote rests, the cards two rows away and further are left
+   *  to the browser to skip (tv.css .mxu-far), each with its own height, so nothing moves. The rows around the focus
+   *  stay whole: a skipped card is cut at its edge, the white ring would be too.
+   *
+   *  Lampa itself hides the cards that are far away and shows them again at the end of a move: after a few quick keys
+   *  the end of the last one never came, and the page stayed empty with the remote on a hidden card. They are not
+   *  hidden here (tv.css); at rest Lampa looks once more which pictures it has to load. */
+  function quietGrid() {
+    if (!window.CSS || !CSS.supports || !CSS.supports('content-visibility', 'auto')) return;
+    var timer = 0;
+    var spread = function (card) {
+      var grid = card.parentNode;
+      if (!grid || !card.offsetParent) return;
+      var cols = +(/cols--(\d+)/.exec(grid.className) || [])[1] || 6;
+      var cards = grid.children;
+      var row = Math.floor(Array.prototype.indexOf.call(cards, card) / cols);
+      var fresh = [];
+      each(cards, function (el) {
+        if (el.__mxuH) return;
+        var s = window.getComputedStyle(el); // not the box on the screen: the card in focus is drawn larger; not rounded
+        var edge = function (a, b) {
+          return s.boxSizing !== 'border-box' ? 0 : (parseFloat(s['padding' + a]) || 0) + (parseFloat(s['padding' + b]) || 0) +
+            (parseFloat(s['border' + a + 'Width']) || 0) + (parseFloat(s['border' + b + 'Width']) || 0);
+        };
+        fresh.push([el, parseFloat(s.width) - edge('Left', 'Right'), parseFloat(s.height) - edge('Top', 'Bottom')]);
+      });
+      each(fresh, function (f) {
+        if (!(f[2] > 0)) return;
+        f[0].__mxuH = f[2];
+        f[0].style.containIntrinsicSize = f[1] + 'px ' + f[2] + 'px';
+      });
+      each(cards, function (el, i) {
+        var far = !!el.__mxuH && Math.abs(Math.floor(i / cols) - row) > 2;
+        if (el.classList.contains('mxu-far') !== far) el.classList.toggle('mxu-far', far);
+      });
+      if (Array.prototype.some.call(cards, function (el, i) { return !el.called_visible && Math.abs(Math.floor(i / cols) - row) <= 2; })) Lampa.Layer.visible(grid);
+    };
+    document.addEventListener('hover:focus', function (e) {
+      var card = e.target;
+      if (!card || !card.parentNode || !card.parentNode.classList || !card.parentNode.classList.contains('mapping--grid')) return;
+      clearTimeout(timer);
+      timer = setTimeout(safe(function () { spread(card); }), 500);
+    }, true);
+    window.addEventListener('resize', function () {
+      each(qa('.mapping--grid > *'), function (el) {
+        el.__mxuH = 0;
+        el.style.containIntrinsicSize = '';
+        el.classList.remove('mxu-far');
+      });
+    });
+  }
+
+  /** At every way back to a page Lampa fades out its screensaver, on or not: jQuery asks for its look, and the page is
+   *  restyled in the middle of a key. */
+  function quietScreensaver() {
+    var S = Lampa.Screensaver;
+    if (!S || typeof S.stopSlideshow !== 'function' || typeof S.isWorked !== 'function') return;
+    var own = S.stopSlideshow;
+    S.stopSlideshow = function () {
+      if (this.screensaver || this.isWorked()) return own.apply(this, arguments);
+    };
+  }
+
   function infoMeta(d) {
     var serial = !!(d.name || d.first_air_date || d.number_of_seasons);
     var parts = [serial ? T('Сериал') : T('Фильм')];
@@ -4704,23 +5086,39 @@
   function showInfo(el, d, kicker, meta) {
     clearTimeout(infoTimer);
     infoTimer = setTimeout(safe(function () {
+      el.__mxuCard = d; // whose name and picture it shows (tvopen.js)
       el.classList.toggle('is-list', !!d.list);
       el.querySelector('.mxu-info__kicker').textContent = kicker;
       var name = d.title || d.name || d.original_title || d.original_name || '';
       var title = el.querySelector('.mxu-info__title');
-      title.className = 'mxu-info__title' + titleClass(name);
+      var set = tvBox && window.MxOpen && window.MxOpen.panel(name); // by its letters: the page has the same lines (tvopen.js)
+      var cls = 'mxu-info__title' + (set ? TITLE_STEPS[set.step] : titleClass(name));
+      if (title.className !== cls) title.className = cls;
       title.textContent = name;
       el.querySelector('.mxu-info__meta').textContent = meta || infoMeta(d);
       el.querySelector('.mxu-info__descr').textContent = d.overview || '';
       // a name in two lines: the description gives up a line, the rows stay where they are
-      var fs = parseFloat(window.getComputedStyle(title).fontSize) || 0;
-      el.classList.toggle('is-two', fs > 0 && title.offsetHeight > fs * 1.65);
+      el.classList.toggle('is-two', set ? set.lines > 1 : twoLines(title, name));
       el.classList.add('is-ready');
-    }), INFO_TEXT_MS);
+    }), tvBox && window.MxRows && window.MxRows.stage() ? 0 : INFO_TEXT_MS); // the stage tells of a card when the remote rests
     clearTimeout(infoBgTimer);
     infoBgTimer = setTimeout(safe(function () {
       infoBackdrop(el, d.backdrop_path ? image(d.backdrop_path, backdropSize(0.67)) : '');
     }), INFO_BG_MS);
+  }
+
+  var twoPen = null;
+
+  /** Does the panel's name take two lines? By the width of its letters: to ask the page is to have it laid out at once. */
+  function twoLines(title, name) {
+    if (!tvBox) {
+      var fs = parseFloat(window.getComputedStyle(title).fontSize) || 0;
+      return fs > 0 && title.offsetHeight > fs * 1.65;
+    }
+    // the canvas's sizes (tv.css, .mxu-info__title in a box of 1000)
+    twoPen = twoPen || document.createElement('canvas').getContext('2d');
+    twoPen.font = '800 ' + (/is-longer/.test(title.className) ? 46 : /is-long/.test(title.className) ? 54 : 64) + 'px Unbounded, Onest, system-ui, sans-serif';
+    return twoPen.measureText(name).width > 1000;
   }
 
   function infoBackdrop(el, src) {
@@ -4740,13 +5138,19 @@
       return;
     }
     var img = new Image();
-    img.onload = safe(function () {
+    var show = safe(function () {
       if (el.getAttribute('data-want') !== src) return; // the focus moved on meanwhile
-      next.style.backgroundImage = 'url("' + src.replace(/"/g, '%22') + '")';
+      // by the address it has come from: the start script sends every <img> to the server's own store of pictures, and by
+      // ours it was fetched once more and drawn strip by strip before everybody's eyes
+      next.style.backgroundImage = 'url("' + String(img.currentSrc || img.src || src).replace(/"/g, '%22') + '")';
       next.setAttribute('data-src', src);
       next.classList.add('on');
       if (on) on.classList.remove('on');
     });
+    img.onload = function () {
+      if (img.decode) img.decode().then(show, show);
+      else show();
+    };
     el.setAttribute('data-want', src);
     img.src = src;
   }
@@ -4902,6 +5306,7 @@
   /** Back from the player: the cards say what comes next and how far it got, the page itself stays. */
   function wideFresh() {
     each(qa('.activity--active .mxu-line--continue .card.mxu-wide'), function (card) {
+      if (!card.card_data) return; // a copy on a TV's stage (tvrows.js)
       var box = card.querySelector('.mxu-wide__box');
       var text = box && box.querySelector('.mxu-wide__text');
       if (!text || !card.card_data) return;
@@ -4913,7 +5318,7 @@
   }
 
   function wideCards() {
-    each(qa('.activity--active .mxu-line--continue .card:not(.mxu-wide)'), wideCard);
+    each(qa('.activity--active .mxu-line--continue .card:not(.mxu-wide)'), function (card) { if (card.card_data) wideCard(card); });
   }
 
   /** «Продолжить»: the player at once, from the saved second (src/watch.js, go). → false: nothing is remembered on this
@@ -5204,6 +5609,7 @@
         return;
       }
       if (document.hidden || activeHero() !== h || !document.body.classList.contains('mxu-hero-on')) return;
+      if (window.MxRest && window.MxRest.on()) return; // under the screensaver
       // the open menu holds the page still behind it (a computer: so does the pointer on the hero's buttons); the
       // turn starts over when the remote is back
       if (document.body.classList.contains('menu--open') || h.hover) {
@@ -5886,6 +6292,7 @@
     var wrapped = function (name, obj) {
       try {
         if (obj && name === 'settings_component') tvsComponent(obj);
+        if (obj && name === 'items_line' && tvBox && window.MxRows) window.MxRows.control(obj);
         // the title page: ↓ from the buttons goes to the canvas's tabs (Lampa's blocks under them are off screen)
         if (obj && name === 'full_start' && typeof obj.down === 'function') obj.down = edge(obj.down, function () {
           var ft = activeFt();
@@ -5895,7 +6302,7 @@
         });
         if (obj && document.body.classList.contains('search--open')) {
           if (name === 'keybord' && typeof obj.right === 'function') obj.right = edge(obj.right, function () {
-            var f = document.querySelector('.search__keypad .hg-button.focus');
+            var f = document.querySelector('.main-search .search__keypad .hg-button.focus');
             var next = f && f.nextElementSibling;
             while (next && !next.classList.contains('hg-button')) next = next.nextElementSibling;
             if (!f || next || !tvSources || typeof tvSources.toggle !== 'function') return false;
@@ -5903,7 +6310,7 @@
             return true;
           });
           if (name === 'search_sources' && typeof obj.left === 'function') obj.left = edge(obj.left, function () {
-            var f = document.querySelector('.search__sources .search-source.focus');
+            var f = document.querySelector('.main-search .search__sources .search-source.focus');
             var prev = f && f.previousElementSibling;
             while (prev && !prev.classList.contains('search-source')) prev = prev.previousElementSibling;
             if (!f || prev) return false;
@@ -6144,7 +6551,10 @@
         return;
       }
       it.classList.add('mxu-rail-keep');
-      if (it.style.order !== String(n)) it.style.order = String(n);
+      if (it.style.order !== String(n)) {
+        it.style.order = String(n);
+        it.style.setProperty('--i', n); // its turn in the wave of the names (tv.css)
+      }
       var ico = it.querySelector('.menu__ico');
       if (ico && !ico.getAttribute('data-mxu')) {
         ico.setAttribute('data-mxu', '1');
@@ -6158,6 +6568,36 @@
       left.appendChild(make('div', 'mxu-rail-mark', '<img class="mxu-rail-mark__m" src="' + ASSETS + 'mark.png" alt="" width="48" height="40">' +
         '<img class="mxu-rail-mark__w" src="' + ASSETS + 'wordmark.png" alt="Movixio" width="150" height="31">'));
     }
+    if (left && tvBox && !left.querySelector('.mxu-rail-plate')) safe(railPlate)(left);
+  }
+
+  /** A TV: the light under the remote is one for the whole menu and glides from line to line. Where a line stands is
+   *  counted (the rail's measures, tv.css), not measured: asking the page would lay it out in the middle of a key. */
+  function railPlate(left) {
+    var box = make('div', 'mxu-rail-plate', '<i></i>');
+    var plate = box.firstChild;
+    var live = false; // the menu is open and the light stands in it: only then it glides
+    left.insertBefore(box, left.firstChild);
+    document.addEventListener('hover:focus', safe(function (e) {
+      var it = e.target && e.target.classList;
+      if (!it || !left.contains(e.target)) return;
+      var y = 'calc(100vh - 118 * var(--u))'; // the profile: 64 high, 54 from the bottom
+      if (!it.contains('mxu-rail-me')) {
+        var n = qa('.menu__item.mxu-rail-keep', left).filter(function (x) {
+          return !x.classList.contains('hide') && !x.classList.contains('hidden') && +x.style.order < +e.target.style.order;
+        }).length;
+        y = 'calc(' + (214 + n * 74) + ' * var(--u))';
+      }
+      if (!live) {
+        live = true;
+        plate.style.transition = 'none';
+        requestAnimationFrame(function () { requestAnimationFrame(function () { plate.style.transition = ''; }); });
+      }
+      plate.style.transform = 'translate3d(0, ' + y + ', 0)';
+    }), true);
+    Lampa.Controller.listener.follow('toggle', function (e) {
+      if (e.name !== 'menu' && e.name !== 'select') live = false;
+    });
   }
 
   /** «Все разделы»: Lampa's menu items the rail doesn't show (and the head's notices), in a picker. */
@@ -6200,6 +6640,7 @@
       me = make('div', 'mxu-rail-me selector', '<span class="mxu-rail-me__ava"></span><span class="mxu-rail-me__text">' +
         '<span class="mxu-rail-me__name"></span><span class="mxu-rail-me__sub"></span></span>');
       onEnter(me, safe(function () { press(profileButton()); }));
+      me.style.setProperty('--i', RAIL.length);
       left.appendChild(me);
     }
     me.style.display = '';
@@ -6750,7 +7191,7 @@
     // «Торренты», «Онлайн»: the words on the left are a list of their own when they are longer than the window; a
     // plugin's page: the list under the pointer
     var list = null;
-    if (search) list = document.querySelector('.search');
+    if (search) list = document.querySelector('.main-search .search');
     else if (desk && !ft) {
       var col = t.closest('.explorer__left .scroll');
       list = col && col.Scroll && typeof col.Scroll.isFilled === 'function' && col.Scroll.isFilled() ? col : over ? null : pcPageList(t, dy);
@@ -7005,7 +7446,7 @@
   }
 
   function pcField() {
-    return document.querySelector('.search .simple-keyboard-input');
+    return document.querySelector('.main-search .search .simple-keyboard-input');
   }
 
   /** Search on a computer: the field takes the keys at once (Lampa marks it, nothing focuses it). */
@@ -7026,8 +7467,8 @@
     var until = Date.now() + 15000;
     var look = safe(function () {
       if (!tvSources || document.activeElement !== inp || inp.value !== word || Date.now() > until) return;
-      var tab = document.querySelector('.search .search-source.active');
-      if (!tab || tab.classList.contains('search-source--loading') || !document.querySelector('.search__results .card')) return setTimeout(look, 100);
+      var tab = document.querySelector('.main-search .search .search-source.active');
+      if (!tab || tab.classList.contains('search-source--loading') || !document.querySelector('.main-search .search__results .card')) return setTimeout(look, 100);
       inp.blur();
       tvSources.toggle();
       Lampa.Controller.move('down');
@@ -8897,17 +9338,44 @@
    *  same and is looked at in its own list only. */
   function quickRules() {
     var slow = />\s*(div|\*)\s*\+\s*\1(?![\w-])/g;
-    function walk(rules) {
-      each(rules, function (r) {
+    // where they are in Lampa's sheets: looking through all the rules at every start took a box 0.2 s
+    var places = {};
+    try { places = JSON.parse(window.localStorage.getItem('mxu_quick') || '{}') || {}; } catch (e) { /* none */ }
+    function change(r) {
+      var quick = r.selectorText.replace(slow, '> $1:not(:first-child)');
+      if (quick === r.selectorText) return false;
+      r.selectorText = quick;
+      return true;
+    }
+    function walk(rules, path, found) {
+      each(rules, function (r, i) {
         if (r.selectorText) {
-          if (r.selectorText.indexOf('+') < 0) return;
-          var quick = r.selectorText.replace(slow, '> $1:not(:first-child)');
-          if (quick !== r.selectorText) r.selectorText = quick;
-        } else if (r.cssRules) walk(r.cssRules);
+          if (r.selectorText.indexOf('+') >= 0 && change(r)) found.push(path.concat(i));
+        } else if (r.cssRules) walk(r.cssRules, path.concat(i), found);
+      });
+    }
+    function known(rules, list) {
+      return list.every(function (path) {
+        var r = { cssRules: rules };
+        each(path, function (i) { r = r && r.cssRules && r.cssRules[i]; });
+        return !!(r && r.selectorText && change(r));
       });
     }
     function sheet(el) {
-      try { if (el.sheet) walk(el.sheet.cssRules); } catch (e) { /* another site's sheet is closed to us */ }
+      try {
+        // a <style>'s text is at hand
+        if (!el.sheet || (el.nodeName === 'STYLE' && el.textContent && el.textContent.search(slow) < 0)) return;
+        var rules = el.sheet.cssRules;
+        var key = tvBox && el.href ? el.href + ' ' + rules.length : '';
+        if (key && places[key] && known(rules, places[key])) return;
+        var found = [];
+        walk(rules, [], found);
+        if (!key) return;
+        places[key] = found;
+        var keys = Object.keys(places);
+        if (keys.length > 12) delete places[keys[0]];
+        window.localStorage.setItem('mxu_quick', JSON.stringify(places));
+      } catch (e) { /* another site's sheet is closed to us */ }
     }
     qa('style, link[rel="stylesheet"]').forEach(sheet);
     new MutationObserver(function (list) {
@@ -9003,7 +9471,7 @@
       var name = (Lampa.Controller.enabled() || {}).name;
       var search = layerOpen('search--open');
       if (PAGE_CTRL.indexOf(name) < 0 || name === 'menu' || (search && name !== 'items_line') || covered(search)) return '';
-      var root = search ? document.querySelector('.search') : activeBody();
+      var root = search ? document.querySelector('.main-search .search') : activeBody();
       if (!root || root.classList.contains('activity--load') || anySeen(qa('.focus', root)) || !anySeen(qa('.selector', root))) return '';
       return name;
     };
@@ -9193,6 +9661,7 @@
   function start() {
     safe(lampaWords)();
     tvBox = isTv();
+    if (tvBox) safe(windowSize)();
     liteTv();
     pc = !tvBox && PC_UA && !document.body.classList.contains('true--mobile');
     desk = pc && deskWanted();
@@ -9213,8 +9682,19 @@
       var env = { version: window.__movixio_ui, tvBox: tvBox, lite: lite, pc: pc, desk: desk, phone: phone, title: ghostTitle, cardOf: cardOf, picture: pagePicture };
       window.MxBones.start(env);
       if (window.MxAhead) window.MxAhead.start(env);
-      if (window.MxBack) window.MxBack.start({ phone: phone, keys: function () { return tvBox || (pc && pcKbd()); }, settled: function () { if (desk) deskSettled(); } });
+      if (window.MxOpen) {
+        window.MxOpen.start({
+          tvBox: tvBox, lite: lite, unit: tvUnit, fit: FT_FIT, picture: pagePicture,
+          step: function (text) { return Math.max(0, TITLE_STEPS.indexOf(titleFit(text).cls)); },
+          page: function (slide) {
+            var el = slide.querySelector('.mxu-ft-page');
+            return (el && el.__mxuFt) || null;
+          }
+        });
+      }
+      if (window.MxBack) window.MxBack.start({ phone: phone, box: tvBox, keys: function () { return tvBox || (pc && pcKbd()); }, settled: function () { if (desk) deskSettled(); } });
     }
+    safe(quietBackground)();
     if (tv) {
       tvRail();
       safe(tvPosters)();
@@ -9257,6 +9737,13 @@
       safe(patchSelect)();
       safe(tvControllers)();
       if (tvBox) safe(focusNet)();
+      if (tvBox) safe(keepLight)();
+      if (tvBox && window.MxRows) window.MxRows.start({ rows: rowsPage });
+      if (tvBox) safe(quietScreensaver)();
+      if (tvBox && window.MxRest) safe(window.MxRest.start)({ unit: tvUnit, picture: pagePicture });
+      if (tvBox) safe(quietLayer)();
+      if (tvBox) safe(quietPlugins)();
+      if (tvBox) safe(quietGrid)();
       safe(tvSettings)();
       safe(tvLines)();
       try {
@@ -9294,7 +9781,8 @@
     safe(deviceParam)();
     if (tvBox) safe(liteParam)(); // before «Скрывать просмотренное», which goes in over it: both under the size
     safe(hideWatchedParam)();
-    headHeight();
+    if (tvBox) requestAnimationFrame(safe(headHeight)); // the frame lays the page out anyway: not once more for this
+    else headHeight();
     window.addEventListener('resize', safe(headHeight));
     document.addEventListener('scroll', safe(onScroll), true);
     document.addEventListener('error', safe(noPicture), true);
@@ -9358,6 +9846,7 @@
    *  answer that is late does not hold it: the page under it is ours already. */
   function coverOff() {
     if (!window.MxBoot) {
+      if (tvBox) safe(keysFirst)();
       setTimeout(safe(deviceTrial), 3000);
       return;
     }
@@ -9369,6 +9858,7 @@
       if (s && !pageAt) pageAt = now;
       if (s === 2 || (pageAt && now - pageAt > 1500) || now - began > 8000) {
         window.MxBoot.ready();
+        if (tvBox) setTimeout(safe(keysFirst), 0); // under the cover no key is heard
         setTimeout(safe(deviceTrial), 600);
       } else setTimeout(look, 60);
     });

@@ -37,6 +37,7 @@
 - **`git`**, **`tree`** — источник обновлений;
 - **`intervalupdate`** — период cron (минуты);
 - **`initPlugins.dorama`** — подключает отдельный Lampa-плагин **`/dorama.js`** в `/lampainit.js` и `/on.js`;
+- **`respect_blocked`** (по умолчанию `false`) — не показывать тайтлы из списка CUB, заблокированные по просьбе правообладателей: карточка открывает «Контент заблокирован», сервер не отдаёт для них источники и автопоиск ([`Services/Rightsholders.cs`](Services/Rightsholders.cs)); нужен включённый CubProxy;
 - **`limit_map`** — WAF для **`^/(extensions|testaccsdb|msx/)`**.
 
 ## initPlugins и конфликты URL

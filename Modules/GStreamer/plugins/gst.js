@@ -639,6 +639,26 @@
         });
     }
 
+    // The Movixio app could not open the file (player-ui, lampa/video.ts), so the browser has to play it. It knows neither
+    // AC3/DTS nor a second track of an MKV: the file comes from the server, as it does in a browser, from the same second.
+    // false: not a file for the server; fail(): the server could not either.
+    function rescueApp(data, fail) {
+        if (!data || !gstWants(data) || String(data.url || '').indexOf('/gst/') !== -1) return false;
+        var url = data.url, raw = toPlaySource(url), map = Lampa.Storage.cache('lampac_gst_audio', 5000, {});
+        var idx = map[raw] != null ? map[raw] : 0;
+        if (_repair) _repair.stop();
+        _repair = prepareGst(raw, idx, function (err, reason, ready, id) {
+            _repair = null;
+            if (_playerClosed || gstPlaydata() !== data || data.url !== url) return;
+            if (err) { console.log('[lampac gst] the server could not open it either: ' + err + ' ' + reason); fail(); return; }
+            data.url_orig = url;
+            data.hls_type = 'hlsjs';
+            data.hls_manifest_timeout = 90000;
+            openGst(raw, idx, ready, id, gstNow());
+        });
+        return true;
+    }
+
     // Пока поток готовится, на экране уже плеер: чёрный экран с названием и кольцом (player-ui), а не окно «Загрузка»
     // поверх карточки. Без player-ui — окно Lampa.
     function openingShow(data, text, cancel) {
@@ -1896,9 +1916,10 @@
         // open(raw, audio, url, id): готовый поток другой раздачи на экран, с той же секунды; leave(): другая раздача идёт
         // мимо /gst/; stop(): озвучка, которая готовилась, больше не нужна
         // switching(): озвучка, которая включается ({ audio, label }) или null; tracks(): дорожки того, что играет
+        // rescue(data, fail): приложение не открыло файл, его поток готовит сервер
         window.lampac_gst = {
             wants: gstWants, startUrl: gstStartUrl, blocked: hevcDecodeBlockReason, prepare: prepareGst, now: gstNow, place: gstPlace,
-            open: openRelease, leave: leaveGst, tracks: gstTracksNow, stop: function () { if (_sw) { dropGstSwitch(); gstSwitchEvent(); } },
+            open: openRelease, leave: leaveGst, rescue: rescueApp, tracks: gstTracksNow, stop: function () { if (_sw) { dropGstSwitch(); gstSwitchEvent(); } },
             audio: function () { var pd = gstPlaydata(); return gstAudioOf(pd && pd.url); }, reason: gstReadableReason,
             switching: function () { return _sw ? { audio: _sw.audio, label: _sw.label } : null; }
         };

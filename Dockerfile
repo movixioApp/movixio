@@ -77,19 +77,22 @@ RUN case "$BUILDARCH" in \
     && mkdir -p /opt/dotnet \
     && curl -fSL "https://builds.dotnet.microsoft.com/dotnet/Sdk/${DOTNET_SDK_VERSION}/dotnet-sdk-${DOTNET_SDK_VERSION}-linux-${ARCH}.tar.gz" | tar -oxz -C /opt/dotnet
 
-# Среда выполнения .NET и FFmpeg — под архитектуру готового образа
+# Среда выполнения .NET и FFmpeg — под архитектуру готового образа. FFmpeg — последняя сборка месяца: такие BtbN хранит
+# два года, а адрес «latest» однажды пропал, и образ перестал собираться
 RUN case "$TARGETARCH" in \
-      amd64) ARCH=x64; FF=linux64 ;; \
-      arm64) ARCH=arm64; FF=linuxarm64 ;; \
+      amd64) ARCH=x64; FF=linux64; FFSUM=d6f0959892078e58b7e1c7f90c00a8385c69bbcbfbce7a26f53892523ab972d7 ;; \
+      arm64) ARCH=arm64; FF=linuxarm64; FFSUM=6845ae01fb79bd25224c27d63a201eff24888c7c59e7e533c6e4ce07da3fa8ea ;; \
       *) echo "Unsupported TARGETARCH: $TARGETARCH" && exit 1 ;; \
     esac \
     && mkdir -p /out/usr/share/dotnet /out/lampac/data /out/usr/share/licenses/ffmpeg \
     && curl -fSL "https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/${DOTNET_VERSION}/aspnetcore-runtime-${DOTNET_VERSION}-linux-${ARCH}.tar.gz" | tar -oxz -C /out/usr/share/dotnet \
     && mkdir /tmp/ff \
-    && curl -fSL "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-${FF}-gpl.tar.xz" | tar -xJ -C /tmp/ff --strip-components=1 \
+    && curl -fSL -o /tmp/ff.tar.xz "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-N-129410-g7deb6639f9-${FF}-gpl.tar.xz" \
+    && echo "$FFSUM  /tmp/ff.tar.xz" | sha256sum -c - \
+    && tar -xJf /tmp/ff.tar.xz -C /tmp/ff --strip-components=1 \
     && mv /tmp/ff/bin/ffmpeg /tmp/ff/bin/ffprobe /out/lampac/data/ \
     && mv /tmp/ff/LICENSE.txt /out/usr/share/licenses/ffmpeg/ \
-    && rm -rf /tmp/ff
+    && rm -rf /tmp/ff /tmp/ff.tar.xz
 
 WORKDIR /build
 COPY . .

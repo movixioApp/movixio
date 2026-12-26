@@ -4,6 +4,7 @@ using Microsoft.Extensions.Primitives;
 using Shared;
 using Shared.Models.Base;
 using System;
+using System.Threading.Tasks;
 
 namespace NativeAppleTV;
 
@@ -62,11 +63,24 @@ public class AuthController : BaseController
     /// <summary>Проверка сохранённого токена при запуске приложения.</summary>
     [HttpPost, AllowAnonymous]
     [Route("nativeappletv/auth/check")]
-    public ActionResult Check([FromBody] TokenBody body)
+    public async Task<ActionResult> Check([FromBody] TokenBody body)
     {
         SetHeadersNoCache();
 
         var user = string.IsNullOrWhiteSpace(body?.token) ? null : CoreInit.conf.accsdb.findUser(new StringValues(body.token));
+
+        if (user == null && !CoreInit.conf.accsdb.enable)
+        {
+            // приставка подключена к аккаунту сайта; сбой базы — не повод выкидывать её из аккаунта
+            switch (await SiteAccount.Find(body?.token))
+            {
+                case SiteAccount.State.Found:
+                    return Json(new { valid = true, expires = DateTime.Now.AddDays(ModInit.conf.token_days) });
+
+                case SiteAccount.State.Unavailable:
+                    return StatusCode(503, new { error = "temporarily_unavailable" });
+            }
+        }
 
         if (user == null || user.ban)
             return StatusCode(400, new { error = "invalid_token", message = user?.ban_msg });

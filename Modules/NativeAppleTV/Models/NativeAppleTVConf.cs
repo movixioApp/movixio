@@ -7,7 +7,7 @@ public class NativeAppleTVConf : ModuleBaseConf
 {
     /// <summary>Идентификатор и имя источника в приложении.</summary>
     public string id { get; set; } = "lampac";
-    public string title { get; set; } = "Lampac";
+    public string title { get; set; } = "Movixio";
 
     /// <summary>Внешний адрес сервера для ссылки в QR (https://host:port). Пусто — берётся из запроса.</summary>
     public string public_url { get; set; }
@@ -21,8 +21,8 @@ public class NativeAppleTVConf : ModuleBaseConf
     /// <summary>Способы входа в порядке предпочтения: code_push, token.</summary>
     public string[] methods { get; set; } = ["code_push"];
 
-    /// <summary>Сколько секунд живёт код и как часто приложение его опрашивает.</summary>
-    public int code_ttl { get; set; } = 120;
+    /// <summary>Сколько секунд живёт код (за это время надо успеть войти через Telegram) и как часто приложение его опрашивает.</summary>
+    public int code_ttl { get; set; } = 600;
     public int poll_interval { get; set; } = 3;
 
     /// <summary>Срок действия выданного токена, дней.</summary>
