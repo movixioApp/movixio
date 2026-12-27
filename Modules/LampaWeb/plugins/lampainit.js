@@ -1081,7 +1081,7 @@
   //         has switched off (`retired`): Lampa would report it missing at every start;
   //   add:  what the site offers and the list has not got. Every start: a backup restored from the cloud replaces
   //         the whole list.
-  var retired = ['sisi'];
+  var retired = ['sisi', 'startpage']; // the second one is the first one's start page
 
   function planPlugins(list) {
     var here = hostOf('{localhost}');
