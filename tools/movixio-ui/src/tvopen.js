@@ -24,6 +24,7 @@
   var STEP_MS = 26;    // the next one after it
   var PLATES_MS = 900; // nothing has come for so long: quiet plates
   var WHOLE_MS = 420;  // the page is there, its row or its focus is not: so long it is waited for
+  var ROW_MS = 700;    // the row comes with its pictures on it; so long they are waited for
   var LOST_MS = 15000; // whatever happened, the page is shown
   var SEEK_MS = 190;   // the search dissolves
   var ANEW_MS = 1800;  // the search is built anew: so long its copy stands for it
@@ -119,9 +120,9 @@
     plates += '<br>';
     for (var i = 0; i < 5; i++) plates += '<i class="mxo__c"></i>';
     box.innerHTML = '<div class="mxo__bg"></div><div class="mxo__pic"><img alt=""><i></i></div><div class="mxo__shade"></div>' +
-      '<div class="mxo__veil"></div><div class="mxo__name"></div><div class="mxo__wait">' + plates + '</div>';
+      '<div class="mxo__veil"></div><div class="mxo__name"></div><div class="mxo__logo"></div><div class="mxo__wait">' + plates + '</div>';
     var q = function (c) { return box.querySelector('.mxo__' + c); };
-    ui = { box: box, bg: q('bg'), pic: q('pic'), img: box.querySelector('img'), near: box.querySelector('.mxo__pic > i'), shade: q('shade'), veil: q('veil'), name: q('name'), wait: q('wait') };
+    ui = { box: box, bg: q('bg'), pic: q('pic'), img: box.querySelector('img'), near: box.querySelector('.mxo__pic > i'), shade: q('shade'), veil: q('veil'), name: q('name'), logo: q('logo'), wait: q('wait') };
     return ui;
   }
 
@@ -129,13 +130,17 @@
   function clear() {
     if (!ui) return;
     ui.box.style.zIndex = '';
-    ui.veil.classList.remove('is-over');
+    ui.veil.classList.remove('is-over', 'is-low');
     put(ui.bg, { opacity: '0' });
     put(ui.pic, { opacity: '0', transform: '' });
     put(ui.near, { opacity: '1' });
     put(ui.shade, { opacity: '0' });
     put(ui.veil, { opacity: '0' });
     put(ui.name, { opacity: '0', transform: '' });
+    put(ui.logo, { opacity: '0', transform: '' });
+    ui.logo.__mxl = (ui.logo.__mxl || 0) + 1; // logo.js: what is still on its way is for nobody
+    ui.logo.textContent = '';
+    ui.logo.className = 'mxo__logo';
     put(ui.wait, { opacity: '0' });
   }
 
@@ -143,7 +148,7 @@
     if (ui && ui.box.parentNode) ui.box.parentNode.removeChild(ui.box);
   }
 
-  /** What moves on the title's page: its lines around the name, and its tabs with the row. Each is told by itself: a class
+  /** What moves on the title's page: its lines around the name (or its logo), and its tabs with the row. Each is told by itself: a class
    *  on the page would have all of it restyled (140 ms on a box). */
   function linesOf(ft) {
     var out = [];
@@ -180,6 +185,7 @@
       if (was.unseen) seen(was);
       clearTimeout(was.timer);
       clearTimeout(was.late);
+      clearTimeout(was.rowTimer);
       if (was.page) was.page.classList.remove('mxo-in', 'mxo-hold', 'mxo-gone', 'mxo-other', 'mxo-keep', 'mxo-top');
       was.list.classList.remove('mxo-keep');
       free(was.lines);
@@ -322,6 +328,20 @@
     ui.name.style.width = (fit.box * u()).toFixed(2) + 'px';
   }
 
+  /** The page has the title in its own letters: no name goes there, the logo comes up in its place. */
+  function logo(me, card, object) {
+    me.logo = env.logo(card, object);
+    if (!me.logo) return;
+    env.mark(ui.logo, card, object, safe(function () { // it has not come: the name after all, as on the page
+      if (st !== me || !me.logo) return;
+      me.logo = false;
+      put(ui.logo, { opacity: '0' });
+      ui.logo.textContent = '';
+      move(ui.name, { opacity: ['1', 220], transform: ['translate3d(0,0,0) scale(1)', GLIDE_MS, 0, GLIDE] });
+    }));
+    if (me.logo) put(ui.logo, { opacity: '0', transform: 'translate3d(0,' + (30 * u()).toFixed(1) + 'px,0)' });
+  }
+
   /** Our keys wait while the page that goes is leaving: they would move it under the sheet. */
   function busy() {
     return !!st && st.hold;
@@ -344,12 +364,16 @@
     var fit = p ? p.fit : sized(title);
     me.back = card.backdrop_path || '';
     name(p ? p.text : title, fit);
+    logo(me, card, object);
     ui.img.style.visibility = card.backdrop_path ? '' : 'hidden';
     var src = card.backdrop_path ? env.picture(card) : '';
     if (src && ui.img.getAttribute('src') !== src) ui.img.src = src;
     slides.appendChild(ui.box);
-    if (p && p.same) put(ui.name, { opacity: '1', transform: nameAt(p) });
+    if (p && p.same && !me.logo) put(ui.name, { opacity: '1', transform: nameAt(p) });
     else put(ui.name, { opacity: '0', transform: 'translate3d(0,' + (30 * u()).toFixed(1) + 'px,0)' });
+    // the panel's own picture: it comes up over the rows in the panel's place, dot on dot, and grows from there. One picture
+    // all the way; the veil lies only under its lower edge (over the rows it had the picture's lower part go black and come back)
+    me.near = !!(p && p.pic && src && ui.img.complete && ui.img.naturalWidth);
     put(ui.pic, { opacity: src ? '0.01' : '0', transform: p && p.pic ? NEAR : FAR }); // as good as unseen: on its way to the chip
     put(ui.near, { opacity: p && p.pic ? '1' : '0' });
     put(ui.shade, { opacity: '0.01' });
@@ -359,6 +383,7 @@
     if (p) {
       list.classList.add('mxo-out'); // tv.css: the rows sink, the words over them go
       ui.veil.classList.add('is-over'); // tv.css: over the rows while they sink, off the picture when they have
+      ui.veil.classList.toggle('is-low', me.near);
     }
     glide(me, OUT_MS);
     drawn(safe(function () {
@@ -420,6 +445,7 @@
     var title = String(card.title || card.name || '').trim();
     me.back = card.backdrop_path || '';
     name(title, sized(title));
+    logo(me, card, null);
     ui.img.style.visibility = card.backdrop_path ? '' : 'hidden';
     var src = card.backdrop_path ? env.picture(card) : '';
     if (src && ui.img.getAttribute('src') !== src) ui.img.src = src;
@@ -463,7 +489,7 @@
     if (!me.search) move(ui.bg, { opacity: p ? ['1', 16, ms] : ['1', OUT_MS - 20] });
     var show = safe(function () {
       if (st !== me) return;
-      move(ui.pic, { opacity: ['1', p && p.pic ? 16 : 320, at()], transform: ['translate3d(0,0,0) scale(1)', GLIDE_MS, at(), GLIDE] });
+      move(ui.pic, { opacity: me.near ? ['1', OUT_MS - 16] : ['1', p && p.pic ? 16 : 320, at()], transform: ['translate3d(0,0,0) scale(1)', GLIDE_MS, at(), GLIDE] });
     });
     if (ui.img.complete && ui.img.naturalWidth) show();
     else ui.img.onload = show;
@@ -472,7 +498,8 @@
       move(ui.shade, { opacity: ['1', GLIDE_MS * 0.5, ms] });
       move(ui.near, { opacity: ['0', GLIDE_MS * 0.7, ms + GLIDE_MS * 0.2] });
     } else if (!me.search) move(ui.shade, { opacity: ['1', 16, OUT_MS - 20] }); // when the page's colour lies over the list: it is not as high as that, its edge was seen
-    move(ui.name, { opacity: ['1', 220, ms], transform: ['translate3d(0,0,0) scale(1)', GLIDE_MS, ms, GLIDE] });
+    if (me.logo) move(ui.logo, { opacity: ['1', 260, ms], transform: ['translate3d(0,0,0)', GLIDE_MS, ms, GLIDE] });
+    else move(ui.name, { opacity: ['1', 220, ms], transform: ['translate3d(0,0,0) scale(1)', GLIDE_MS, ms, GLIDE] });
     me.asked = Date.now();
     me.late = setTimeout(safe(function () {
       if (st === me && !me.came) move(ui.wait, { opacity: ['1', 320] });
@@ -526,7 +553,7 @@
   /** A page that is not a title's (nothing came, an age to be confirmed): our sheet fades off it. */
   function plain(me) {
     me.page.classList.remove('mxo-in', 'mxo-hold');
-    each([ui.bg, ui.pic, ui.shade, ui.name, ui.wait], function (el) { move(el, { opacity: ['0', 180] }); });
+    each([ui.bg, ui.pic, ui.shade, ui.name, ui.logo, ui.wait], function (el) { move(el, { opacity: ['0', 180] }); });
     me.timer = setTimeout(function () { if (st === me) stop(); }, 200);
   }
 
@@ -534,19 +561,26 @@
   function reveal(me, ft) {
     var lines = me.lines || [];
     var title = ft && ft.start.querySelector('.full-start-new__title');
+    var ownLogo = !!title && title.classList.contains('mxu-tlogo');
+    var ours = me.logo ? ui.logo : ui.name;
     var a = title && title.getBoundingClientRect();
     var read = function (el) { return el.textContent.replace(/\s+/g, ' ').trim().toLowerCase(); };
     // does the page have the name where ours comes to? (its line over the name may be missing, its name be another)
-    me.same = !!a && Math.abs(a.top - slidesOf().getBoundingClientRect().top - ui.name.offsetTop) < 2 && Math.abs(a.height - ui.name.offsetHeight) < 3 && read(title) === read(ui.name);
+    me.same = me.logo === ownLogo && !!a && Math.abs(a.top - slidesOf().getBoundingClientRect().top - ours.offsetTop) < 2 && Math.abs(a.height - ours.offsetHeight) < 3 && read(title) === read(ours);
     clearTimeout(me.late);
     move(ui.wait, { opacity: ['0', 120] });
     me.page.classList.remove('mxo-in');
+    var low = ft && ft.low && lines.indexOf(ft.low) >= 0 ? ft.low : null;
     each(lines, function (el, i) {
-      move(el, { opacity: ['1', 200, i * STEP_MS], transform: ['translate3d(0,0,0)', WAVE_MS, i * STEP_MS, OUT] });
+      if (el !== low) move(el, { opacity: ['1', 200, i * STEP_MS], transform: ['translate3d(0,0,0)', WAVE_MS, i * STEP_MS, OUT] });
     });
+    if (low) {
+      me.low = low;
+      row(me, Date.now() + STEP_MS * (lines.length - 1));
+    }
     var back = ft && ft.page.querySelector('.full-start__background');
-    me.over = Date.now() + WAVE_MS + STEP_MS * lines.length;
-    when(me, function () { return [ui.pic, ui.name]; }, me.there - Date.now(), function () {
+    me.over = Math.max(me.over || 0, Date.now() + WAVE_MS + STEP_MS * lines.length);
+    when(me, function () { return [ui.pic, ours]; }, me.there - Date.now(), function () {
       var t = Date.now();
       // the page's own picture takes over when it is there
       (function wait() {
@@ -557,15 +591,39 @@
     });
   }
 
+  /** The tabs and the row under them come once, whole: plates came first and the pictures one by one into them. */
+  function row(me, from) {
+    var end = from + ROW_MS;
+    (function wait() {
+      if (st !== me || !me.low) return;
+      if (Date.now() < end && window.MxBones && window.MxBones.wanted(me.low)) me.rowTimer = setTimeout(safe(wait), 40);
+      else lowIn(me, Math.max(0, from - Date.now()));
+    })();
+  }
+
+  function lowIn(me, after) {
+    var el = me.low;
+    me.low = null;
+    clearTimeout(me.rowTimer);
+    if (!el) return;
+    if (window.MxBones) window.MxBones.here(el); // those that are here are simply on it
+    move(el, { opacity: ['1', 200, after], transform: ['translate3d(0,0,0)', WAVE_MS, after, OUT] });
+    me.over = Math.max(me.over || 0, Date.now() + after + WAVE_MS);
+  }
+
   /** Ours are in their places: the page's own take over, the same picture in the same place. */
   function settle(me) {
     me.page.classList.toggle('mxo-other', !me.same); // another name than the card's: ours goes, the page's comes
     me.page.classList.remove('mxo-hold');
-    if (!me.same) move(ui.name, { opacity: ['0', 120] });
+    if (!me.same) move(me.logo ? ui.logo : ui.name, { opacity: ['0', 120] });
     me.timer = setTimeout(safe(function () {
       if (st !== me) return;
       drop();
-      when(me, function () { return me.lines || []; }, me.over - Date.now(), stop);
+      (function rest() {
+        if (st !== me) return;
+        if (me.low) me.timer = setTimeout(safe(rest), 40);
+        else when(me, function () { return me.lines || []; }, me.over - Date.now(), stop);
+      })();
     }), me.same ? 60 : 280);
   }
 
@@ -580,6 +638,7 @@
     if (!cur || (!any && cur.component !== 'full') || !prev || !render(prev) || !render(cur)) return null;
     if (/\b(search|selectbox|settings|menu|modal|player)--(open|viewing)\b/.test(document.body.className)) return null;
     var name = (Lampa.Controller.enabled() || {}).name;
+    if (env.tvBox && /^mxu_f/.test(name)) return null; // «Back» there goes up to the page's buttons first
     if (['full_start', 'mxu_ftabs', 'mxu_frow', 'content', any ? 'items_line' : ''].indexOf(name) < 0) return null;
     return { cur: cur, prev: prev, page: render(cur), list: render(prev) };
   }
@@ -607,6 +666,7 @@
     ui.img.style.visibility = pic ? '' : 'hidden';
     if (pic && ui.img.src !== pic) ui.img.src = pic;
     var both = !!(p && pic && p.file && p.file === file(pic));
+    if (title && title.classList.contains('mxu-tlogo')) title = null; // a logo goes with the page's lines
     if (title) name(title.textContent.trim(), p ? p.fit : sized(title.textContent.trim()));
     slides.insertBefore(ui.box, page); // under the page, over the list
     put(ui.bg, { opacity: '1' });
@@ -631,6 +691,7 @@
         move(ui.pic, { transform: [NEAR, HOME_MS, 0, GLIDE] });
         move(ui.near, { opacity: ['1', HOME_MS * 0.6] });
         move(ui.shade, { opacity: ['0', HOME_MS * 0.5, HOME_MS * 0.4], transform: ['translate3d(0,0,0)', HOME_MS, 0, GLIDE] });
+        ui.veil.classList.add('is-low'); // the rows come back through the picture, it has nothing to hide of it
         move(ui.veil, { opacity: ['1', HOME_MS - 60] });
       } // another one: it stays till the list is there under it
       if (both && p.same && title) move(ui.name, { transform: [nameAt(p), HOME_MS, 0, GLIDE] });
@@ -656,9 +717,8 @@
   function home(me) {
     if (me.both) {
       put(ui.bg, { opacity: '0' });
-      put(ui.pic, { opacity: '0' });
       put(ui.shade, { opacity: '0' });
-      move(ui.veil, { opacity: ['0', 200] });
+      each([ui.pic, ui.veil], function (el) { move(el, { opacity: ['0', 200] }); });
     } else each([ui.bg, ui.pic, ui.shade], function (el) { move(el, { opacity: ['0', 200] }); });
     me.list.classList.remove('mxo-out');
     me.timer = setTimeout(function () { if (st === me) stop(); }, 240);
@@ -803,6 +863,8 @@
       var e = window.event;
       return e && e.type === 'popstate' ? e : null;
     };
+    // whatever it did with it (a window closed, the remote went up to the page's buttons): one press is one step
+    if (A.listener) A.listener.follow('popstate', function () { if (pop()) popped = pop(); });
     A.backward = function () {
       var self = this;
       var args = arguments;
@@ -820,6 +882,7 @@
     window.addEventListener('keydown', function (e) {
       keyed = Date.now();
       if (st && st.way === 'search' && !st.hold) stop(); // the remote goes on: the search itself is under its copy
+      if (st && st.low) lowIn(st, 0); // the remote may go there: it is waited for no longer
       if (!busy()) return;
       e.preventDefault();
       e.stopImmediatePropagation();

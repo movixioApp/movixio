@@ -267,7 +267,9 @@ public class Staticache
             if (_r.contentLength > 0)
             {
                 httpContext.Response.ContentLength = _r.contentLength;
-                httpContext.Response.Headers[HeaderNames.CacheControl] = "public,max-age=86400,immutable";
+                // a failed or cut answer is kept for a minute, a whole one for hours and days
+                httpContext.Response.Headers[HeaderNames.CacheControl] = StaticacheWriter.MediaCacheControl(httpContext.Request.Path.Value,
+                    whole: _r.statusCode == 200 && _r.ex > DateTimeOffset.Now.AddMinutes(2).ToUnixTimeMilliseconds());
             }
             else if (ext is "json" or "html")
                 WriteNoCache(httpContext);

@@ -86,6 +86,10 @@ if (!app.includes('data-mx')) {
   const twice = /updatePluginDB\(original\[u\], u\);/;
   if (twice.test(app)) app = app.replace(twice, 'setTimeout(updatePluginDB, 15000, original[u], u);');
   else unknown.push('вторая загрузка дополнений');
+  // the last searches: two of them fit into Lampa's line, a phone and a computer have room for more under the field
+  // (a TV hides the rest: movixio-ui's tv.css)
+  if (app.includes('var IN_LINE = 2;')) app = app.replace('var IN_LINE = 2;', 'var IN_LINE = 12;');
+  else unknown.push('число последних запросов в поиске');
   // dash.js (650 kB to read and compile) is for .mpd addresses only: it comes with the first of them, not at every start
   const libs = /'dash\/dash\.js', (?='qrcode\/qrcode\.js')/;
   const mpd = /if \(\/\\\.mpd\/\.test\(src\) && typeof dashjs !== 'undefined'\) \{\s*DashStream\.create\(src, _video, \{\s*load: (load\$\d+)\s*\}\);\s*\}/;

@@ -65,7 +65,7 @@ public class ImgProxyController : BaseController
         #region cache HIT
         if (cache.TryGetValue(fileName, out int len))
         {
-            TouchSliding(fileName, len);   // скользящее окно: этот показ двигает 30-дневный таймер картинки
+            TouchSliding(fileName);   // скользящее окно: этот показ двигает 30-дневный таймер картинки
 
             Response.Headers["X-Cache-Status"] = "HIT";
             Response.Headers[HeaderNames.CacheControl] = "public,max-age=2592000,immutable"; // 30 дней (браузер тоже кеширует дольше)
@@ -94,12 +94,15 @@ public class ImgProxyController : BaseController
             return;
         }
 
-        try
+        if (conf.cache_time != 0)
         {
-            using var ms = new MemoryStream(bytes, writable: false);
-            await cache.TrySave(fileName, ms).ConfigureAwait(false);
+            try
+            {
+                using var ms = new MemoryStream(bytes, writable: false);
+                await cache.TrySave(fileName, ms).ConfigureAwait(false);
+            }
+            catch { }
         }
-        catch { }
 
         Response.Headers[HeaderNames.CacheControl] = "public,max-age=2592000,immutable"; // 30 дней
         Response.ContentType = contentType;
@@ -109,16 +112,13 @@ public class ImgProxyController : BaseController
     }
 
     // ---- Скользящий 30-дневный кеш картинок ----------------------------------------------------------------
-    // CacheFileWatcher (Shared, sweeper раз в минуту) удаляет файл по in-memory Ticks = времени сохранения и НЕ
-    // обновляет Ticks при чтении -> без этого кеш был бы фиксированным по возрасту. Менять сам CacheFileWatcher
-    // нельзя (он в образе, не docker-cp), поэтому двигаем таймер ИЗ МОДУЛЯ: на каждый показ обновляем mtime файла
-    // на диске + cache.Add() перечитывает свежий mtime -> двигает Ticks в sweeper'е (и переживает рестарт —
-    // Configure перечитывает mtime с диска). Так часто запрашиваемые постеры живут сколько угодно, а не
-    // запрашиваемые 30 дней — удаляются. Запись на диск троттлим до раза в сутки на файл (lastTouch).
+    // ModInit.Sweep удаляет файл по времени изменения на диске, поэтому каждый показ двигает это время. Так часто
+    // запрашиваемые постеры живут сколько угодно, а не запрашиваемые 30 дней удаляются. На диск пишем не чаще
+    // раза в сутки на файл (lastTouch).
     static readonly ConcurrentDictionary<string, long> lastTouch = new();
     static readonly long touchThrottleTicks = TimeSpan.FromDays(1).Ticks;
 
-    static void TouchSliding(string fileName, int len)
+    static void TouchSliding(string fileName)
     {
         try
         {
@@ -131,9 +131,7 @@ public class ImgProxyController : BaseController
 
             lastTouch[fileName] = now;
 
-            string outFile = ModInit.cache.OutFile(fileName);
-            System.IO.File.SetLastWriteTimeUtc(outFile, DateTime.UtcNow);   // System.IO.: голый File == ControllerBase.File (MVC)
-            ModInit.cache.Add(fileName, len);                               // перечитать mtime -> сдвинуть Ticks (sweeper)
+            System.IO.File.SetLastWriteTimeUtc(ModInit.cache.OutFile(fileName), DateTime.UtcNow);   // System.IO.: голый File == ControllerBase.File (MVC)
         }
         catch { }
     }

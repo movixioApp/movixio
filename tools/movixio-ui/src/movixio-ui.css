@@ -883,6 +883,15 @@ body.mxu .search__input {
   color: var(--mxu-text);
 }
 
+/* Lampa 3.5.5's line over the keyboard, with nothing left in it (searchShape) */
+body.mxu .search .search__bar.mxu-top {
+  height: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
 body.mxu .search__input.focus,
 body.mxu .simple-keyboard-input.focus + .search__input {
   border-color: var(--mxu-accent);
@@ -1410,8 +1419,71 @@ body.mxu .mxd-sheet {
   font-family: var(--mxu-text-font);
 }
 
+/* a title in its own letters (logo.js): the logo's room in place of the name, kept while the picture comes.
+   --lw, --lh: its size in units, --lu: a unit */
+.mxu-tlogo {
+  display: block !important;
+  width: calc(var(--lw) * var(--lu, 1px)) !important;
+  max-width: 100% !important;
+  height: calc(var(--lh) * var(--lu, 1px)) !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  position: relative;
+}
+
+.mxu-tlogo.is-wait {
+  opacity: 0;
+  overflow: hidden !important;
+}
+
+.mxu-tlogo__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: left bottom;
+}
+
+/* black letters alone would not be seen here */
+.mxu-tlogo__img.is-white {
+  filter: brightness(0) invert(1);
+}
+
+.mxu-tlogo.is-in .mxu-tlogo__img {
+  animation: mxu-tlogo-in 260ms linear both;
+}
+
+@keyframes mxu-tlogo-in {
+  from { opacity: 0; }
+}
+
+body.no--animation .mxu-tlogo.is-in .mxu-tlogo__img {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mxu-tlogo.is-in .mxu-tlogo__img {
+    animation-duration: 120ms;
+  }
+}
+
+/* the name is there for a reader and for whoever asks the page */
+.mxu-tlogo__name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 /* the letters' marks (Й, Ё) stand above the line the big titles are cut at */
 .mxu-slide__title {
   padding-top: 0.2em;
   margin-top: -0.2em;
+}
+
+.mxu-slide__title.mxu-tlogo {
+  margin: 4px 0 2px;
 }

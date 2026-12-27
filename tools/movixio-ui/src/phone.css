@@ -1273,6 +1273,16 @@ body.mxu.mxu-phone .mxu-line .settings-input__title {
   color: var(--mxu-text);
 }
 
+/* Lampa 3.5.5 has the field in its search line */
+body.mxu.mxu-phone .mxu-line .settings-input__bar {
+  display: block;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+
 body.mxu.mxu-phone .mxu-line .simple-keyboard {
   width: auto;
   max-width: none;
@@ -1475,6 +1485,38 @@ body.mxu.mxu-phone .search .search-looking__text {
   color: var(--mxu-soft);
 }
 
+/* Lampa 3.5.5: the chips are in one box; the button of the whole list only when it has more */
+body.mxu.mxu-phone .search-history {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+
+body.mxu.mxu-phone .search-history > .selector {
+  margin: 0;
+  max-width: 100%;
+}
+
+body.mxu.mxu-phone .search-history-list {
+  width: 44px;
+  height: 36px;
+  box-sizing: border-box;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--mxu-s1);
+  color: var(--mxu-text-2);
+}
+
+body.mxu.mxu-phone .search-history-list > svg {
+  width: 18px;
+  height: 18px;
+}
+
+body.mxu .search__history.mxu-all .search-history-list {
+  display: none;
+}
+
 body.mxu.mxu-phone .search__history .scroll,
 body.mxu.mxu-phone .search__history .scroll__content {
   overflow: visible !important;
@@ -1670,6 +1712,10 @@ body.mxu.mxu-phone .full-start-new__title {
   margin: 0;
   font-size: 40px;
   line-height: 0.98;
+}
+
+body.mxu.mxu-phone .full-start-new__title.mxu-tlogo {
+  margin: 0 0 4px;
 }
 
 body.mxu.mxu-phone .full-start-new__title.mxu-long {

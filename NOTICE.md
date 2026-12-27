@@ -6,13 +6,13 @@ Movixio распространяется по **GNU AGPL-3.0** (файл [LICENS
 
 Movixio — изменённая версия [Lampac NextGen](https://github.com/lampac-nextgen/lampac) (AGPL-3.0), которая продолжает [Lampac](https://github.com/immisterio/Lampac) автора immisterio. Права на исходный код принадлежат его авторам. Изменения Movixio сделаны в 2025–2026 годах и распространяются по той же лицензии. Movixio не связан с авторами этих проектов и не одобрен ими.
 
-Основные изменения: интерфейс и плеер (`tools/movixio-ui`, `tools/movixio-desk`, `tools/player-ui`), «Автопоиск», «Смотреть вместе», локальные учётные записи, хранение данных в PostgreSQL, отчёты об ошибках, установщик.
+Основные изменения: интерфейс и плеер (`tools/movixio-ui`, `tools/movixio-desk`, `tools/player-ui`), панель управления, «Автопоиск», «Смотреть вместе», локальные учётные записи, хранение данных в PostgreSQL, отчёты об ошибках, установщик.
 
 Файлы Android-приложения, библиотеки GStreamer для Windows и шрифты Segoe UI из исходного проекта сюда не входят.
 
 ## Клиент Lampa
 
-[Lampa](https://github.com/yumata/lampa), автор Yumata, **GPL-2.0**. Образ содержит изменённую копию. При сборке в ней меняются название, заставка, иконки, цвета фона и подпись карточки без постера, а `index.html` подключает `/lampainit.js`. Всё это делают `Dockerfile` и `tools/movixio-brand`, остальной код Lampa не тронут. Точная версия записана в `Modules/LampaWeb/ModInit.cs` (поле `tree`), исходный код: `https://github.com/yumata/lampa/tree/<версия>`. Части Lampa, тоже с нашими картинками, есть в `Modules/LampaWeb/widgets` и `Core/wwwroot/sisi`. Это отдельная программа, которая работает в браузере.
+[Lampa](https://github.com/yumata/lampa), автор Yumata, **GPL-2.0**. Образ содержит изменённую копию. При сборке в ней меняются название, заставка, иконки, цвета фона, подпись карточки без постера, порядок загрузки дополнений и библиотеки dash.js, число последних запросов в поиске, а `index.html` подключает `/lampainit.js`. Всё это делают `Dockerfile` и `tools/movixio-brand`, остальной код Lampa не тронут. Точная версия записана в `Modules/LampaWeb/ModInit.cs` (поле `tree`), исходный код: `https://github.com/yumata/lampa/tree/<версия>`. Части Lampa, тоже с нашими картинками, есть в `Modules/LampaWeb/widgets` и `Core/wwwroot/sisi`. Это отдельная программа, которая работает в браузере.
 
 ## Входит в репозиторий
 

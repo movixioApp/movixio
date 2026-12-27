@@ -808,6 +808,7 @@
       meta: meta.join(' · '),
       backdrop: item.backdrop_path,
       poster: textlessPoster(d),
+      logo: window.MxLogo && d.images ? window.MxLogo.pick(d, item) : undefined, // (undefined: nobody knows)
       card: card,
       tv: tvFacts(type, item, d, year)
     };
@@ -844,6 +845,35 @@
     return best ? best.file_path : '';
   }
 
+  // the room of a title's logo { width, height, area }: in the canvas's units on a TV and a computer, CSS px on a phone
+  var LOGO_TV = { w: 600, h: 128, a: 60000 }; // (a name of two lines with its margins: the buttons stay clear of the rows)
+  var LOGO_DESK = { w: 600, h: 180, a: 82000 };
+  var LOGO_PHONE = { w: 300, h: 108, a: 25000 };
+  var LOGO_TABLET = { w: 440, h: 150, a: 50000 };
+  // on a title's page. fix: the room is always as high, so nothing under it moves when the logo is known a moment later
+  var LOGO_PAGE = { w: 620, h: 118, a: 56000 };
+  var LOGO_PAGE_PHONE = { w: 290, h: 92, a: 23000, fix: true };
+  var LOGO_PAGE_TABLET = { w: 420, h: 124, a: 42000, fix: true };
+
+  function pageRoom() {
+    return tv ? LOGO_PAGE : tablet ? LOGO_PAGE_TABLET : LOGO_PAGE_PHONE;
+  }
+
+  /** Is a film on? Then nothing is fetched for the page under it, and it stands still. */
+  function filmOn() {
+    try {
+      return document.body.classList.contains('player--viewing') || !!(Lampa.Player.opened && Lampa.Player.opened());
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function nameInto(el, s, room, unit) {
+    if (!window.MxLogo) return void (el.textContent = s.title);
+    if (s.logo !== undefined && window.MxLogo.known(s.card) === undefined) window.MxLogo.tell(s.card, s.logo); // its page need not ask
+    window.MxLogo.put(el, s.title, s.logo, room, unit);
+  }
+
   function loadHero(done) {
     tmdb('trending/all/day', function (json) {
       var list = [];
@@ -860,8 +890,9 @@
       each(list, function (it, i) {
         var type = it.media_type;
         var extra = type === 'tv' ? 'content_ratings' : 'release_dates';
-        // a phone's hero is tall: a poster without words fits it, a wide backdrop would lose two thirds
-        if (phone) extra += ',images&include_image_language=null';
+        // the title's logo in our language; a phone's hero is tall: a poster without words fits it, a wide backdrop
+        // would lose two thirds
+        extra += ',images&include_image_language=' + (window.MxLogo ? window.MxLogo.langs(it) : 'ru') + (phone ? ',null' : '');
         tmdb(type + '/' + it.id + '?append_to_response=' + extra, function (d) {
           out[i] = slideOf(it, d);
           if (--left === 0) finish();
@@ -964,7 +995,16 @@
     return el;
   }
 
+  /** A slide's logo comes with its picture. */
+  function loadSlideName(h, i) {
+    var s = h.items[i];
+    var el = s && s.logo && h.el.querySelector('.mxu-slide[data-i="' + i + '"] .mxu-slide__title');
+    if (!el || el.__mxl) return;
+    nameInto(el, s, tablet ? LOGO_TABLET : LOGO_PHONE, 1);
+  }
+
   function loadSlideImage(h, i) {
+    loadSlideName(h, i);
     var img = h.el.querySelector('.mxu-slide[data-i="' + i + '"] .mxu-slide__img');
     if (!img || img.getAttribute('src') || !img.getAttribute('data-src')) return;
     img.onload = function () { img.classList.add('is-loaded'); };
@@ -1013,7 +1053,7 @@
     if (reducedMotion() || h.items.length < 2) return;
     h.timer = setInterval(function () {
       if (!document.body.contains(h.el)) { clearInterval(h.timer); return; }
-      if (h.touched || document.hidden || component() !== 'main') return;
+      if (h.touched || document.hidden || component() !== 'main' || filmOn()) return;
       var r = h.el.getBoundingClientRect();
       if (r.bottom < 120) return; // scrolled away
       goSlide(h, h.index + 1, true);
@@ -1374,6 +1414,7 @@
       title.classList.toggle('mxu-long', fit.cls === ' is-long');
       title.classList.toggle('mxu-longer', fit.cls === ' is-longer');
       if (fit.px) title.style.fontSize = fit.px + 'px';
+      if (window.MxLogo) safe(pageLogo)(title, title.textContent.trim(), (e.object && (e.object.card || e.object.movie)) || movie, e.object, true);
     }
     if (tv) safe(tvTitle)(e, start, movie);
     if (phone) {
@@ -1448,7 +1489,19 @@
   function titleAhead(e) {
     var card = e && e.type === 'init' && e.component === 'full' && e.object && (e.object.card || e.object.movie);
     if (card && e.object.activity) e.object.activity.__mxuCard = card; // (Lampa puts the answer in its place)
+    if (card && window.MxLogo) window.MxLogo.begin(card, e.object, tvBox);
     if (card && card.backdrop_path) new Image().src = titlePicture(card);
+  }
+
+  /** The page's name in its own letters: the same choice for the screen drawn from the card and for the page itself. */
+  function pageLogo(el, name, card, object, now) {
+    window.MxLogo.title(el, {
+      card: card, object: object, text: name, room: pageRoom(), unit: tv ? tvUnit() : 1, now: now,
+      words: function () {
+        var page = el.closest('.mxu-ft-page');
+        if (page) ftFit(page.__mxuFt || { start: page.querySelector('.full-start-new'), page: page });
+      }
+    });
   }
 
   /** A title's first screen from what its card knows already (the picture, the name, the year, the rating, the text), in
@@ -1536,6 +1589,7 @@
       show(start.querySelector('.mxu-ft-light'), m.backdrop_path ? image(m.backdrop_path, 'w300') : image(m.poster_path, 'w342'), 'is-loaded');
       show(start.querySelector('.full-start-new__img'), titlePicture(m), 'is-loaded');
     }
+    if (window.MxLogo) safe(pageLogo)(start.querySelector('.full-start-new__title'), name, m, object, false);
     box.appendChild(page);
     setTimeout(safe(function () { // the page's class is on the body by then
       if (!page.isConnected) return;
@@ -1720,16 +1774,19 @@
     var ft = {
       page: page, start: start, movie: movie, serial: serial, link: e.link || null, data: e.data || {},
       tabs: [], tab: '', panes: {}, rows: [], prow: 0, seasons: [], season: 0, eps: {}, last: {}, lift: 0, stuck: 0,
-      docked: false, back: false, timer: 0
+      docked: false, back: false, timer: 0, born: Date.now()
     };
     page.__mxuFt = ft;
     page.classList.add('mxu-ft-page');
     // Lampa keeps the place only of the buttons it made itself: back from «Трейлер» or «Смотреть вместе» the remote stood
-    // on another one
+    // on another one. And a plugin may name its own button there: the remote went to that one from the episodes
     start.addEventListener('hover:focus', safe(function (e) {
-      var lampa = ft.link && ft.link.items && ft.link.items[0];
-      if (lampa && e.target && e.target.classList && e.target.classList.contains('full-start__button')) lampa.last = e.target;
+      var b = e.target;
+      if (!b || !b.classList || !b.classList.contains('full-start__button')) return;
+      if (b !== ft.btn && plugged(b) && mainFirst(b.parentNode)) return;
+      ft.btn = b;
     }), true);
+    ftLast(ft);
     // the canvas's two gradients over the backdrop: an element of its own (it was the page's ::after, moved by a CSS
     // variable set on the page — inherited by all of the page's elements, so every step restyled all of them)
     ft.shade = make('div', 'mxu-ft-shade');
@@ -1743,6 +1800,26 @@
     ftLow(ft);
     ftWheel(ft);
     if (pc) ftBackButton(ft);
+  }
+
+  /** The button the remote was on, «Смотреть» before it was on any. */
+  function ftButton(ft) {
+    var row = ft.start.querySelector('.full-start-new__buttons');
+    var b = ft.btn;
+    return b && row && row.contains(b) && b.classList.contains('selector') && !b.classList.contains('hide') ? b : mainButton(row) || false;
+  }
+
+  /** Where the remote comes back to on the page. */
+  function ftLast(ft) {
+    var lampa = ft.link && ft.link.items && ft.link.items[0];
+    if (!lampa) return;
+    try {
+      Object.defineProperty(lampa, 'last', {
+        configurable: true,
+        get: function () { return ftButton(ft); },
+        set: function () { /* by the focus alone */ }
+      });
+    } catch (e) { /* an old engine: Lampa's own place */ }
   }
 
   /** A computer: «Назад» at the top left (the keys have Esc and Backspace; the mouse had only the rail). It stays there
@@ -1800,6 +1877,7 @@
     var hint = ftHint(m, ft.serial);
     if (hint) row.parentNode.insertBefore(make('p', 'mxu-ft__hint', esc(hint)), row.nextSibling);
 
+    if (window.MutationObserver) new MutationObserver(safe(plugButtons)).observe(row, { childList: true }); // a plugin's, before it is seen
     // the canvas's buttons: ▶ «Смотреть», «Трейлер», «В Моё», «Смотреть вместе», «…»
     var play = row.querySelector('.button--play');
     var icon = play && play.querySelector('svg');
@@ -2073,6 +2151,10 @@
   function ftFit(ft) {
     var t = ft.start.querySelector('.full-start-new__title');
     if (!t) return;
+    if (t.classList.contains('mxu-tlogo')) { // as high as a name of two lines: the text under it is a line shorter
+      ft.page.classList.toggle('mxu-ft-two', parseFloat(t.style.getPropertyValue('--lh')) > 86);
+      return;
+    }
     // a TV: by the letters' own widths (tvopen.js); to try the sizes on the page is to have it laid out for each
     var size = tvBox && window.MxOpen && window.MxOpen.size(t.textContent.trim());
     if (size) {
@@ -2184,22 +2266,26 @@
     each(ft.tabs, function (t) {
       html += '<div class="mxu-ft-tab selector" data-tab="' + t + '"><span>' + FT_TABS[t] + '</span></div>';
     });
+    // the seasons in a strip of their own: the tabs stay where they are, the season on the screen is in sight. On a TV
+    // they are a line between the tabs and the episodes: at the end of the tabs' line a remote had to walk through all
+    // of those first (and each of them took the episodes away)
+    var strip = '';
     if (ft.tabs[0] === 'episodes') {
-      // the seasons in a strip of their own: the tabs stay where they are, the season on the screen is in sight (a
-      // long series opens on its last one)
-      html += '<i class="mxu-ft-tabs__split"></i><div class="mxu-ft-seasons"><div class="mxu-ft-seasons__clip"><div class="mxu-ft-seasons__track">';
       each(ft.seasons, function (n) {
-        html += '<div class="mxu-ft-season selector" data-season="' + n + '">' + T('{n} сезон', { n: n }) + '</div>';
+        strip += '<div class="mxu-ft-season selector" data-season="' + n + '">' + T('{n} сезон', { n: n }) + '</div>';
       });
-      html += '</div></div></div>';
+      strip = '<div class="mxu-ft-seasons"><div class="mxu-ft-seasons__clip"><div class="mxu-ft-seasons__track">' + strip + '</div></div></div>';
+      ft.own = tvBox && ft.seasons.length > 1;
+      if (!tvBox) html += '<i class="mxu-ft-tabs__split"></i>' + strip;
     }
-    html += '</div></div></div><div class="mxu-ft-pane"></div>';
+    html += '</div></div></div>' + (ft.own ? strip : '') + '<div class="mxu-ft-pane"></div>';
     low.innerHTML = html;
+    low.classList.toggle('is-own', !!ft.own);
     body.appendChild(low);
     ft.low = low;
     ft.tabsEl = low.querySelector('.mxu-ft-tabs');
     ft.tabsBar = { box: low.querySelector('.mxu-ft-tabs__clip'), track: low.querySelector('.mxu-ft-tabs__track'), off: 0 };
-    var strip = low.querySelector('.mxu-ft-seasons');
+    strip = low.querySelector('.mxu-ft-seasons');
     if (strip) {
       // it glides a season in focus clear of the faded edges (lead, glide); paged to its end, the last one ends near it
       var sb = ft.seasonsBar = { box: strip, track: strip.querySelector('.mxu-ft-seasons__track'), off: 0, lead: 84, glide: 88, pad: 8 };
@@ -2233,6 +2319,7 @@
         ftTab(ft, 'episodes');
         ft.wait = +s.getAttribute('data-season');
         ftSeasonNow(ft);
+        if (ft.own) Lampa.Controller.move('down'); // chosen: to its episodes
       }));
       s.addEventListener('hover:long', safe(function () { ftSeasonMenu(ft, s); }));
     });
@@ -2300,11 +2387,12 @@
     return out;
   }
 
-  /** The season to show first: where the series goes on (whatever played it), else the remembered release's
-   *  episode, else the last one already on air. */
+  /** The season to show first: where the series goes on (whatever played it), all of it seen: the last one watched; else
+   *  the remembered release's episode, else the first season. */
   function ftFirstSeason(ft) {
     if (!ft.seasons.length) return 0;
-    if (ft.next && ft.seasons.indexOf(ft.next.s) >= 0) return ft.next.s;
+    var at = ft.next || ft.seen;
+    if (at && ft.seasons.indexOf(at.s) >= 0) return at.s;
     try {
       var r = window.mx_watch && mx_watch.get(ft.movie);
       if (r && r.files) {
@@ -2313,9 +2401,7 @@
         }
       }
     } catch (e) { /* no memory */ }
-    var le = ft.movie.last_episode_to_air;
-    if (le && ft.seasons.indexOf(le.season_number) >= 0) return le.season_number;
-    return ft.seasons[ft.seasons.length - 1];
+    return ft.seasons[0];
   }
 
   function ftTab(ft, tab) {
@@ -2382,7 +2468,8 @@
     if (activeFt() !== ft || !ft.rows[0]) return;
     if (down && cards && name === 'mxu_ftabs') return C.toggle('mxu_frow');
     if (name !== 'mxu_frow' || ft.rows[ft.prow] !== ft.rows[0] || (pc && !pcKbd())) return;
-    ft.last.tabs = ft.low.querySelector('.mxu-ft-season.is-on');
+    if (ft.own) ft.inSeasons = true;
+    else ft.last.tabs = ft.low.querySelector('.mxu-ft-season.is-on');
     C.toggle(cards ? 'mxu_frow' : 'mxu_ftabs');
   }
 
@@ -2549,16 +2636,26 @@
     return (core && core.FINISHED) || 90;
   }
 
-  /** Where the series goes on (Lampa's positions, whatever played them): { s, e, mode } or null. */
+  /** Where the series goes on (Lampa's positions, whatever played them): { s, e, mode } or null. ft.seen: the episode
+   *  touched last ({ s, e }), or null. */
   function ftNext(ft) {
     var core = window.MxWatchCore;
+    var stamp = -1;
+    ft.seen = null;
     if (!ft.serial || !core || !core.nextEpisode) return null;
     var seasons = [];
     each(ft.movie.seasons || [], function (x) {
       if (x && x.season_number > 0 && x.episode_count > 0) seasons.push({ s: x.season_number, count: x.episode_count });
     });
     try {
-      return core.nextEpisode(seasons, function (s, e) { return epView(ft.movie, s, e); });
+      return core.nextEpisode(seasons, function (s, e) {
+        var v = epView(ft.movie, s, e);
+        if (v && v.percent > 0 && (+v.updated || 0) >= stamp) {
+          stamp = +v.updated || 0;
+          ft.seen = { s: s, e: e };
+        }
+        return v;
+      });
     } catch (er) {
       return null;
     }
@@ -2597,7 +2694,12 @@
         ftEpMenu(ft, row, el);
       }));
     });
-    var nx = ft.next;
+    ftStand(ft, row);
+  }
+
+  /** The remote's place in a season's episodes: where the series goes on (all of it seen: the one watched last). */
+  function ftStand(ft, row) {
+    var nx = ft.next || ft.seen;
     if (!nx || nx.s !== ft.season) return;
     for (var k = 0; k < row.list.length; k++) {
       if (row.list[k].episode_number !== nx.e) continue;
@@ -2644,6 +2746,19 @@
     try {
       if (window.mx_watch && mx_watch.render) mx_watch.render(ft.movie);
     } catch (er) { /* the button stays */ }
+  }
+
+  /** The player closed over a series' page: the ticks, and the episode to go on with, in its season. */
+  function ftPlayed() {
+    var ft = activeFt();
+    if (!ft || !ft.low || ft.tabs[0] !== 'episodes') return;
+    var was = ft.next || ft.seen || {};
+    ftMarked(ft);
+    var to = ft.next || ft.seen;
+    if (!to || (to.s === was.s && to.e === was.e) || ft.seasons.indexOf(to.s) < 0) return;
+    if (ft.tab !== 'episodes') ft.season = to.s;
+    else if (ft.season !== to.s) ftSeason(ft, to.s);
+    else if (ft.rows[0]) ftStand(ft, ft.rows[0]);
   }
 
   /** Lampa's own menu (its look is ours) with the keys back where they were when it closes. */
@@ -2958,7 +3073,7 @@
       if (shift > hi) shift = hi;
       // no page half slid away: a row that needs more than a little goes up with the tabs to the top (on a computer
       // not past the page's end: what is under a short tab would be empty)
-      if (shift > 80 * u && shift < stick) shift = pc ? Math.min(stick, Math.max(shift, ftMaxLift(ft))) : stick;
+      if (shift > (ft.own ? 130 : 80) * u && shift < stick) shift = pc ? Math.min(stick, Math.max(shift, ftMaxLift(ft))) : stick;
     }
     ftLift(ft, shift);
   }
@@ -3102,14 +3217,33 @@
     press(ft.start.querySelector('.button--play'));
   }
 
-  /** The remote on the tabs (and the seasons after them) and in the chosen tab's rows: ← → along, ↓ ↑ between. */
+  var HELD_MS = 130; // keys closer than this are one key held down (a remote repeats it every 40-110 ms)
+
+  /** The remote on the tabs (and the seasons after them) and in the chosen tab's rows: ← → along, ↓ ↑ between. On a TV
+   *  the seasons are a line of their own between those two (ft.own; ft.inSeasons: the remote is there), and «Back» goes up
+   *  to the page's buttons first, from there it leaves. */
   function ftControllers() {
     var C = Lampa.Controller;
     var at = function (list) {
       for (var i = 0; i < list.length; i++) if (list[i].classList.contains('focus')) return i;
       return -1;
     };
-    var tabsOf = function (ft) { return qa('.mxu-ft-tab, .mxu-ft-season', ft.low); };
+    var inSeasons = function (ft) { return !!ft.own && !!ft.inSeasons && ft.tab === 'episodes'; };
+    var tabsOf = function (ft) { return qa(!ft.own ? '.mxu-ft-tab, .mxu-ft-season' : inSeasons(ft) ? '.mxu-ft-season' : '.mxu-ft-tab', ft.low); };
+    var boxOf = function (ft) { return (inSeasons(ft) ? ft.seasonsBar : ft.tabsBar).box; };
+    var leave = function () {
+      var ft = tvBox && activeFt();
+      if (!ft) return Lampa.Activity.backward();
+      ft.down = ft.inSeasons = false;
+      C.toggle('full_start'); // (the page slides back: onToggle)
+    };
+    // a held ← stops at the first one; the menu opens with a press of its own
+    var stepAt = 0;
+    var edgeLeft = function (stepped) {
+      var held = Date.now() - stepAt < HELD_MS;
+      if (stepped || held) stepAt = Date.now();
+      if (!stepped && !held) C.toggle('menu');
+    };
     var cardsOf = function (row) { return row ? qa('.selector', row.track) : []; };
     var firstRow = function (ft) {
       for (var k = 0; k < ft.rows.length; k++) if (cardsOf(ft.rows[k]).length) return k;
@@ -3143,12 +3277,13 @@
           setTimeout(safe(function () { if (C.enabled().name === 'mxu_ftabs') C.toggle('full_start'); }), 0);
           return;
         }
-        var box = ft.tabsBar.box;
+        var box = boxOf(ft);
         var list = tabsOf(ft);
         C.collectionSet(box);
         var on = ft.last.tabs && box.contains(ft.last.tabs) ? ft.last.tabs : ft.low.querySelector('.mxu-ft-tab.is-on') || list[0];
+        if (inSeasons(ft)) on = ft.low.querySelector('.mxu-ft-season.is-on') || list[0];
         if (on) C.collectionFocus(on, box);
-        ftScroll(ft);
+        ftScroll(ft, inSeasons(ft) ? ft.rows[0] : undefined); // a season's episodes are in sight while one chooses it
       },
       left: function () {
         var ft = activeFt();
@@ -3156,8 +3291,8 @@
         var list = tabsOf(ft);
         if (lost(list, 'mxu_ftabs')) return;
         var i = at(list);
-        if (i > 0) C.collectionFocus(list[i - 1], ft.tabsBar.box);
-        else C.toggle('menu');
+        if (i > 0) C.collectionFocus(list[i - 1], boxOf(ft));
+        edgeLeft(i > 0);
       },
       right: function () {
         var ft = activeFt();
@@ -3169,12 +3304,17 @@
         var next = list[i + 1];
         // from the tabs into the seasons: to the one that is on the screen, not to the first of them
         if (next.classList.contains('mxu-ft-season') && !list[i].classList.contains('mxu-ft-season')) next = ft.low.querySelector('.mxu-ft-season.is-on') || next;
-        C.collectionFocus(next, ft.tabsBar.box);
+        C.collectionFocus(next, boxOf(ft));
       },
       up: function () {
         var ft = activeFt();
         if (ft) {
           ft.down = false;
+          if (inSeasons(ft)) {
+            ft.inSeasons = false;
+            ft.last.tabs = null;
+            return C.toggle('mxu_ftabs');
+          }
           ft.last.tabs = ft.tabsBar.box.querySelector('.focus');
           ftScroll(ft, null);
         }
@@ -3183,6 +3323,10 @@
       down: function () {
         var ft = activeFt();
         if (!ft || lost(tabsOf(ft), 'mxu_ftabs')) return;
+        if (ft.own && ft.tab === 'episodes' && !ft.inSeasons) {
+          ft.inSeasons = true;
+          return C.toggle('mxu_ftabs');
+        }
         ft.last.tabs = ft.tabsBar.box.querySelector('.focus');
         ftSeasonNow(ft); // its episodes, not those of the season before it
         var k = firstRow(ft);
@@ -3191,9 +3335,7 @@
           C.toggle('mxu_frow');
         } else ft.down = true; // they are on their way: it goes down as they come (ftLand)
       },
-      back: function () {
-        Lampa.Activity.backward();
-      }
+      back: leave
     });
     C.add('mxu_frow', {
       toggle: function () {
@@ -3210,7 +3352,7 @@
         if (lost(list, 'mxu_frow')) return;
         var i = at(list);
         if (i > 0) C.collectionFocus(list[i - 1], row.box);
-        else C.toggle('menu');
+        edgeLeft(i > 0);
       },
       right: function () {
         var ft = activeFt();
@@ -3224,8 +3366,9 @@
         var ft = activeFt();
         if (!ft || lost(cardsOf(ft.rows[ft.prow]), 'mxu_frow')) return;
         var k = nextRow(ft, ft.prow, -1);
-        if (k >= 0) intoRow(ft, k);
-        else C.toggle('mxu_ftabs');
+        if (k >= 0) return intoRow(ft, k);
+        ft.inSeasons = true; // (of the episodes only: inSeasons)
+        C.toggle('mxu_ftabs');
       },
       down: function () {
         var ft = activeFt();
@@ -3233,9 +3376,7 @@
         var k = nextRow(ft, ft.prow, 1);
         if (k >= 0) intoRow(ft, k);
       },
-      back: function () {
-        Lampa.Activity.backward();
-      }
+      back: leave
     });
   }
 
@@ -3602,14 +3743,19 @@
     var hist = s.querySelector('.search__history');
     if (!hist) return;
     var keys = hist.querySelectorAll('.search-history-key').length;
+    var log = Lampa.Account && Lampa.Account.SearchHistory; // Lampa 3.5.5: a list for each profile
     hist.classList.toggle('mxu-empty', !keys);
+    hist.classList.toggle('mxu-all', !log || log.get().length <= keys); // Lampa's button of the whole list has nothing to add
     var head = s.querySelector('.mxu-sechead');
     if (!head) {
       head = make('div', 'mxu-sechead', '<h3 class="mxu-sechead__title">' + T('Недавние') + '</h3>' +
         '<button type="button" class="mxu-sechead__btn">' + T('Очистить') + '</button>');
       head.querySelector('button').addEventListener('click', safe(function () {
-        try { Lampa.Storage.set('search_history', []); } catch (e) { /* storage */ }
-        each(qa('.main-search .search-history-key'), function (k) { k.parentNode.removeChild(k); });
+        try {
+          if (log) each(log.get().slice(), function (q) { log.remove(q); });
+          else Lampa.Storage.set('search_history', []);
+        } catch (e) { /* storage */ }
+        each(qa('.main-search .search-history-key, .main-search .search-history-list'), function (k) { k.parentNode.removeChild(k); });
         searchPage();
       }));
       hist.parentNode.insertBefore(head, hist);
@@ -4662,7 +4808,7 @@
     }
     if (searching) searchSwitch();
     if (component() === 'actor') personPage();
-    if (pc && component() === 'full') plugButtons();
+    if (component() === 'full') plugButtons();
     if (phone) {
       if (!layerOpen('settings--open')) settingsAt = '';
       ensureTabs();
@@ -4759,15 +4905,61 @@
 
   /** A plugin's button beside «Смотреть». Lampa writes a button's name on it while it is in focus: under a mouse the row
    *  moved, and the next press fell past the button it was meant for. A computer keeps such a button round, its name is
-   *  the hint. */
+   *  the hint. Some put theirs before «Смотреть»: it stands after ours then, and the remote stays where the page had it. */
+  function plugged(b) {
+    return b.classList.contains('mxu-plug') || !/(^|\s)(button--(play|book|options|reaction|subscribe|mx-\S*)|mxu-\S*|mxw-\S*)/.test(b.className);
+  }
+
   function plugButtons() {
     var act = activeBody();
     each(act ? act.querySelectorAll('.full-start-new__buttons > .full-start__button:not(.mxu-plug)') : [], function (b) {
-      if (/(^|\s)(button--(play|book|options|reaction|subscribe|mx-\S*)|mxu-\S*|mxw-\S*)/.test(b.className)) return;
+      if (!plugged(b)) return;
       b.classList.add('mxu-plug');
+      var row = b.parentNode;
+      var main = mainButton(row);
+      if (main && (b.compareDocumentPosition(main) & 4)) {
+        var lit = b.classList.contains('focus');
+        row.insertBefore(b, row.querySelector('.mxu-ft-trailer, .button--book, .button--options'));
+        if (lit) mainFirst(row);
+      }
+      if (!pc) return;
       var name = (b.textContent || '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
       if (name && !b.getAttribute('title')) b.setAttribute('title', name);
     });
+  }
+
+  /** «Смотреть» of a title's page, or «Продолжить» that stands for it. */
+  function mainButton(row) {
+    return row && row.querySelector('.button--mx-resume, .button--play:not(.mxw-hidden):not(.hide)');
+  }
+
+  var handAt = 0; // when a person moved the focus last: an arrow, a pointer
+  each(['keydown', 'mousemove', 'mousedown', 'touchstart'], function (name) {
+    window.addEventListener(name, function (e) {
+      if (name !== 'keydown' || !e.keyCode || (e.keyCode >= 37 && e.keyCode <= 40)) handAt = Date.now();
+    }, { capture: true, passive: true });
+  });
+
+  /** A plugin gave its own button the remote (some do, when the page opens and at each return to it): back to where it
+   *  was, to «Смотреть» at first. false: a person led it there. */
+  function mainFirst(row) {
+    var act = activeBody();
+    var page = act && act.querySelector('.mxu-ft-page');
+    var ft = page && page.__mxuFt;
+    if (!ft || !page.contains(row) || Date.now() - handAt < 300) return false;
+    before(safe(function () {
+      var main = ftButton(ft);
+      if (!main || (Lampa.Controller.enabled() || {}).name !== 'full_start' || main.classList.contains('focus')) return;
+      Lampa.Controller.collectionSet(ft.start);
+      Lampa.Controller.collectionFocus(main, ft.start);
+    }));
+    return true;
+  }
+
+  /** When what runs now is through, before the screen is drawn. */
+  function before(fn) {
+    if (window.Promise) Promise.resolve().then(fn);
+    else setTimeout(fn, 0);
   }
 
   /** One list from the page's top to its end: on a computer and a phone it goes under the glass of the head and has its
@@ -5121,8 +5313,15 @@
     return twoPen.measureText(name).width > 1000;
   }
 
+  var STALE_MS = 600; // so long the last title's picture may stand by the next one's name
+
   function infoBackdrop(el, src) {
     fadeTo(el, '.mxu-info__bg i', src);
+    clearTimeout(el.__mxuStale);
+    var on = el.querySelector('.mxu-info__bg i.on');
+    if (src && on && on.getAttribute('data-src') !== src) el.__mxuStale = setTimeout(function () {
+      if (el.getAttribute('data-want') === src && on.getAttribute('data-src') !== src) on.classList.remove('on');
+    }, STALE_MS);
   }
 
   /** Two layers: the next backdrop fades in over the last once it has loaded. */
@@ -5566,7 +5765,7 @@
       h.el.querySelector('.mxu-thero__badge span').textContent = s.badge || '';
       var title = h.el.querySelector('.mxu-thero__title');
       title.className = 'mxu-thero__title' + titleClass(s.title);
-      title.textContent = s.title;
+      nameInto(title, s, LOGO_TV, tvUnit());
       h.el.querySelector('.mxu-thero__meta').textContent = f.meta || '';
       var chips = '';
       each(f.chips || [], function (c) {
@@ -5594,6 +5793,7 @@
       }), 150);
     } else fill();
     fadeTo(h.el, '.mxu-thero__bg i', s.backdrop ? image(s.backdrop, backdropSize(1)) : '');
+    if (window.MxLogo) window.MxLogo.ahead(h.items[(i + 1) % h.items.length].logo, LOGO_TV, tvUnit());
     if (window.MxAhead) window.MxAhead.resting(s.card);
   }
 
@@ -5608,7 +5808,7 @@
         clearInterval(h.timer);
         return;
       }
-      if (document.hidden || activeHero() !== h || !document.body.classList.contains('mxu-hero-on')) return;
+      if (document.hidden || activeHero() !== h || !document.body.classList.contains('mxu-hero-on') || filmOn()) return;
       if (window.MxRest && window.MxRest.on()) return; // under the screensaver
       // the open menu holds the page still behind it (a computer: so does the pointer on the hero's buttons); the
       // turn starts over when the remote is back
@@ -5818,11 +6018,12 @@
       var ft = activeFt();
       if (ft && ft.lift) ftScroll(ft, null);
     }
-    // the page behind the open menu stays as it was (the hero's «gone» took its look away a moment ago): no switch
-    // to the rows' look under the menu (nor under «Все разделы», opened from it); any other place the remote goes from
-    // there ends it
-    if (name === 'menu' && from === 'mxu_hero' && heroUsable()) bodyClass('mxu-hero-on', true);
-    else if (name !== 'menu' && name !== 'mxu_hero' && !(name === 'select' && from === 'menu')) bodyClass('mxu-hero-on', false);
+    // the page behind an open menu, a window («Выход», the trailers) and the settings stays as it was: opened from the hero,
+    // it is the hero (its «gone» took that look away a moment ago), whatever is opened from there next; any other place the
+    // remote goes to ends it
+    if (['menu', 'select', 'modal', 'settings', 'settings_component'].indexOf(name) >= 0) {
+      if (from === 'mxu_hero' && heroUsable()) bodyClass('mxu-hero-on', true);
+    } else if (name !== 'mxu_hero') bodyClass('mxu-hero-on', false);
   }
 
   /** What an episode opened (Lampa's source list, auto-search's window, the player) closes back to the page's buttons:
@@ -6297,10 +6498,12 @@
         if (obj && name === 'full_start' && typeof obj.down === 'function') obj.down = edge(obj.down, function () {
           var ft = activeFt();
           if (!ft || !ft.low) return false;
+          ft.inSeasons = false;
           C.toggle('mxu_ftabs');
           return true;
         });
         if (obj && document.body.classList.contains('search--open')) {
+          if (document.querySelector('.main-search .search__bar')) searchKeys(name, obj);
           if (name === 'keybord' && typeof obj.right === 'function') obj.right = edge(obj.right, function () {
             var f = document.querySelector('.main-search .search__keypad .hg-button.focus');
             var next = f && f.nextElementSibling;
@@ -6323,6 +6526,98 @@
     };
     wrapped.__mxu = true;
     C.add = wrapped;
+  }
+
+  /** Lampa 3.5.5 has the voice, the query and the last searches in one line over the keyboard. The look's search has
+   *  them one under another: on a TV the query, the voice and the last searches, the keyboard (tv.css breaks the line in
+   *  two, searchKeys has its keys); with a field to type into (a computer, a phone, a set's own keyboard) the field, then
+   *  the last searches. The older Lampa has that order already. */
+  function searchShape(sources) {
+    var body = document.querySelector('.main-search .search__body');
+    var bar = body && body.querySelector('.search__bar');
+    if (!bar || bar.querySelector('.search__input')) return;
+    var after = bar.nextSibling;
+    each(['.search__keypad', '.search__history'], function (part) {
+      var el = bar.querySelector(part);
+      if (el) body.insertBefore(el, after);
+    });
+    bar.classList.add('mxu-top'); // Lampa scrolls to it: the page's top
+    // ↓ from the field: the last searches first, they lie under it (Lampa's are beside it and it goes past them)
+    var toggle = sources.toggle;
+    sources.toggle = function (fromField) {
+      if (fromField === true && (Lampa.Controller.enabled() || {}).name !== 'search_history' && searchSeen('.search__history .selector')) sources.listener.send('up');
+      else toggle.apply(this, arguments);
+    };
+  }
+
+  /** Is any of them on the screen? Without a query the sources are not, with one the last searches. */
+  function searchSeen(sel) {
+    return qa('.main-search ' + sel).some(function (k) { return k.offsetParent !== null; });
+  }
+
+  /** The keys of the search's lines (searchShape). */
+  function searchKeys(name, obj) {
+    var C = Lampa.Controller;
+    var go = function (dir) {
+      var N = window.Navigator;
+      if (!N || typeof N.canmove !== 'function' || !N.canmove(dir)) return false;
+      N.move(dir);
+      return true;
+    };
+    var query = document.querySelector('.main-search .search__bar .search__input');
+    if (name === 'search_history' && query) {
+      // a TV: the letters, over them the voice and the last searches, over those the query. Lampa has the query and the
+      // buttons in one line; on the query ← → move its cursor (3.5.6), past its end → opens the source tabs, as from the
+      // last of the buttons
+      var at = function () { return document.querySelector('.main-search .focus'); };
+      var over = function (key) { // the button nearest to it sideways
+        var r = key.getBoundingClientRect();
+        var x = r.left + r.width / 2;
+        var far = function (k) { var b = k.getBoundingClientRect(); return Math.max(b.left - x, x - b.right, 0); };
+        return qa('.main-search .search__bar .selector').filter(function (k) { return k !== query && k.offsetParent !== null; })
+          .sort(function (a, b) { return far(a) - far(b); })[0];
+      };
+      var put = function (key) {
+        if (key) C.collectionFocus(key, query.parentNode);
+        return !!key;
+      };
+      var under = null;
+      var own = { toggle: obj.toggle, right: obj.right };
+      obj.toggle = function () {
+        var from = at();
+        own.toggle.apply(this, arguments);
+        if (from && from !== query && at() === query) put(over(from));
+      };
+      obj.up = edge(obj.up, function () {
+        if (at() === query || !query.classList.contains('selector')) return false;
+        under = at();
+        return put(query);
+      });
+      obj.down = edge(obj.down, function () {
+        return at() === query && put(under && under.offsetParent ? under : over(query));
+      });
+      obj.right = function () {
+        if (at() === query) {
+          var before = query.firstChild.data;
+          own.right.apply(this, arguments);
+          if (query.firstChild.data !== before) return;
+        } else if (go('right')) return;
+        if (tvSources) tvSources.toggle();
+      };
+    } else if (name === 'search_history') {
+      obj.up = edge(obj.up, function () {
+        if (!go('up')) C.toggle('keybord');
+        return true;
+      });
+      obj.down = edge(obj.down, function () { return go('down') || !searchSeen('.search-source'); });
+    } else if (name === 'search_sources' && !query) {
+      obj.up = edge(obj.up, function () {
+        if (searchSeen('.search__history .selector')) return false;
+        C.toggle('keybord');
+        tvSources.listener.send('toggle', {}); // the page back at its top
+        return true;
+      });
+    }
   }
 
   function edge(own, jump) {
@@ -6374,7 +6669,7 @@
 
   /** The keyboard of a TV's search: the alphabet, seven keys in a row and one last row for all of them. Lampa's three
    *  rows of a typewriter have up to 14 keys: small ones, a long way for the remote, and half a screen empty under them.
-   *  Lampa keeps one set of rows for every search: the first one changes it, the next ones have their languages in it. */
+   *  (Lampa's rows of one search are gone with it; the older Lampa kept one set for every search.) */
   function tvKeys() {
     var pad = document.querySelector('.main-search .search__keypad .simple-keyboard');
     var all = window.SimpleKeyboardInstances;
@@ -7648,6 +7943,17 @@
         return deskHover && document.body.contains(deskHover.el) ? deskHover : null;
       },
       hero: safe(deskHero),
+      logo: function (l, done) {
+        var u = Math.max(0.6, Math.min(window.innerWidth / 1920, window.innerHeight / 1000, 1.3));
+        var size = window.MxLogo.fit(l.r, LOGO_DESK);
+        window.MxLogo.load(l, window.MxLogo.pixels(size.w * u), function (how, src) { done(how === 'no' ? null : { src: src, white: how === 'white' }); });
+        return size;
+      },
+      logoAhead: function (s) {
+        var u = Math.max(0.6, Math.min(window.innerWidth / 1920, window.innerHeight / 1000, 1.3));
+        if (s.logo !== undefined && window.MxLogo.known(s.card) === undefined) window.MxLogo.tell(s.card, s.logo);
+        window.MxLogo.ahead(s.logo, LOGO_DESK, u);
+      },
       image: function (path, size) { return image(path, size); },
       backdrop: function (path, share) { return image(path, backdropSize(share || 1)); },
       meta: function (card) { return infoMeta(card || {}); },
@@ -9679,12 +9985,20 @@
       try { Lampa.Listener.follow('resize_end', safe(sizeLook)); } catch (e) { /* old Lampa */ } // it has just put its own classes
     }
     if (window.MxBones) {
-      var env = { version: window.__movixio_ui, tvBox: tvBox, lite: lite, pc: pc, desk: desk, phone: phone, title: ghostTitle, cardOf: cardOf, picture: pagePicture };
+      var env = { version: window.__movixio_ui, tvBox: tvBox, lite: lite, pc: pc, desk: desk, phone: phone, title: ghostTitle, cardOf: cardOf, picture: pagePicture, playing: filmOn };
+      env.logo = function (card) {
+        if (window.MxLogo) window.MxLogo.rest(card, pageRoom(), tv ? tvUnit() : 1);
+      };
       window.MxBones.start(env);
+      if (window.MxLogo) window.MxLogo.start({ image: image, tmdb: tmdb, lang: function () { return window.MxT.lang(); }, playing: filmOn, store: store, keep: keep });
       if (window.MxAhead) window.MxAhead.start(env);
       if (window.MxOpen) {
         window.MxOpen.start({
           tvBox: tvBox, lite: lite, unit: tvUnit, fit: FT_FIT, picture: pagePicture,
+          logo: function (card, object) { return !!(window.MxLogo && window.MxLogo.chosen(card, object)); },
+          mark: function (el, card, object, words) {
+            window.MxLogo.title(el, { card: card, object: object, text: card.title || card.name || '', room: pageRoom(), unit: tvUnit(), now: true, words: words });
+          },
           step: function (text) { return Math.max(0, TITLE_STEPS.indexOf(titleFit(text).cls)); },
           page: function (slide) {
             var el = slide.querySelector('.mxu-ft-page');
@@ -9726,6 +10040,7 @@
         Lampa.Listener.follow('activity', safe(function (e) { if (e && e.type === 'start') setTimeout(safe(railActive), 0); }));
         Lampa.Listener.follow('activity', safe(onHeroBack));
         Lampa.Listener.follow('activity', safe(onFtBack));
+        if (Lampa.Player && Lampa.Player.listener) Lampa.Player.listener.follow('destroy', safe(ftPlayed));
       } catch (e) { /* old Lampa */ }
       document.addEventListener('hover:focus', safe(onCardFocus), true);
       try {
@@ -9738,7 +10053,7 @@
       safe(tvControllers)();
       if (tvBox) safe(focusNet)();
       if (tvBox) safe(keepLight)();
-      if (tvBox && window.MxRows) window.MxRows.start({ rows: rowsPage });
+      if (tvBox && window.MxRows) window.MxRows.start({ rows: rowsPage, hero: function () { return component() === 'main' && heroUsable(); } });
       if (tvBox) safe(quietScreensaver)();
       if (tvBox && window.MxRest) safe(window.MxRest.start)({ unit: tvUnit, picture: pagePicture });
       if (tvBox) safe(quietLayer)();
@@ -9752,6 +10067,9 @@
         Lampa.Search.listener.follow('close', safe(offTvSearch));
       } catch (e) { /* old Lampa */ }
     }
+    try {
+      Lampa.Search.listener.follow('sources', safe(function (e) { if (e && e.sources) searchShape(e.sources); }));
+    } catch (e) { /* old Lampa */ }
     safe(wideStart)();
     safe(loginWindow)();
     safe(bindReplaced)();

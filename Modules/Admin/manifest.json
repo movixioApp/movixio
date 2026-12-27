@@ -1,0 +1,16 @@
+{
+  "enable": true,
+  "dynamic": true,
+  "tree": [
+    "Base.cs",
+    "Controller.cs",
+    "Films.cs",
+    "Machine.cs",
+    "Meter.cs",
+    "ModInit.cs",
+    "Sessions.cs",
+    "Settings.cs",
+    "Storage.cs",
+    "Updates.cs"
+  ]
+}

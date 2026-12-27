@@ -192,6 +192,8 @@ public class ApiController : BaseController
 
             bulder = bulder.Replace($"{utlprotocol} + 'tmdb.' + object$2.cub_domain + '/' + u,", $"'{host}/cub/tmdb./' + u,");
             bulder = bulder.Replace($"{utlprotocol} + object$2.cub_domain", $"'{host}/cub/red'");
+            // The client asks another mirror when one fails: through /cub/ they all are this server, the same request again.
+            bulder = bulder.Replace("return object$2.cub_mirror_fixed ? ", "return true ? ");
             bulder = bulder.Replace("object$2.cub_domain", $"'{CoreInit.conf.cub.mirror}'");
         }
 

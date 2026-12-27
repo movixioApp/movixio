@@ -23,6 +23,7 @@ MIN_DISK_MB=8000        # образы ~4 ГБ и место для кэша
 MIN_DISK_AGAIN_MB=1000  # образы уже скачаны
 SWAPFILE=/swapfile-movixio
 FSTAB=/etc/fstab
+UNITS="${UNITDIR:-/etc/systemd/system}"
 SYS="${SYSFS:-/sys}"    # другие пути нужны только тестам
 DEV="${DEVFS:-/dev}"
 
@@ -66,9 +67,16 @@ step() { printf '\n%s== %s%s\n' "$B" "$*" "$N"; }
 info() { printf '   %s\n' "$*"; }
 ok()   { printf ' %s✓%s %s\n' "$G" "$N" "$*"; }
 warn() { printf ' %s!%s %s\n' "$Y" "$N" "$*" >&2; }
-die()  { printf ' %s✗ %s%s\n' "$R" "$*" "$N" >&2; exit 1; }
+die()  { note failed "$*"; printf ' %s✗ %s%s\n' "$R" "$*" "$N" >&2; exit 1; }
 
-trap 'printf " %s✗ Установка прервана: строка %s%s\n" "$R" "$LINENO" "$N" >&2' ERR
+note() { # running|done|failed "что происходит": это видно в панели, когда обновление запустили из неё
+  [ -n "${MOVIXIO_STATE:-}" ] || return 0
+  local text="${2//[\"\\]/}"
+  { printf '{"state":"%s","step":"%s","at":%s}\n' "$1" "${text//$'\n'/ }" "$(date +%s)" > "$MOVIXIO_STATE.new" \
+    && chmod 644 "$MOVIXIO_STATE.new" && mv -f -- "$MOVIXIO_STATE.new" "$MOVIXIO_STATE"; } || true
+}
+
+trap 'note failed "Установщик остановился на строке $LINENO"; printf " %s✗ Установка прервана: строка %s%s\n" "$R" "$LINENO" "$N" >&2' ERR
 
 # Вопросы читаются с терминала (дескриптор 3), а не со стандартного ввода: скрипт может прийти
 # по конвейеру (curl | bash). MOVIXIO_ANSWERS — файл с ответами для тестов.
@@ -134,6 +142,19 @@ choose() { # choose ПЕРЕМЕННАЯ "вопрос" номер_по_умол
 }
 
 random_hex() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
+
+# 20 букв и цифр группами по 4, без похожих (0 и o, 1 и l): ~99 бит, и можно набрать с телефона
+random_password() {
+  local abc=abcdefghjkmnpqrstuvwxyz23456789 out="" b
+  while :; do
+    for b in $(od -An -v -N32 -tu1 /dev/urandom); do
+      [ "$b" -lt 248 ] || continue            # 248 = 31 × 8: иначе первые буквы выпадали бы чаще
+      out+="${abc:b % 31:1}"
+      if [ ${#out} = 24 ]; then printf '%s' "$out"; return; fi
+      if [ $((${#out} % 5)) = 4 ]; then out+=-; fi
+    done
+  done
+}
 
 random_uuid() {
   if [ -r /proc/sys/kernel/random/uuid ]; then cat /proc/sys/kernel/random/uuid; return; fi
@@ -936,10 +957,10 @@ write_files() {
 
   if [ -f "$DIR/config/init.conf" ]; then
     cp -p "$DIR/config/init.conf" "$DIR/config/init.conf.$(date +%Y%m%d-%H%M%S)"
-    info "Прежние настройки сохранены рядом: config/init.conf.<дата>"
+    info "Прежние настройки сохранены рядом: config/init.conf.<дата>. То, что вы меняли в панели, вернулось к обычному"
   fi
   write_init_conf "$DIR/config/init.conf"
-  [ -s "$DIR/config/passwd" ] || random_hex 12 > "$DIR/config/passwd"
+  [ -s "$DIR/config/passwd" ] || random_password > "$DIR/config/passwd"
   write_compose "$DIR/docker-compose.yaml"
   note_accepted
 
@@ -951,6 +972,98 @@ write_files() {
 note_accepted() {
   printf 'terms=%s\naccepted=%s\n' "$TERMS_VERSION" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$DIR/accepted.txt"
 }
+
+# ------------------------------------------------------------------ обновление кнопкой из панели
+
+# Панель работает в контейнере и обновить себя не может, а дать ей Docker значило бы отдать весь сервер тому, кто её
+# взломает. Поэтому она только кладёт записку в control/ask, а служба systemd на сервере запускает этот установщик.
+
+# Сохраняет сам установщик: им пользуется служба, и его не нужно искать для --update и --admin
+save_self() {
+  local self="${BASH_SOURCE[0]:-}" new="$DIR/install.new"
+  if [ -f "$self" ] && [ "$self" -ef "$DIR/install.sh" ]; then return 0; fi
+  # пришёл по конвейеру (curl | bash): файла нет
+  if [ -f "$self" ]; then cat -- "$self" > "$new"; else curl -fsSL -m 60 "$RAW/install.sh" -o "$new"; fi || { rm -f -- "$new"; return 1; }
+  chmod 700 "$new"
+  mv -f -- "$new" "$DIR/install.sh"           # не поверх: работающий скрипт bash читает по частям
+}
+
+setup_control() {
+  local c="$DIR/control" y="$DIR/docker-compose.yaml"
+  if ! save_self; then warn "Установщик не сохранён в $DIR: обновлять из панели пока нельзя"; return 0; fi
+  # без systemd (Alpine) панель показывает команду, которую нужно выполнить на сервере
+  if ! command -v systemctl >/dev/null || [ ! -d "${SYSTEMD_RUN:-/run/systemd/system}" ] || [[ ! "$DIR" =~ ^/[A-Za-z0-9._/-]+$ ]]; then return 0; fi
+
+  mkdir -p "$c/ask" "$c/state"
+  chmod 755 "$c" "$c/state"; chmod 700 "$c/ask"
+  chown 1000:1000 "$c/ask"                    # сюда контейнер пишет, state только читает
+
+  cat > "$UNITS/movixio-control.path" <<EOF
+# Создано установщиком Movixio
+[Unit]
+Description=Movixio: ждёт просьбу обновиться из панели управления
+
+[Path]
+PathExists=$c/ask/request
+
+[Install]
+WantedBy=paths.target
+EOF
+  cat > "$UNITS/movixio-control.service" <<EOF
+# Создано установщиком Movixio
+[Unit]
+Description=Movixio: обновление по просьбе из панели управления
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+Environment=MOVIXIO_DIR=$DIR HOME=/root
+ExecStart=$(command -v bash) $DIR/install.sh --from-panel
+TimeoutStartSec=1h
+EOF
+  chmod 644 "$UNITS/movixio-control.path" "$UNITS/movixio-control.service"
+  if ! { systemctl daemon-reload && systemctl enable --now movixio-control.path; } >/dev/null 2>&1; then
+    remove_control
+    warn "Служба обновления не запустилась: обновляйте командой sudo bash $DIR/install.sh --update"
+    return 0
+  fi
+
+  grep -q 'MOVIXIO_CONTROL:' "$y" || sed -i '/^      MALLOC_ARENA_MAX:/a\      MOVIXIO_CONTROL: /control' "$y"
+  grep -q '/control/ask' "$y" || sed -i '/^      - \.\/data\/torrserver:/a\      - ./control/ask:/control/ask\n      - ./control/state:/control/state:ro' "$y"
+}
+
+remove_control() {
+  if [ ! -e "$UNITS/movixio-control.path" ]; then return 0; fi
+  systemctl disable --now movixio-control.path >/dev/null 2>&1 || true
+  rm -f -- "$UNITS/movixio-control.path" "$UNITS/movixio-control.service"
+  systemctl daemon-reload >/dev/null 2>&1 || true
+}
+
+# Запускает служба. Записку пишет контейнер, поэтому её содержимое не читается: просить можно только об обновлении
+from_panel() {
+  [ "$(id -u)" = 0 ] || die "Это запускает служба movixio-control"
+  local c="$DIR/control" new="$DIR/install.new"
+  rm -rf -- "${c:?}/ask/request"
+  export MOVIXIO_STATE="$c/state/state.json"
+  installed || die "Movixio не найден в $DIR"
+  note running "Проверяется установщик"
+  # прежний может не знать, что нужно новой версии
+  if curl -fsSL -m 60 "$RAW/install.sh" -o "$new" && head -2 "$new" | grep -q '^# Установщик Movixio' && bash -n "$new"; then
+    chmod 700 "$new"
+    mv -f -- "$new" "$DIR/install.sh"
+  else
+    rm -f -- "$new"
+  fi
+  (umask 077; bash "$DIR/install.sh" --update --yes > "$c/state/update.log" 2>&1) || {
+    # причину он записал сам, если его не остановили
+    grep -q '"failed"' "$MOVIXIO_STATE" || note failed "Обновление прервалось"
+    exit 1
+  }
+  note done "Готово"
+}
+
+# ------------------------------------------------------------------ запуск
 
 compose() { docker compose --project-directory "$DIR" -f "$DIR/docker-compose.yaml" "$@"; }
 
@@ -1005,10 +1118,12 @@ launch() {
     img="$(env_value "$v")"; [ -n "$img" ] || continue
     id="$(image_id "$img")"; [ -z "$id" ] || old+=("$img $id")
   done
+  note running "Скачивается новая версия"
   if ! compose pull ${what[@]+"${what[@]}"}; then
     explain_pull
     die "Не удалось скачать образы. Проверьте, что с сервера открываются ghcr.io и docker.io, и запустите скрипт снова"
   fi
+  note running "Запускается новая версия"
   compose up -d --remove-orphans
   if wait_ready; then
     ok "Movixio работает"
@@ -1019,31 +1134,49 @@ launch() {
     done
     check_transcode
   else
+    note failed "Новая версия не ответила вовремя. Что происходит: docker logs --tail 100 movixio"
     warn "Movixio пока не ответил. Что происходит: docker logs --tail 100 movixio"
     exit 1
   fi
 }
 
-finish() {
-  local ip
-  ip="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
-  if [ "$BIND" != 0.0.0.0 ]; then ip="$BIND"; fi
+address() {
+  local ip="$BIND"
+  if [ "$ip" = 0.0.0.0 ]; then ip="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"; fi
+  printf 'http://%s:%s' "${ip:-АДРЕС_СЕРВЕРА}" "$PORT"
+}
+
+show_admin() {
   cat <<EOF
 
-${G}${B}Готово.${N} Откройте в браузере:  ${B}http://${ip:-АДРЕС_СЕРВЕРА}:$PORT${N}
+ ${B}Панель управления:${N}  ${B}$(address)/admin${N}
+ ${B}Пароль:${N}             ${B}$(cat "$DIR/config/passwd")${N}
+ ${D}В ней посетители, нагрузка, ошибки и просмотры, настройки, кеш, источники и обновление.
+ Показать адрес и пароль снова: sudo bash $DIR/install.sh --admin${N}
+EOF
+}
+
+finish() {
+  cat <<EOF
+
+${G}${B}Готово.${N} Откройте в браузере:  ${B}$(address)${N}
+EOF
+  show_admin
+  cat <<EOF
 
  Настройки:        $DIR/config/init.conf
  Журнал:           docker logs --tail 100 movixio
- Обновить:         sudo bash install.sh --update
- Настроить заново: sudo bash install.sh --reconfigure
- Удалить:          sudo bash install.sh --uninstall
+ Обновить:         sudo bash $DIR/install.sh --update
+ Настроить заново: sudo bash $DIR/install.sh --reconfigure
+ Удалить:          sudo bash $DIR/install.sh --uninstall
 
 EOF
   if [ "$BIND" = 0.0.0.0 ]; then
     warn "Порт $PORT открыт всем, кто знает адрес сервера: Docker обходит правила ufw."
     info "Не давайте адрес посторонним или закройте порт в панели хостинга."
   fi
-  info "Для доступа из интернета поставьте перед Movixio nginx или Caddy с HTTPS."
+  info "Для доступа из интернета поставьте перед Movixio nginx или Caddy с HTTPS: без него"
+  info "пароль панели идёт по сети открыто."
 }
 
 # ------------------------------------------------------------------ действия
@@ -1055,6 +1188,8 @@ usage() {
   sudo bash install.sh                установить (или обновить, если уже установлен)
   sudo bash install.sh --update       скачать новую версию, настройки не меняются
   sudo bash install.sh --reconfigure  ответить на вопросы заново, данные остаются
+  sudo bash install.sh --admin        показать адрес панели управления и пароль
+  sudo bash install.sh --new-password задать панели новый случайный пароль
   sudo bash install.sh --uninstall    удалить контейнеры; с --purge ещё и данные
 
 Без вопросов:
@@ -1085,6 +1220,9 @@ parse_args() {
       --local) BIND=127.0.0.1 ;;
       --update) ACTION=update ;;
       --reconfigure) ACTION=reconfigure ;;
+      --admin) ACTION=admin ;;
+      --new-password) ACTION=password ;;
+      --from-panel) ACTION=panel ;;           # запускает служба movixio-control
       --uninstall) ACTION=uninstall ;;
       --purge) PURGE=1 ;;
       --help|-h) usage; exit 0 ;;
@@ -1111,6 +1249,7 @@ do_install() {
   ask_port
   ensure_swap
   write_files
+  setup_control
   launch
   finish
 }
@@ -1119,6 +1258,7 @@ do_update() {
   [ "$(id -u)" = 0 ] || die "Запустите от root: sudo bash install.sh --update"
   installed || die "Movixio не найден в $DIR"
   if ! grep -qx "terms=$TERMS_VERSION" "$DIR/accepted.txt" 2>/dev/null; then
+    if [ -n "${MOVIXIO_STATE:-}" ]; then die "Изменились условия использования. Прочитайте и примите их на сервере: sudo bash $DIR/install.sh --update"; fi
     info "Условия изменились или ещё не приняты на этом сервере."
     accept_terms
     note_accepted
@@ -1129,7 +1269,27 @@ do_update() {
   PORT="$(env_value MOVIXIO_PORT)"
   RAM_MB="$(ram_mb)"
   if [ "$RAM_MB" -lt "$LIGHT_RAM_MB" ]; then LIGHT=1; fi
+  setup_control
   launch
+  BIND="$(env_value MOVIXIO_BIND)"
+}
+
+# Пароль здесь не печатается: вывод обновления часто показывают другим
+updated() {
+  info "Панель управления: $(address)/admin"
+  info "Пароль от неё: sudo bash $DIR/install.sh --admin"
+}
+
+# Файл перезаписывается на месте: он подключён к контейнеру сам по себе. Панель увидит новый пароль сразу
+do_admin() {
+  [ "$(id -u)" = 0 ] || die "Запустите от root: sudo bash install.sh --admin"
+  installed || die "Movixio не найден в $DIR"
+  PORT="$(env_value MOVIXIO_PORT)"; BIND="$(env_value MOVIXIO_BIND)"
+  if [ "$ACTION" = password ]; then
+    random_password > "$DIR/config/passwd"
+    ok "Новый пароль записан, вход по старому закрыт на всех устройствах"
+  fi
+  show_admin
 }
 
 do_uninstall() {
@@ -1142,8 +1302,9 @@ do_uninstall() {
       local a; ask a "Чтобы подтвердить, напишите УДАЛИТЬ" ""
       [ "$a" = "УДАЛИТЬ" ] || { info "Ничего не удалено"; exit 0; }
     fi
+    remove_control
     compose down -v
-    rm -rf -- "${DIR:?}/config" "$DIR/data" "$DIR/.env" "$DIR/docker-compose.yaml" "$DIR/accepted.txt"
+    rm -rf -- "${DIR:?}/config" "$DIR/data" "$DIR/control" "$DIR/.env" "$DIR/docker-compose.yaml" "$DIR/accepted.txt" "$DIR/install.sh"
     rmdir "$DIR" 2>/dev/null || true
     ok "Удалено вместе с данными"
   else
@@ -1151,6 +1312,7 @@ do_uninstall() {
       info "Ничего не удалено"
       exit 0
     fi
+    remove_control
     compose down
     ok "Контейнеры удалены. Данные: $DIR и том Docker movixio_pgdata"
   fi
@@ -1163,7 +1325,9 @@ main() {
   open_tty
   printf '%sMovixio%s · установщик, альфа\n' "$B" "$N"
   case "$ACTION" in
-    update) do_update ;;
+    update) do_update; updated ;;
+    admin|password) do_admin ;;
+    panel) from_panel ;;
     uninstall) do_uninstall ;;
     reconfigure) installed || die "Movixio не найден в $DIR"; do_install ;;
     install)
@@ -1171,12 +1335,12 @@ main() {
         info "Настройки в $DIR уже есть, но Movixio не запущен: продолжаю с ними."
         info "Ответить на вопросы заново: --reconfigure"
         do_update
-        BIND="$(env_value MOVIXIO_BIND)"
         finish
       elif installed; then
         info "Movixio уже установлен в $DIR, поэтому выполняется обновление."
         info "Ответить на вопросы заново: --reconfigure"
         do_update
+        updated
       else
         do_install
       fi ;;

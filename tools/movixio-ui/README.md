@@ -31,6 +31,10 @@ pages while Lampa builds its own, the rows sink, the picture and the name go fro
 the page's lines, buttons and rows come up one after another when it is whole; «Back» is the same way in reverse. Only
 for the remote's OK on a card and its «Back», not in Lampa's light mode or with reduced motion; anything else is Lampa's
 own. The page keeps the picture and the line breaks of the name the panel had (`MxOpen.pictured`, `size`, `panel`).
+The panel's picture comes up over the rows dot on dot and grows from there: it is on the screen once, nothing goes dark
+between the two pages. The row under the tabs waits up to 0.7 s for its pictures and comes with them on it (`row`).
+A plugin may put its button before «Смотреть» and hand itself the remote, at each return to the page too: the button
+stands after ours, the remote stays where a person left it (`plugButtons`, `mainFirst`, `ftLast`).
 From the search it is one movement too. Lampa throws the search away before it opens anything, and the page under it was
 seen for a moment. On a TV the search dissolves into the title's picture first, and only then the card hears of its OK
 (`seek`). Everywhere else, and for a person or «Ещё», a copy of the search dissolves over what is opened (`back.js`,
@@ -48,8 +52,9 @@ HD where the box has the room) and Lampa's own lines in the canvas's look — «
 age, status and quality as chips, «1 ч 42 мин · Приключения · Мультфильм» («5 сезонов · 62 серии · … · серии по 56
 мин» for a series) — then three lines of the text (two under a two-line title), Lampa's buttons as pills (▶ «Смотреть» or «Продолжить · …», «Трейлер» taken out of
 the sources, «В Моё», round «Смотреть вместе» and «…») and a line under them (the next episode, the original title).
-Below: the tabs «Серии / Похожие / Актёры и создатели / Подробно» with the seasons after them (`mxu_ftabs`; the
-focus picks a tab, a season picks «Серии» of it) and the rows of the chosen tab (`mxu_frow`, ↑ ↓ between them):
+Below: the tabs «Серии / Похожие / Актёры и создатели / Подробно» (`mxu_ftabs`; the focus picks a tab), under «Серии» the
+seasons in a line of their own (`ft.own`: more than one; the same controller, `ft.inSeasons`; the focus shows a season's
+episodes, OK goes down to them) and the rows of the chosen tab (`mxu_frow`, ↑ ↓ between them):
 episodes 352×198 (still, length, «Новая», the watched bar from Lampa's timeline); «Похожие» as «Коллекция» (the
 film's series by year, «Этот фильм» marked), «Рекомендации» and «Похожие», each poster with its TMDB rating; «Актёры и
 создатели» as «Создатели» first (creator, director, writers, composer, cinematographer, producer — the roles of one
@@ -85,6 +90,13 @@ tab back. The keyboard is Lampa's with rows of ours (`tvKeys`): the alphabet, se
 for every language; the rows share one height, so nothing under them moves when they change. With nothing typed and no
 results kept, the right side has what people watch now (`searchSeed` puts it where Lampa keeps a source's last
 results). No blur and no hero, so remote navigation stays Lampa's.
+
+A series opens where one goes on (`ftFirstSeason`: `MxWatchCore.nextEpisode`, the remote on that episode; all of it seen:
+the episode watched last), with nothing watched on its first season; after the player closes the page moves on by itself
+(`ftPlayed`). «Back» on a TV goes up before it goes out: from the tabs, seasons and rows to the page's buttons, from the
+rows of the main page to its big picture (`home` in `src/tvrows.js`). The app sends one press as one `popstate`; whatever
+Lampa did with it, `src/tvopen.js` does not take the same one again. A held ← stops at the first card, season or episode
+(`HELD_MS`), the menu opens with a press of its own.
 
 Older TVs. A TV's browser is as old as the TV: LG webOS 4 is Chrome 53, Samsung 2018 is 56, webOS 5 is 68, Samsung
 2021 is 76. The look runs from Chrome 49 on, the first with CSS variables (LG and Samsung from 2018); a browser without
@@ -141,7 +153,8 @@ bottom edge (a page that fits stays still), the words above stay bright, and pas
 the title; the keys still go row by row. «Назад» is a pill top left, over the page and that band (Esc, the browser's
 Back and a mouse's back button do the same: Lampa's history). A series' seasons are a strip of their own after the
 tabs: the tabs stay put, the seasons that do not fit go past a faded edge with ‹ ›, the chosen one is glided into
-view and is the white pill. The tabs, seasons and rows take clicks; the window resized keeps the page where it was.
+view and is the white pill; a series opens on the same season as on a TV. The tabs, seasons and rows take clicks; the
+window resized keeps the page where it was.
 The hero gets ‹ dots › (a click turns it; the pointer on its buttons holds it). «/» opens search and
 its field takes the keys at once (one column: «Недавние» and the genres, then the sources and the results). No
 clock. Lampa's page is in quirks mode, where a bare `:hover` matches links only: hover rules name their element.
@@ -183,6 +196,13 @@ TV), with the row's own shape as the page's tail till they come; the posters und
 a title's data while the finger, the pointer or the remote rests on its card (the page then takes that answer, it does
 not ask twice); a search starts 0.45 s after the last letter (0.9 s on a TV). Nothing of this with the phone's traffic
 saving on. Stills and backdrops are asked for in the size they are shown in, not as originals.
+A title is shown in its own letters when TMDB has its logo in the language of its name (`src/logo.js`, `window.MxLogo`):
+the heroes and the title pages. A name never turns into a logo before one's eyes: the choice is made when the page opens,
+the logo's room is kept, and what has not come in 0.6 s leaves the name there. A logo with a background of its own or in
+dark colours is not taken, black letters are turned white. What is known of a title is kept on the device (storage key
+`logos`: which logo or none, how it looks), so a title seen before is not asked about again; the picture comes in the
+least size that looks sharp. Logos wanted later (the next slide, the card the remote rests on) are fetched one at a time
+with a low priority, never while a film plays, and not at all with the traffic saving on.
 A request that failed is asked again when the network is back (`whenBack`): a row that did not come keeps its place in
 the page, a list goes on with the page it missed, and the plates at the end say so («Связь пропала…», `.mxb-tail__say`).
 
@@ -197,7 +217,7 @@ A film on its way (Lampa's `.media-loading`: the preload of a torrent) says its 
 size of the screen it is on; its picture comes in the size of the window. A program's error (Lampa's `Noty` with a stack
 in it) goes to the console, not over the page (`quietErrors`); on a TV a message is a dark plate in the middle.
 
-Build: `node build.mjs` → `dist/movixio-ui.js` (`watch-core.js` + `skeleton.js` + `ahead.js` + `back.js` + `movixio-ui.js` with
+Build: `node build.mjs` → `dist/movixio-ui.js` (`watch-core.js` + `logo.js` + `skeleton.js` + `ahead.js` + `back.js` + `movixio-ui.js` with
 `movixio-ui.css`, `phone.css`, `tv.css`, `pc.css`, `desk.css`, `old.css`, `skeleton.css` and `bones.json` inlined + `watch.js`) and `dist/movixio-ui/` (fonts, wordmark, mark). No
 dependencies. The styles go in as pieces by the look they are for (the body class in their selectors: a phone, a TV, a
 computer, or everyone), and a device puts only its own on the page: half of them. The build stops when a piece is cut in

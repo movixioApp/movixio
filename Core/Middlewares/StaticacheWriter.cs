@@ -32,6 +32,17 @@ public class StaticacheWriter
         return WriterAsync(stc, httpContext);
     }
 
+    /// <summary>
+    /// How long the viewer's browser keeps an answer with a known length. TMDB never puts another picture under the same
+    /// address: a poster that was seen is not fetched again for a month. A picture that came broken is not kept so long.
+    /// </summary>
+    internal static string MediaCacheControl(string path, bool whole)
+    {
+        return whole && path != null && path.StartsWith("/tmdb/img/", StringComparison.Ordinal)
+            ? "public,max-age=2592000,immutable"
+            : "public,max-age=86400,immutable";
+    }
+
     async Task WriterAsync(StaticacheFeature stc, HttpContext httpContext)
     {
         using (var msm = new LazyMsm())
@@ -100,7 +111,8 @@ public class StaticacheWriter
                 }
 
                 if (contentLength > 0)
-                    httpContext.Response.Headers[HeaderNames.CacheControl] = "public,max-age=86400,immutable";
+                    httpContext.Response.Headers[HeaderNames.CacheControl] = MediaCacheControl(httpContext.Request.Path.Value,
+                        whole: httpContext.Response.StatusCode == 200 && contentLength == msm.Stream.Length);
                 #endregion
 
                 #region Сбрасываем поток клиенту

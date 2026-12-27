@@ -6,6 +6,7 @@
   </Configurations>
   <Folder Name="/Modules/">
     <Project Path="Modules/Abr/Abr.csproj" />
+    <Project Path="Modules/Admin/Admin.csproj" />
     <Project Path="Modules/AdminPanel/AdminPanel.csproj" />
     <Project Path="Modules/AutoSearch/AutoSearch.csproj" />
     <Project Path="Modules/DatabaseEditor/DatabaseEditor.csproj" />

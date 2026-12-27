@@ -259,6 +259,7 @@ body.mxu.mxu-pc:not(.mxu-kbd) .settings__body .settings-param.focus,
 body.mxu.mxu-pc:not(.mxu-kbd) .mxu-pcard.focus,
 body.mxu.mxu-pc:not(.mxu-kbd) .search-source.focus,
 body.mxu.mxu-pc:not(.mxu-kbd) .search-history-key.focus,
+body.mxu.mxu-pc:not(.mxu-kbd) .search .search-history-list.focus,
 body.mxu.mxu-pc:not(.mxu-kbd) .items-line__more.focus,
 body.mxu.mxu-pc:not(.mxu-kbd) .selectbox-item.focus {
   transform: none;
@@ -450,6 +451,7 @@ body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-page .full-start__button.button--mx-resume
     background: var(--mxu-s3);
   }
 
+  body.mxu.mxu-tv.mxu-pc:not(.mxu-kbd) .search .search-history-list:hover,
   body.mxu.mxu-pc:not(.mxu-kbd) .search-history-key:hover {
     background: var(--mxu-s3);
     color: var(--mxu-text);
@@ -632,6 +634,16 @@ body.mxu.mxu-pc .mxu-line .settings-input__content {
 body.mxu.mxu-pc .mxu-line .settings-input__title {
   margin-bottom: 18px;
   font: 800 24px / 1.2 var(--mxu-display);
+}
+
+/* Lampa 3.5.5 has the field in its search line */
+body.mxu.mxu-tv.mxu-pc .mxu-line .settings-input__bar {
+  display: block;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
 }
 
 body.mxu.mxu-pc .mxu-line .simple-keyboard {
@@ -919,6 +931,7 @@ body.mxu.mxu-tv.mxu-pc .search {
 }
 
 body.mxu.mxu-tv.mxu-pc .search .head-backward {
+  position: static; /* Lampa 3.5.5 has only its button, in the corner */
   display: block;
   height: auto;
   min-height: 0;
@@ -934,6 +947,7 @@ body.mxu.mxu-tv.mxu-pc .search .head-backward__button {
 
 body.mxu.mxu-tv.mxu-pc .search .head-backward__title {
   position: static;
+  display: block;
   margin: 0;
   padding: 0;
   font: 800 calc(48 * var(--u)) / 1.15 var(--mxu-display);
@@ -1099,8 +1113,37 @@ body.mxu.mxu-tv.mxu-pc .search__history {
   margin: 0;
 }
 
+body.mxu.mxu-tv.mxu-pc .search-history {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: calc(1180 * var(--u));
+  margin: 0;
+}
+
 body.mxu.mxu-tv.mxu-pc .search-history-key {
   font-size: max(14px, calc(24 * var(--u)));
+}
+
+body.mxu.mxu-tv.mxu-pc .search .search-history > .selector {
+  height: max(34px, calc(54 * var(--u)));
+  margin: 0 calc(12 * var(--u)) calc(12 * var(--u)) 0;
+  line-height: max(34px, calc(54 * var(--u)));
+}
+
+body.mxu.mxu-tv.mxu-pc .search .search-history > .search-history-key {
+  display: block;
+  max-width: calc(560 * var(--u));
+  padding: 0 calc(24 * var(--u));
+}
+
+body.mxu.mxu-tv.mxu-pc .search .search-history-list {
+  width: max(34px, calc(54 * var(--u)));
+  cursor: pointer;
+}
+
+body.mxu.mxu-tv.mxu-pc .search .search-history-list > svg {
+  width: max(15px, calc(24 * var(--u)));
+  height: max(15px, calc(24 * var(--u)));
 }
 
 body.mxu.mxu-tv.mxu-pc .mxu-genres {

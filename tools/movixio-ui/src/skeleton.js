@@ -655,7 +655,7 @@
       x[0].__mxbAt = 0;
       x[0].classList.remove('mxb-wait');
       var full = /\bmxu-f/.test(x[0].parentNode.className) ? window.getComputedStyle(x[0]).opacity : 1; // an episode that is not out yet is dim
-      x[0].animate([{ opacity: 0 }, { opacity: full }], { duration: COME_MS, delay: after, easing: 'cubic-bezier(0.33, 0, 0.3, 1)', fill: 'backwards' });
+      x[0].__mxbRun = x[0].animate([{ opacity: 0 }, { opacity: full }], { duration: COME_MS, delay: after, easing: 'cubic-bezier(0.33, 0, 0.3, 1)', fill: 'backwards' });
     });
     lastAt = now() + end;
     setTimeout(function () {
@@ -672,6 +672,28 @@
     var list = document.querySelectorAll('.activity--active .mxb-wait');
     for (var i = 0; i < list.length; i++) if (!stub(list[i]) && onScreen(list[i])) return true;
     return false;
+  }
+
+  /** Is a picture of it that will be on the screen still on its way? (el stands a little lower than its place: tvopen.js) */
+  function wanted(el) {
+    var list = el.querySelectorAll('.mxb-wait');
+    for (var i = 0; i < list.length; i++) if (!stub(list[i]) && turn.indexOf(list[i]) < 0 && onScreen(list[i])) return true;
+    return false;
+  }
+
+  /** It comes as a whole: the pictures that are there already do not come by themselves after it. */
+  function here(el) {
+    each(el.querySelectorAll('.mxb-wait'), function (img) {
+      if (stub(img) || !img.complete || !img.naturalWidth) return;
+      var at = turn.indexOf(img);
+      if (at >= 0) turn.splice(at, 1);
+      there(img);
+    });
+    each(el.querySelectorAll('.mxb-come'), function (img) {
+      if (img.__mxbRun) img.__mxbRun.finish();
+      img.classList.remove('mxb-come');
+      there(img);
+    });
   }
 
   // ------------------------------------------------------------------ search
@@ -747,6 +769,6 @@
 
   window.MxBones = {
     start: start, cover: safe(cover), soft: safe(soft), draw: draw, plates: plates, measure: measure, look: look, busy: busy, search: safe(search),
-    searchPage: searchPage
+    searchPage: searchPage, wanted: wanted, here: safe(here)
   };
 })();

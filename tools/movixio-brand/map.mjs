@@ -73,7 +73,9 @@ export const SYMBOLS = {
   'sprite-player-ai': 'sparks',
   'sprite-ai-agent': 'spark',
   'sprite-copy': 'copy',
-  'sprite-player-info': 'info'
+  'sprite-player-info': 'info',
+  'sprite-achievements': 'trophy',
+  'sprite-achievements-hero': 'trophy'
 };
 
 /** Drawings inside the code: sha1 of the drawing without its spaces -> ours, null = not an icon (a live chart, the
@@ -139,4 +141,11 @@ export const DRAWINGS = {
   '05e2450fe7': 'tv', // settings-folder__icon
   '25892657f5': 'code', // icon
   '87d8f6cb37': 'docDown', // icon
+  '3cf99c263f': 'mic', // keyboard: voice
+  'b909abfa70': 'backspace', // keyboard: erase
+  '721701d234': 'search', // keyboard: find
+  'e95a498131': 'list', // search: all the recent requests
+  '0f79694f54': 'enter', // keyboard: done
+  'c5e9e76061': 'shift', // keyboard
+  'd5b4f063ca': 'check', // a level of an achievement
 };

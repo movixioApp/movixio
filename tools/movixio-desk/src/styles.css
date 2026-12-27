@@ -499,6 +499,32 @@ body.selectbox--open .mvx-top {
   font-size: clamp(28px, 2.1vw, 44px);
 }
 
+/* the title in its own letters: the logo's size in units of the 1920 × 1000 window */
+.mvx-hero__title.is-logo {
+  --lu: clamp(0.6px, min(0.0521vw, 0.1vh), 1.3px);
+  margin-top: 22px;
+  width: calc(var(--lw) * var(--lu));
+  height: calc(var(--lh) * var(--lu));
+  max-width: 100%;
+}
+
+.mvx-hero__title.is-logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: left bottom;
+  transform-origin: left bottom;
+}
+
+.mvx-hero__title.is-logo img.is-white {
+  filter: brightness(0) invert(1);
+}
+
+.mvx-hero__title.is-logo + .mvx-hero__meta {
+  margin-top: 20px;
+}
+
 .mvx-hero__word {
   display: inline-block;
   white-space: pre;
@@ -776,7 +802,8 @@ body.mxu-kbd .mvx-hero__btns:has(.mvx-hbtn.focus) .mvx-hbtn.is-play:not(.focus) 
   animation: mvx-fill linear forwards;
 }
 
-.mvx-hero.is-paused .mvx-qcard__bar i {
+.mvx-hero.is-paused .mvx-qcard__bar i,
+body.player--viewing .mvx-qcard__bar i {
   animation-play-state: paused;
 }
 

@@ -287,7 +287,7 @@
   })();
 
   // Suppress the uncaught-error toast spam. Lampa's global error handler dumps every JS error as a Noty
-  // ("Message: …<br><br>In: …<br><br>Stack: …") — e.g. the buggy cub `shots` plugin
+  // ("Error: …<br><br>stack", once "Message: …<br><br>In: …<br><br>Stack: …") — e.g. the buggy cub `shots` plugin
   // ("Cannot read properties of undefined (reading 'id')"). Pure noise for the viewer. We wrap
   // Lampa.Noty.show and swallow ONLY the error-dump toasts (identified by the "Stack:" trace, or the
   // "Message:"+"In:" pair), leaving every normal notification intact; suppressed ones still hit the console.
@@ -296,7 +296,7 @@
   (function() {
     function isErrorDump(s) {
       if (typeof s !== 'string') return false;
-      return /(^|>)\s*Stack:\s/i.test(s) ||
+      return /^Error: [\s\S]*<br><br>/.test(s) || /(^|>)\s*Stack:\s/i.test(s) ||
              (/(^|>)\s*Message:/i.test(s) && /(^|>)\s*In:\s*https?:/i.test(s));
     }
     var tries = 0, t = null;

@@ -1120,6 +1120,15 @@ body.mxu.mxu-tv.mxu-hero-on .mxu-thero.is-ready {
   font-size: calc(52 * var(--u));
 }
 
+.mxu-thero__title.mxu-tlogo {
+  --lu: var(--u);
+  margin-top: calc(24 * var(--u));
+}
+
+.mxu-thero__title.mxu-tlogo + .mxu-thero__meta {
+  margin-top: calc(20 * var(--u));
+}
+
 .mxu-thero__meta {
   margin-top: calc(18 * var(--u));
   font: 400 calc(28 * var(--u)) / calc(34 * var(--u)) var(--mxu-text-font);
@@ -1699,6 +1708,11 @@ body.mxu.mxu-tv .full-start__button.button--mx-other svg {
   animation: mxo-over 600ms linear both;
 }
 
+/* the panel's picture stays and grows (720 of its height to 800): only what is under it is covered */
+.mxo > .mxo__veil.is-low {
+  top: calc(640 * var(--u));
+}
+
 @keyframes mxo-over {
   0% { opacity: 0.01; }
   28%, 34% { opacity: 1; }
@@ -1715,6 +1729,13 @@ body.mxu.mxu-tv .full-start__button.button--mx-other svg {
   color: var(--mxu-text);
   overflow-wrap: break-word;
   transform-origin: 0 0;
+}
+
+/* the title in its own letters stands where the page has it (.full-start-new__title.mxu-tlogo) */
+.mxo > .mxo__logo {
+  --lu: var(--u);
+  left: calc(40 * var(--u));
+  top: calc(130 * var(--u));
 }
 
 /* nothing has come for a while: where the buttons and the row will be */
@@ -1790,7 +1811,7 @@ body.mxu.mxu-tv:not(.mxu-pc) .mxu-ft-page .full-start-new__title {
 /* left again: its lines go where they stand (tvopen.js); the picture and the name are the sheet's from now on */
 .mxo-gone .full-start__background,
 .mxo-gone .mxu-ft-shade,
-.mxo-gone .full-start-new__title {
+.mxo-gone .full-start-new__title:not(.mxu-tlogo) {
   visibility: hidden;
 }
 
@@ -1906,6 +1927,10 @@ body.mxu.mxu-tv .mxu-ft-page .full-start-new__head {
 }
 
 /* the size: movixio-ui.js ftFit — one line from 72 down to 56, a longer title two lines from 56 down to 44 */
+body.mxu.mxu-tv .full-start-new__title.mxu-tlogo {
+  --lu: var(--u);
+}
+
 body.mxu.mxu-tv .mxu-ft-page .full-start-new__title {
   margin: 0;
   font-family: var(--mxu-display);
@@ -2269,7 +2294,9 @@ body.mxu.mxu-tv .mxu-ft-page .full-start__button.focus {
   color: var(--mxu-text);
 }
 
-.mxu-ft-season.focus {
+/* (named with the chosen one's: under the remote it stayed grey, and nobody saw where the remote was) */
+.mxu-ft-season.focus,
+.mxu-ft-low.is-episodes .mxu-ft-season.is-on.focus {
   background: var(--mxu-plate);
   color: var(--mxu-bg);
   transform: scale(1.05);
@@ -2311,6 +2338,28 @@ body.mxu.mxu-tv .mxu-ft-seasons.is-more-l .mxu-ft-seasons__clip {
 body.mxu.mxu-tv .mxu-ft-seasons.is-more-l.is-more-r .mxu-ft-seasons__clip {
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 calc(80 * var(--u)), #000 calc(100% - 80 * var(--u)), transparent);
   mask-image: linear-gradient(90deg, transparent, #000 calc(80 * var(--u)), #000 calc(100% - 80 * var(--u)), transparent);
+}
+
+/* a TV: the seasons are a line of their own between the tabs and the episodes, one key from both */
+.mxu-ft-low.is-own {
+  margin-top: calc(29 * var(--u, 1px));
+}
+
+body.mxu.mxu-tv .mxu-ft-low.is-own > .mxu-ft-seasons {
+  height: calc(64 * var(--u));
+  margin: 0 0 calc(-8 * var(--u)) calc(-10 * var(--u));
+}
+
+.mxu-ft-low:not(.is-episodes) > .mxu-ft-seasons {
+  display: none !important;
+}
+
+.mxu-ft-low.is-own .mxu-ft-season {
+  height: calc(48 * var(--u, 1px));
+  margin: 0 calc(12 * var(--u, 1px)) 0 0;
+  padding: 0 calc(24 * var(--u, 1px));
+  border-radius: calc(24 * var(--u, 1px));
+  font-size: calc(24 * var(--u, 1px));
 }
 
 /* the chosen tab's rows; a title over each when there are more than one («Коллекция · Мстители · 6 фильмов») */
@@ -3832,7 +3881,7 @@ body.mxu.mxu-tv .main-search > .scroll.search {
 body.mxu.mxu-tv .search__body {
   display: grid;
   grid-template-columns: calc(760 * var(--u)) minmax(0, 1fr);
-  grid-template-rows: auto auto 1fr;
+  grid-template-rows: auto auto auto 1fr;
   grid-column-gap: calc(64 * var(--u));
   column-gap: calc(64 * var(--u));
   align-items: start;
@@ -3840,15 +3889,18 @@ body.mxu.mxu-tv .search__body {
 }
 
 /* the left side stands still while Lampa's scroll moves (--mxu-stick = its offset, set by onTvSearch) */
-body.mxu.mxu-tv .search__input,
-body.mxu.mxu-tv .search__keypad,
-body.mxu.mxu-tv .search__history {
+body.mxu.mxu-tv .search__body > .search__input,
+body.mxu.mxu-tv .search__body > .search__bar,
+body.mxu.mxu-tv .search__body > .search__keypad,
+body.mxu.mxu-tv .search__body > .search__history {
   transform: translate3d(0, var(--mxu-stick, 0px), 0);
   transition: transform 0.3s;
 }
 
-body.mxu.mxu-tv .search__input {
+body.mxu.mxu-tv .search__body .search__input {
   grid-column: 1;
+  flex: 0 0 100%; /* a line of its own in Lampa 3.5.5's bar */
+  order: -1;
   grid-row: 1;
   position: relative;
   margin: 0 0 calc(24 * var(--u));
@@ -3865,11 +3917,27 @@ body.mxu.mxu-tv .search__input {
   text-overflow: ellipsis;
 }
 
-body.mxu.mxu-tv .search__input.filled {
+body.mxu.mxu-tv .search__body .search__input.filled {
   color: var(--mxu-text);
+  text-overflow: clip;
 }
 
-body.mxu.mxu-tv .search__input::before {
+/* the remote on it: ← → move the cursor (Lampa 3.5.6) */
+body.mxu.mxu-tv .search__body .search__input.focus {
+  border-color: var(--mxu-plate);
+  background: var(--mxu-s2);
+}
+
+/* Lampa's cursor is orange */
+body.mxu.mxu-tv .search__caret::after {
+  border-color: var(--mxu-accent);
+}
+
+body.mxu.mxu-tv .search__input.focus .search__caret::after {
+  border-color: var(--mxu-plate);
+}
+
+body.mxu.mxu-tv .search__body .search__input::before {
   content: "";
   position: absolute;
   left: calc(28 * var(--u));
@@ -3882,9 +3950,85 @@ body.mxu.mxu-tv .search__input::before {
   mask: var(--mxu-find) center / contain no-repeat;
 }
 
+/* Lampa 3.5.5's bar in two lines: the query, under it the voice and the last searches */
+body.mxu.mxu-tv .search .search__bar {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  flex-wrap: wrap;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+
+body.mxu.mxu-tv .search .search__mic:not(.selector) {
+  display: none;
+}
+
+body.mxu.mxu-tv .search .search__mic,
+body.mxu.mxu-tv .search .search-history-list {
+  flex: none;
+  width: calc(68 * var(--u));
+  height: calc(68 * var(--u));
+  margin: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--mxu-s1);
+  color: var(--mxu-text-2);
+  transition: transform 150ms var(--mxu-ease);
+}
+
+body.mxu.mxu-tv .search .search__mic.focus,
+body.mxu.mxu-tv .search .search-history-list.focus {
+  transform: scale(1.08);
+  background: var(--mxu-plate);
+  color: var(--mxu-bg);
+}
+
+body.mxu.mxu-tv .search .search__mic.record {
+  background: var(--mxu-plate);
+  color: #d92d20;
+}
+
+body.mxu.mxu-tv .search .search__mic > svg,
+body.mxu.mxu-tv .search .search-history-list > svg {
+  width: calc(32 * var(--u));
+  height: calc(32 * var(--u));
+}
+
+body.mxu.mxu-tv .search__body .search__voice > .selector,
+body.mxu.mxu-tv .search__bar .search-history > .selector {
+  margin: 0 calc(12 * var(--u)) calc(22 * var(--u)) 0;
+}
+
+body.mxu.mxu-tv .search .search__bar .search__history {
+  flex: 1 1 0%;
+  min-width: 0;
+  margin: 0;
+}
+
+body.mxu.mxu-tv .search .search__bar .search-history {
+  margin: 0;
+}
+
+/* two of them fit (the rest is in the list the last button opens); a long one is cut */
+body.mxu.mxu-tv:not(.mxu-pc) .search .search-history-key {
+  flex: 0 1 auto;
+  display: block;
+  min-width: 0;
+  max-width: calc(290 * var(--u));
+  line-height: calc(68 * var(--u));
+}
+
+body.mxu.mxu-tv:not(.mxu-pc) .search .search-history-key:nth-child(n+3) {
+  display: none;
+}
+
 body.mxu.mxu-tv .search__keypad {
   grid-column: 1;
-  grid-row: 2;
+  grid-row: 3;
   margin: 0;
   padding: 0 !important;
 }
@@ -3955,6 +4099,11 @@ body.mxu.mxu-tv .mxu-keys .hg-button.hg-functionBtn {
   font-size: calc(34 * var(--u)) !important;
 }
 
+/* a sign and a word (Lampa 3.5.5) */
+body.mxu.mxu-tv .mxu-keys .hg-button[data-skbtn="{BKSP}"] {
+  font-size: calc(30 * var(--u)) !important;
+}
+
 body.mxu.mxu-tv .mxu-keys .hg-button[data-skbtn="{SPACE}"],
 body.mxu.mxu-tv .mxu-keys .hg-button[data-skbtn="{BKSP}"],
 body.mxu.mxu-tv .mxu-keys .hg-button[data-skbtn="{LANG}"]:first-child {
@@ -3993,6 +4142,12 @@ body.mxu.mxu-tv .mxu-keys .hg-button svg {
   height: calc(38 * var(--u));
 }
 
+/* the sign or the letter is in a box of its own, with a size of its own (Lampa 3.5.5) */
+body.mxu.mxu-tv .search__keypad .hg-button > span,
+body.mxu.mxu-tv .settings-input .hg-button > span {
+  font-size: 1em !important;
+}
+
 body.mxu.mxu-tv .search__keypad .hg-button.hg-functionBtn,
 body.mxu.mxu-tv .settings-input .hg-button.hg-functionBtn {
   background: rgba(255, 255, 255, 0.06) !important;
@@ -4027,7 +4182,7 @@ body.mxu.mxu-tv .settings-input__title {
   color: var(--mxu-text);
 }
 
-body.mxu.mxu-tv .settings-input__input {
+body.mxu.mxu-tv .settings-input__content > .settings-input__input {
   min-height: calc(88 * var(--u));
   margin-bottom: calc(28 * var(--u));
   padding: calc(20 * var(--u)) calc(28 * var(--u));
@@ -4037,6 +4192,43 @@ body.mxu.mxu-tv .settings-input__input {
   background: var(--mxu-s1);
   font: 500 calc(34 * var(--u)) / calc(48 * var(--u)) var(--mxu-text-font);
   color: var(--mxu-text);
+}
+
+/* Lampa 3.5.5: the voice and what is typed are in one line */
+body.mxu.mxu-tv .settings-input .settings-input__bar,
+body.mxu.mxu-tv .search-box .search-box__bar {
+  min-height: calc(88 * var(--u));
+  margin: 0 0 calc(28 * var(--u));
+  padding: 0 calc(28 * var(--u));
+  box-sizing: border-box;
+  border-radius: calc(20 * var(--u));
+  background: var(--mxu-s1);
+}
+
+body.mxu.mxu-tv .settings-input__bar .search__mic,
+body.mxu.mxu-tv .search-box__bar .search__mic {
+  border-radius: 50%;
+}
+
+body.mxu.mxu-tv .settings-input__bar .search__input,
+body.mxu.mxu-tv .search-box__bar .search__input {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font: 500 calc(34 * var(--u)) / calc(48 * var(--u)) var(--mxu-text-font);
+  color: var(--mxu-text-3);
+}
+
+body.mxu.mxu-tv .settings-input__bar .search__input.filled,
+body.mxu.mxu-tv .search-box__bar .search__input.filled {
+  color: var(--mxu-text);
+}
+
+body.mxu.mxu-tv .settings-input__bar .search__input.focus,
+body.mxu.mxu-tv .search-box__bar .search__input.focus {
+  border-radius: calc(12 * var(--u));
+  background: rgba(255, 255, 255, 0.14);
 }
 
 body.mxu.mxu-tv .settings-input__links {
@@ -4069,7 +4261,7 @@ body.mxu.mxu-tv:not(.mxu-pc) .extensions {
 
 body.mxu.mxu-tv .search__history {
   grid-column: 1;
-  grid-row: 3;
+  grid-row: 4;
   margin: calc(20 * var(--u)) 0 0;
   min-width: 0;
 }
@@ -4176,7 +4368,7 @@ body.mxu.mxu-tv .search-source.focus .search-source__count {
 
 body.mxu.mxu-tv .search__results {
   grid-column: 2;
-  grid-row: 2 / span 2;
+  grid-row: 2 / span 3;
   min-width: 0;
 }
 

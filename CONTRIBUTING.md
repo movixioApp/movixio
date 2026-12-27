@@ -16,6 +16,7 @@ dotnet build Core/Core.csproj -c Release -p:PlaywrightPlatform=none
 (cd tools/player-ui && npm ci && npm run build)
 (cd tools/movixio-desk && npm ci && npm run build)
 node tools/movixio-ui/build.mjs
+(cd tools/movixio-admin && npm ci && npm run build)   # панель управления: dist/ → wwwroot/admin
 ```
 
 ## Проверки

@@ -15,16 +15,19 @@ function prepare(playlist, audioTracks = 1) {
   class Request {
     timeout() {}
     native(url, success) {
-      assert.ok(url.includes('/gst/add?linkencode='));
+      if (!url.includes('/gst/add?linkencode=')) return; // the heartbeat of what plays
       success({ id: 'task', hls: 'http://example.invalid/gst/task/master.m3u8',
         audioIndex: 0, probe: { tracks } });
     }
   }
   const context = vm.createContext({
     window: {},
+    document: { addEventListener() {}, removeEventListener() {}, querySelector: () => null },
     setTimeout: callback => callback(),
+    clearTimeout() {}, setInterval() {}, clearInterval() {}, navigator: { userAgent: '' },
     Lampa: {
-      Storage: { get: () => '' },
+      Platform: { is: name => name === 'browser', desktop: () => true, tv: () => false, get: () => 'browser' },
+      Storage: { get: () => '', field: () => 'inner', cache: () => ({}), set() {} },
       Utils: { putScriptAsync() {}, addUrlComponent: (url, value) => url + '&' + value },
       Base64: { encode: value => Buffer.from(value).toString('base64') },
       Reguest: Request,
@@ -40,6 +43,7 @@ function prepare(playlist, audioTracks = 1) {
       PlayerVideo: { listener: { follow() {} } }
     }
   });
+  context.window.Lampa = context.Lampa;
   vm.runInContext(plugin, context);
   result.create({
     data: { title: 'Episode 1', url: 'http://example.invalid/episode1.mkv',
@@ -92,5 +96,5 @@ test('non-torrent playlist entries keep their metadata and original URL', () => 
 });
 
 test('a standalone video does not gain playlist entries', () => {
-  assert.equal(prepare(undefined).playlist.length, 0);
+  assert.equal((prepare(undefined).playlist || []).length, 0);
 });

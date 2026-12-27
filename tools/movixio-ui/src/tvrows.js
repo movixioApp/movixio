@@ -11,6 +11,7 @@
 (function () {
   'use strict';
 
+  var HELD_MS = 130;  // keys closer than this are one key held down
   var REST_MS = 150;  // no key for so long: Lampa is told (a held key comes every 40-110 ms)
   var AHEAD = 2;      // rows drawn under the one in focus
   var BEHIND = 1;     // and over it
@@ -494,6 +495,10 @@
     var r = st.rows[st.at];
     var n = r.i + dir;
     if (n < 0) {
+      if (now() - st.keyAt < HELD_MS) { // a held ← stops at the first card; the menu opens with a press of its own
+        st.keyAt = now();
+        return;
+      }
       tell(st);
       return r.line.emit('left');
     }
@@ -522,6 +527,15 @@
     if (!st.rows[n] || !st.rows[n].cards.length) return feed(st, true);
     go(st, n);
     resting(st);
+  }
+
+  /** «Back» in the rows of the main page: up to its big picture first (from there Lampa asks whether to leave). */
+  function home(st) {
+    if (!st.rows.length || !env.hero || !env.hero()) return false;
+    if (st.at > 0) go(st, 0);
+    st.comp.active = 0;
+    st.rows[0].line.emit('up');
+    return true;
   }
 
   function resting(st, ms) {
@@ -633,6 +647,11 @@
     obj.gone = function () {
       if (!st.dead && !st.telling) leave(st);
       if (own.gone) own.gone.apply(obj, arguments);
+    };
+    var back = obj.back;
+    obj.back = function () {
+      if (st.on && !st.dead && home(st)) return;
+      if (back) back.apply(obj, arguments);
     };
     obj.right = guard(st, function () { step(st, 1); });
     obj.left = guard(st, function () { step(st, -1); });

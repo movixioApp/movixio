@@ -388,9 +388,28 @@
     remember(card, { hs: hs });
   }
 
+  /** movixio-ui's memory of the release this person watches the title in, when it is this one (picked by hand or not). */
+  function watched(card, hash) {
+    try {
+      var r = window.mx_watch && window.mx_watch.get(card);
+      return hash && r && String(r.hash || '').toLowerCase() === hash ? r : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
   function ours(card, hash) {
     var it = tiers()[cardKey(card)];
-    return !!(hash && it && it.hs && it.hs.indexOf(hash) >= 0);
+    return !!(hash && it && it.hs && it.hs.indexOf(hash) >= 0) || !!(watched(card, hash) && canTorrent());
+  }
+
+  /** What plays, before (or without) a word of the server about it: its quality by the release's own title. */
+  function playingNow(card, hash) {
+    var r = watched(card, hash);
+    var title = String((r && r.rt) || '');
+    var m = /(2160|1440|1080|720|480)[pi](?![a-z])/i.exec(title);
+    var p = m ? m[1] : /(^|[^a-z0-9])(4k|uhd)(?![a-z0-9])/i.test(title) ? '2160' : '';
+    return { hash: hash, label: p ? p + 'p' + (/dolby\s*vision|dovi|hdr/i.test(title) ? ' HDR' : '') : T('Сейчас'), tier: '' };
   }
 
   function remember(card, put) {
@@ -804,7 +823,8 @@
     tellRelease(card, release);
     Lampa.Torrent.start(release, card);
     // no «loading» window: TorrServer is not set up (Lampa says how) or Android handed it to its own torrent app
-    if (!decorate(card, stream, token)) finish();
+    if (decorate(card, stream, token)) cover(card, p.ep, streamLine(stream), token);
+    else finish();
     // the person is watching now: the server checks the other qualities for the player's menu
     if (!v.ladder_done) {
       var s = session;
@@ -815,6 +835,39 @@
         if (s.hash) menu();
       });
     }
+  }
+
+  // ---- the player's own first screen (player-ui, opening.ts) from here to the first frame. Lampa opens its window of files
+  // on the way; it is pressed for the person, and on a slow TV it stood there for seconds
+
+  var covered = false; // it is ours to take away
+
+  function screen() {
+    var o = window.lampac_opening;
+    return o && typeof o.show === 'function' ? o : null;
+  }
+
+  function cover(card, ep, text, token) {
+    var o = screen();
+    if (!o) return;
+    covered = true;
+    o.show({ card: card, info: epText(ep), text: text, back: safe(function () {
+      covered = false;
+      if (!run || run.token !== token) return; // the file is pressed already: onOpeningCancel
+      finish();
+      var c = Lampa.Controller.enabled();
+      if (c && c.name === 'modal') Lampa.Controller.back(); // Lampa's own «Назад» of its window: the release is let go
+      else {
+        Lampa.Modal.close();
+        Lampa.Controller.toggle('content');
+      }
+    }) });
+  }
+
+  function uncover() {
+    var o = screen();
+    if (covered && o) o.hide();
+    covered = false;
   }
 
   /** The release the way Lampa's own list has it. */
@@ -865,6 +918,7 @@
       if (!run || run.token !== token) return true;
       if (document.querySelector('.modal .torrent-files')) return true;
       var error = document.querySelector('.modal .error');
+      uncover();
       if (error) failover(token, error);
       else finish();
       return true;
@@ -878,6 +932,7 @@
       if (!run || run.token !== token) return stopWatch();
       var s = Math.round((Date.now() - began) / 1000);
       status.textContent = T(s < 25 ? 'Получаем список файлов… {n} с' : 'Раздача отвечает медленно… {n} с', { n: s });
+      if (covered && s > 2 && screen()) screen().text(status.textContent);
     }), 1000);
     return true;
   }
@@ -933,8 +988,19 @@
     }, 10000);
   }
 
-  function finish() {
+  /** pressed: the file is on its way to the player, Lampa's window of files stays unseen until that is there. */
+  function finish(pressed) {
     run = null;
+    clearTimeout(unseen);
+    unseen = pressed ? setTimeout(seenAgain, 12000) : 0;
+    if (!pressed) seenAgain();
+  }
+
+  var unseen = 0;
+
+  function seenAgain() {
+    clearTimeout(unseen);
+    unseen = 0;
     document.body.classList.remove('mxa-auto');
   }
 
@@ -944,11 +1010,18 @@
     if (!e) return;
     if (e.type === 'list_close') {
       if (session) session.list = false;
-      if (run && !run.failed) finish();
+      if (run && !run.failed) {
+        uncover();
+        finish();
+      }
+      if (!run) seenAgain();
       return;
     }
     if (!run) return;
-    if (Date.now() > run.until) return finish();
+    if (Date.now() > run.until) {
+      uncover();
+      return finish();
+    }
     if (e.type === 'render' && e.element) {
       listItems[e.element.id] = e.item;
       var h = String(e.element.torrent_hash || '').toLowerCase();
@@ -964,18 +1037,23 @@
     setTimeout(safe(function () {
       if (!run || run.token !== token) return;
       var r = run;
-      if (listHash && r.stream.hash && listHash !== r.stream.hash) return finish(); // not the release we opened
+      if (listHash && r.stream.hash && listHash !== r.stream.hash) { // not the release we opened
+        uncover();
+        return finish();
+      }
       var want = fileOf(items, r);
       var item = want ? listItems[want.id] : null;
       var open = !!document.querySelector('.modal .torrent-files');
-      finish();
+      finish(!!item && open);
       if (!item || !open) {
+        uncover();
         if (open) Lampa.Noty.show(r.ep ? T('Серии {e} в раздаче не нашлось — выберите в списке', { e: r.ep.e }) : T('Выберите файл в списке'));
         return;
       }
       // the list stays behind the player: «Назад» there goes to the card (onPlayerClose)
       if (session && session.card.id === r.card.id) session.list = true;
       voiceKind = { kind: r.stream.voice || '', until: Date.now() + VOICE_FOR };
+      covered = false; // the player's from here on: its start takes the screen away
       $(item).trigger('hover:enter');
     }), 0);
   }
@@ -1079,6 +1157,7 @@
 
   function onPlayerStart(data) {
     if (!data) return;
+    if (unseen) setTimeout(seenAgain, 600);
     guardStart(data);
     // «Продолжить» plays a title without its page: its choice of quality comes all the same
     var own = data.card;
@@ -1087,11 +1166,11 @@
       page = newPage(own);
     }
     var s = session;
-    if (!s || (page && String(page.card.id) !== String(s.card.id))) s = adopt(data) || s;
+    var hash = streamIds(data);
+    if (!s || (page && String(page.card.id) !== String(s.card.id)) || (hash && !byHash(s.view, hash) && !s.entries[hash])) s = adopt(data) || s;
     if (!s) return;
     var card = data.card || null;
     if (card && card.id && String(card.id) !== String(s.card.id)) return endSession();
-    var hash = streamIds(data);
     if (!hash || (!byHash(s.view, hash) && !s.entries[hash])) return; // another source: not ours to touch
     var ep = data.season && data.episode ? { s: Number(data.season), e: Number(data.episode) } : s.ep;
     var moved = isSerial(s.card) && ep && s.ep && !sameEpisode(ep, s.ep);
@@ -1104,12 +1183,18 @@
     s.ep = ep;
     s.hash = hash;
     s.base = data.quality && typeof data.quality === 'object' && !Array.isArray(data.quality) ? data.quality : null;
-    var now = entry(s, byHash(s.view, hash) || { hash: hash, label: T('Сейчас'), tier: '' });
+    var now = entry(s, byHash(s.view, hash) || playingNow(s.card, hash));
     now.url = data.url;
     now.gst = !!data.url_orig && data.url !== data.url_orig;
     now.raw = data.url_orig || data.url;
     menu();
-    if (moved || !s.view.ladder_done) refresh(moved && s.ep && (!s.season || s.season !== s.ep.s));
+    if (moved || !s.view.ladder_done) {
+      s.until = 0;
+      s.over = false;
+      refresh(s.ask || (moved && s.ep && (!s.season || s.season !== s.ep.s)));
+      s.ask = false;
+    }
+    releasesEvent();
     s.season = s.ep ? s.ep.s : 0;
   }
 
@@ -1125,20 +1210,14 @@
       ep = { s: Number(data.season), e: Number(data.episode) };
     }
     var v = p.view && (!ep || sameEpisode(p.ep, ep)) ? p.view : null;
-    if (v && byHash(v, hash) && v.ladder) {
-      endSession();
-      return (session = newSession(p.card, p.key, ep, v, hash));
-    }
-    // the page has not asked yet (TimeCode resumes 0.9 s after the card opens) or has no ladder: ask, then attach
-    prepare(p.card, ep, true, function (nv) {
-      if (page !== p || !nv || !byHash(nv, hash)) return;
-      var pd = playdata();
-      if (!pd || streamIds(pd) !== hash || (session && session.card.id === p.card.id)) return;
-      endSession();
-      session = newSession(p.card, nv.key || p.key, ep, nv, hash);
-      onPlayerStart(pd);
-    });
-    return null;
+    endSession();
+    // nobody has asked yet, or the answer has no list of qualities: the server is asked while this release plays. Its
+    // first word may be «searching» (it has forgotten the title since), and the release may not be in the list at all:
+    // the menu is there from the start, with what plays, and fills as the others are checked
+    session = newSession(p.card, v ? p.key : '', ep, v || { state: 'search' }, hash);
+    session.ask = !(v && v.ladder);
+    entry(session, byHash(v, hash) || playingNow(p.card, hash));
+    return session;
   }
 
   function endSession() {
@@ -1168,8 +1247,14 @@
     s.until = s.until || Date.now() + PLAYER_POLL_FOR;
     var next = function (v) {
       if (gone()) return;
-      var none = !!v && /^(none|off|error|busy)$/.test(v.state);
-      if (v && v.state && !none) {
+      // forgotten by the server (it was restarted, the title was asked about long ago): once more from the start
+      if (v && v.state === 'none' && s.key && !s.again) {
+        s.again = true;
+        s.key = '';
+        v = null;
+      }
+      var none = !!v && /^(none|off|error)$/.test(v.state);
+      if (v && v.state && !none && v.state !== 'busy') {
         if (v.key) s.key = v.key;
         s.view = v;
         if (session === s) menu();
@@ -1181,6 +1266,7 @@
       s.timer = setTimeout(safe(function () {
         s.timer = 0;
         if (gone()) return;
+        if (!s.key) return prepare(s.card, s.ep, true, next, s.wants);
         api('state', { key: s.key, e: s.ep ? s.ep.e : '', tier: tierOf(s.card) }, next, function () {
           next(null);
         }, 8000);
@@ -1255,11 +1341,11 @@
       if (st.hash !== s.hash) shown++;
     });
     if (playing && !seen[s.hash] && !listed) {
-      var st0 = byHash(s.view, s.hash) || { hash: s.hash, label: T('Сейчас'), note: playing.label };
+      var st0 = byHash(s.view, s.hash) || playingNow(s.card, s.hash);
+      if (!st0.note) st0.note = playing.label;
       playing.name = uniq(map, st0.label || T('Сейчас'), st0);
       map[playing.name] = playing;
     }
-    if (!shown && !s.base) return;
     Lampa.PlayerPanel.quality(map, cur);
   }
 

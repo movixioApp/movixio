@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useMotionValue, useSpring } from 'motion/react';
-import { bridge, titleOf, useActivate, useBridgeValue, useClasses, useEvent, useMotionLevel, type Slide } from './bridge';
+import { bridge, titleOf, useActivate, useBridgeValue, useClasses, useEvent, useMotionLevel, type LogoArt, type Slide } from './bridge';
 import { Check, Info, Play, Plus, Star, Together, Trailer } from './icons';
 import { T } from './i18n';
 
@@ -96,6 +96,54 @@ function Title({ text, level }: { text: string; level: 'full' | 'soft' | 'off' }
   );
 }
 
+const LOGO_WAIT_MS = 900; // longer than that and the name is shown, for as long as the title stays
+
+/** The title in its own letters; its room is kept while the picture comes. None, or none that can be seen here: the name. */
+function Name({ slide, text, level }: { slide: Slide; text: string; level: 'full' | 'soft' | 'off' }) {
+  const logo = slide.logo;
+  const ask = bridge().logo;
+  const size = useRef({ w: 0, h: 0 });
+  // undefined: on its way
+  const [art, setArt] = useState<LogoArt | null | undefined>(() => {
+    let now: LogoArt | null | undefined = logo && ask ? undefined : null;
+    if (logo && ask) size.current = ask(logo, (a) => (now = a));
+    return now;
+  });
+  useEffect(() => {
+    if (art !== undefined || !logo || !ask) return;
+    let live = true;
+    const end = (a: LogoArt | null) => {
+      if (live) setArt(a);
+      live = false;
+    };
+    ask(logo, end);
+    const late = setTimeout(() => end(null), LOGO_WAIT_MS);
+    return () => {
+      live = false;
+      clearTimeout(late);
+    };
+  }, []);
+  if (art === null) return <Title text={text} level={level} />;
+  return (
+    <h1 className="mvx-hero__title is-logo" aria-label={text} style={{ '--lw': size.current.w, '--lh': size.current.h } as React.CSSProperties}>
+      {art && (
+        <motion.img
+          src={art.src}
+          alt=""
+          draggable={false}
+          className={art.white ? 'is-white' : undefined}
+          initial="hide"
+          animate="show"
+          variants={{
+            hide: level === 'full' ? { opacity: 0, transform: 'translateY(14px) scale(0.97)' } : { opacity: 0 },
+            show: { opacity: 1, transform: 'translateY(0px) scale(1)', transition: { duration: level === 'off' ? 0 : 0.6, ease: EASE, delay: level === 'off' ? 0 : 0.08 } },
+          }}
+        />
+      )}
+    </h1>
+  );
+}
+
 const rise = (level: 'full' | 'soft' | 'off', delay: number) => ({
   hide: level === 'full' ? { opacity: 0, transform: 'translateY(10px)' } : { opacity: 0 },
   show: { opacity: 1, transform: 'translateY(0px)', transition: { duration: level === 'off' ? 0 : 0.45, ease: EASE, delay: level === 'off' ? 0 : delay } },
@@ -120,7 +168,7 @@ function HeroBody({ slide, level }: { slide: Slide; level: 'full' | 'soft' | 'of
           {slide.badge}
         </motion.span>
       )}
-      <Title text={words} level={level} />
+      <Name slide={slide} text={words} level={level} />
       {facts.meta && (
         <motion.p className="mvx-hero__meta" variants={rise(level, 0.22)}>
           {facts.meta}
@@ -218,7 +266,10 @@ function Hero({ host }: { host: HTMLElement }) {
     b.hero((list) => {
       if (!live || !list || !list.length) return;
       setSlides(list);
-      list.slice(0, 2).forEach((s) => preload(b.backdrop(s.backdrop, 0.8)));
+      list.slice(0, 2).forEach((s) => {
+        preload(b.backdrop(s.backdrop, 0.8));
+        b.logoAhead?.(s);
+      });
     });
     const vis = () => setHidden(document.hidden);
     document.addEventListener('visibilitychange', vis);
@@ -233,7 +284,9 @@ function Hero({ host }: { host: HTMLElement }) {
       if (!slides.length) return;
       const n = (i + slides.length) % slides.length;
       setIndex(n);
-      preload(b.backdrop(slides[(n + 1) % slides.length].backdrop, 0.8));
+      const next = slides[(n + 1) % slides.length];
+      preload(b.backdrop(next.backdrop, 0.8));
+      b.logoAhead?.(next);
     },
     [slides],
   );

@@ -22,6 +22,13 @@ namespace ImgProxy;
 public static class FeedWarmer
 {
     static int started;
+    static readonly SemaphoreSlim early = new(0, 1);
+
+    /// <summary>The hosts have changed: the next pass is now.</summary>
+    public static void Now()
+    {
+        try { early.Release(); } catch (SemaphoreFullException) { }
+    }
 
     // The 8 fixed home rows + person seed (main$2, app.min.js:20710-20817).
     static readonly string[] lists =
@@ -65,7 +72,7 @@ public static class FeedWarmer
             int minutes = ModInit.conf?.warm_interval ?? 240;
             if (minutes <= 0)
                 return; // periodic disabled -> warm once at startup only
-            await Task.Delay(TimeSpan.FromMinutes(minutes)).ConfigureAwait(false);
+            await early.WaitAsync(TimeSpan.FromMinutes(minutes)).ConfigureAwait(false);
         }
     }
 

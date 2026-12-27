@@ -20,7 +20,7 @@ const offered = JSON.parse(live.match(/(?:var plugins_add|var offered) = (\[.*?\
 const init = (list = offered) => Object.entries({
   initiale: JSON.stringify(list), 'lampainit-invc': text(root, 'Modules/LampaWeb/plugins/lampainit-invc.js'), pirate_store: '', deny: '',
   country: 'RU', localhost: ORIGIN, jachost: 'movixio.ru', full_btn_priority_hash: '1', btn_priority_forced: 'true', token: '',
-}).reduce((s, [k, v]) => s.replaceAll('{' + k + '}', v), text(root, 'Modules/LampaWeb/plugins/lampainit.js'));
+}).reduce((s, [k, v]) => s.replaceAll('{' + k + '}', v), text(root, 'Modules/LampaWeb/plugins/lampainit.js').replace("'{blocked_titles}'", 'null'));
 
 const js = 'application/javascript; charset=utf-8';
 const FILES = {
@@ -107,7 +107,7 @@ const tests = {
     return t;
   },
   async 'первый вход, телевизор: пульт под заставкой'(ok) {
-    const t = await open({ device: TV });
+    const t = await open({ device: TV, keep: { language: 'ru' } }); // a TV without one is asked for it first
     await t.until(() => window.appready);
     const under = await t.p.evaluate(() => !!document.querySelector('.mx-cover'));
     for (let i = 0; i < 4; i++) await t.p.keyboard.press('ArrowLeft');
@@ -146,7 +146,7 @@ const tests = {
   },
   async 'оформление не загружается совсем'(ok) {
     let broken = true;
-    const t = await open({ device: TV, answer: (path) => (path === LOOK && broken ? 'fail' : null) });
+    const t = await open({ device: TV, keep: { language: 'ru' }, answer: (path) => (path === LOOK && broken ? 'fail' : null) });
     ok('сказано по-русски', await t.until(() => document.querySelector('.mx-say.is-stop')) && /Не получилось загрузить Movixio/.test(await t.say()));
     ok('Лампу не видно', (await t.seen()) === '');
     ok('одна кнопка', await t.p.evaluate(() => [...document.querySelectorAll('.mx-say button')].filter((b) => b.offsetWidth).length === 1));

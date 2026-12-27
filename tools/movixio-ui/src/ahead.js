@@ -520,7 +520,8 @@
 
   /** Its answers go into Lampa's own store, its picture into the browser's. */
   function title(card) {
-    if (saving || !isTitle(card) || navigator.onLine === false) return;
+    if (saving || !isTitle(card) || navigator.onLine === false || (env.playing && env.playing())) return;
+    if (env.logo) env.logo(card);
     var source = card.source || 'tmdb';
     if (source !== 'tmdb' && source !== 'cub') return;
     var method = card.media_type === 'tv' || (!card.media_type && card.name) ? 'tv' : 'movie';

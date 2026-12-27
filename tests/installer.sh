@@ -10,7 +10,7 @@ SH="$ROOT/install.sh"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
 
-PARTS=(terms server plain again remove tmdb telegram transcode cards nvidia small keys system)
+PARTS=(terms server plain panel service again remove tmdb telegram transcode cards nvidia small keys system)
 if [ $# = 0 ]; then
   for p in "${PARTS[@]}"; do bash "$0" "$p" > "$T/$p.log" 2>&1 & done
   wait
@@ -64,7 +64,7 @@ stub chown    <<< '#!/bin/sh'
 stub df       <<< $'#!/bin/sh\necho; echo "/dev/x 99999999 1 $((${STUB_DISK:-50000} * 1024)) 1% /"'
 stub hostname <<< $'#!/bin/sh\nexit 1'
 stub sleep    <<< '#!/bin/sh'
-stub systemctl <<< '#!/bin/sh'
+stub systemctl <<< $'#!/bin/sh\necho "systemctl $*" >> "$STUB_LOG"; exit "${STUB_SYSTEMCTL:-0}"'
 stub systemd-detect-virt <<< $'#!/bin/sh\necho "${STUB_VIRT:-none}"; [ -n "$STUB_VIRT" ]'
 stub nvidia-smi <<< $'#!/bin/sh\nif [ -n "$STUB_NVIDIA" ]; then echo "$STUB_NVIDIA"; fi'
 stub nvidia-ctk <<< $'#!/bin/sh\necho "nvidia-ctk $*" >> "$STUB_LOG"; touch "$STUB_CTK"'
@@ -84,19 +84,21 @@ S
 stub curl <<'S'
 #!/usr/bin/env bash
 echo "curl $*" >> "$STUB_LOG"
-url="" proxy="" code=0
+url="" proxy="" code=0 out=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -K) read -r _ _ url; url="${url//\"/}" ;;
     -x) shift; proxy="$1" ;;
     -w) code=1; shift ;;
-    -o|-m|--speed-limit|--speed-time) shift ;;
+    -o) shift; out="$1" ;;
+    -m|--speed-limit|--speed-time) shift ;;
     http*) url="$1" ;;
   esac
   shift
 done
 answer() { if [ $code = 1 ]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
 case "$url" in
+  https://raw.githubusercontent.com/*/install.sh) [ -n "${STUB_NEW:-}" ] && cat "$STUB_NEW" > "$out" ;;
   https://api.themoviedb.org/*api_key=*) [[ "$url" == *"$STUB_KEY" ]] && echo '{"images":{}}' || echo '{"success":false}' ;;
   https://api.themoviedb.org/*) answer "${STUB_TMDB:-401}" "" ;;
   https://apitmdb.cub.black/*) echo '{"images":{}}' ;;
@@ -112,7 +114,7 @@ S
 
 export PATH="$T/bin:$PATH" STUB_LOG="$T/calls" STUB_KEY="$KEY" STUB_TOKEN="$TOKEN"
 mem() { printf 'MemTotal: %d kB\nSwapTotal: %d kB\n' $(($1 * 1024)) $(($2 * 1024)) > "$T/meminfo"; }
-export MEMINFO="$T/meminfo" SYSFS="$T/sys" DEVFS="$T/dev" STUB_CTK="$T/ctk"
+export MEMINFO="$T/meminfo" SYSFS="$T/sys" DEVFS="$T/dev" STUB_CTK="$T/ctk" UNITDIR="$T/units" SYSTEMD_RUN="$T/systemd"
 card() { # card renderD128 драйвер
   mkdir -p "$SYSFS/class/drm/$1/device" "$DEVFS/dri"
   echo "DRIVER=$2" > "$SYSFS/class/drm/$1/device/uevent"
@@ -122,7 +124,8 @@ card() { # card renderD128 драйвер
 new() { # новый «сервер»
   MOVIXIO_DIR="$T/srv$RANDOM$RANDOM"; export MOVIXIO_DIR
   : > "$STUB_LOG"
-  rm -rf "$SYSFS" "$DEVFS" "$STUB_CTK"
+  rm -rf "$SYSFS" "$DEVFS" "$STUB_CTK" "$UNITDIR" "$SYSTEMD_RUN"
+  mkdir "$UNITDIR"
   mem 4000 2048
 }
 run() { # run "ответ|ответ|…" ключи…
@@ -187,6 +190,93 @@ part_plain() {
   if [ "$("$T/bin/uname" -s)" = "$(/bin/uname -s 2>/dev/null)" ]; then
     check "секреты закрыты от других" test "$(stat -c %a "$MOVIXIO_DIR/.env" "$MOVIXIO_DIR/config/init.conf" | sort -u)" = 600
   fi
+}
+
+part_panel() {
+  echo "— панель управления: адрес и пароль"
+  local first second
+  new; run "да|нет|1|1|нет|1|$PORT"
+  first="$(cat "$MOVIXIO_DIR/config/passwd")"
+  check "адрес панели показан" has ":$PORT/admin"
+  check "пароль: 5 групп по 4, без похожих букв" grep -Eq '^([a-hjkmnp-z2-9]{4}-){4}[a-hjkmnp-z2-9]{4}$' "$MOVIXIO_DIR/config/passwd"
+  check "пароль показан" has "$first"
+  check "сказано про HTTPS" has "пароль панели идёт по сети открыто"
+  check "установщик сохранён" cmp "$SH" "$MOVIXIO_DIR/install.sh"
+  check "без systemd службы нет" test -z "$(ls "$UNITDIR")"
+  check "без systemd контейнер о службе не знает" hasnt "MOVIXIO_CONTROL" "$MOVIXIO_DIR/docker-compose.yaml"
+  run "" --update
+  check "обновление: адрес панели" has ":$PORT/admin"
+  check "обновление: пароль не печатается" hasnt "$first" "$T/out"
+  check "обновление: пароль прежний" test "$first" = "$(cat "$MOVIXIO_DIR/config/passwd")"
+  run "" --admin
+  check "--admin: адрес и пароль" bash -c "grep -qF ':$PORT/admin' '$T/out' && grep -qF -- '$first' '$T/out'"
+  run "" --new-password; second="$(cat "$MOVIXIO_DIR/config/passwd")"
+  check "--new-password: другой и показан" bash -c "[ '$first' != '$second' ] && [ ${#second} = 24 ] && grep -qF -- '$second' '$T/out'"
+  STUB_UID=1000 run "" --admin
+  check "не root: пароль не показан" hasnt "$second" "$T/out"
+  new; run "" --admin
+  check "не установлено: сказано прямо" has "Movixio не найден"
+  new; bash -s -- --yes --accept-terms --port "$PORT" < "$SH" > "$T/out" 2>&1; CODE=$?
+  check "по конвейеру без GitHub: установка проходит" code 0
+  check "по конвейеру без GitHub: предупреждение" has "Установщик не сохранён"
+  new; STUB_NEW="$SH" bash -s -- --yes --accept-terms --port "$PORT" < "$SH" > "$T/out" 2>&1
+  check "по конвейеру: установщик скачан" cmp "$SH" "$MOVIXIO_DIR/install.sh"
+  check "у каждого сервера свой пароль" test "$second" != "$(cat "$MOVIXIO_DIR/config/passwd")"
+}
+
+part_service() {
+  echo "— обновление кнопкой из панели"
+  local ask state log
+  state() { grep -qF -- "$1" "$MOVIXIO_DIR/control/state/state.json"; }
+  once() { [ "$(grep -cF -- "$1" "$MOVIXIO_DIR/docker-compose.yaml")" = 1 ]; }
+  new; mkdir "$SYSTEMD_RUN"; run "да|нет|1|1|нет|1|$PORT"
+  ask="$MOVIXIO_DIR/control/ask/request"; log="$MOVIXIO_DIR/control/state/update.log"
+  check "готово" code 0
+  check "служба ждёт записку" grep -qx "PathExists=$ask" "$UNITDIR/movixio-control.path"
+  check "служба запускает сохранённый установщик" grep -q "^ExecStart=.*bash $MOVIXIO_DIR/install.sh --from-panel$" "$UNITDIR/movixio-control.service"
+  check "служба включена" grep -q "systemctl enable --now movixio-control.path" "$STUB_LOG"
+  check "контейнер знает о службе" once "MOVIXIO_CONTROL: /control"
+  check "записки пишутся, состояние только читается" bash -c "grep -qxF '      - ./control/ask:/control/ask' '$MOVIXIO_DIR/docker-compose.yaml' && grep -qxF '      - ./control/state:/control/state:ro' '$MOVIXIO_DIR/docker-compose.yaml'"
+  run "" --update
+  check "после обновления строки не повторяются" bash -c "[ \$(grep -c control '$MOVIXIO_DIR/docker-compose.yaml') = 3 ]"
+  if "$PY" -c 'import yaml' 2>/dev/null; then
+    check "compose: верный YAML" "$PY" -c "import yaml,sys; m=yaml.safe_load(open(sys.argv[1],encoding='utf-8'))['services']['movixio']; assert m['environment']['MOVIXIO_CONTROL']=='/control' and len(m['volumes'])==7" "$MOVIXIO_DIR/docker-compose.yaml"
+  fi
+  sed -i '/ontrol/d;/CONTROL/d' "$MOVIXIO_DIR/docker-compose.yaml"; run "" --update
+  check "прежняя установка получает службу при обновлении" once "./control/ask:/control/ask"
+
+  echo '$(touch '"$T"'/hacked); reconfigure' > "$ask"; : > "$STUB_LOG"; STUB_NEW="$SH" run "" --from-panel
+  check "из панели: готово" code 0
+  check "из панели: записка убрана" test ! -e "$ask"
+  check "из панели: текст записки не выполняется" test ! -e "$T/hacked"
+  check "из панели: новый образ запущен" grep -q " up -d" "$STUB_LOG"
+  check "из панели: состояние" state '"state":"done"'
+  check "из панели: состояние — верный JSON" "$PY" -c "import json,sys; assert json.load(open(sys.argv[1],encoding='utf-8'))['at']>0" "$MOVIXIO_DIR/control/state/state.json"
+  check "из панели: пароля нет в журнале" hasnt "$(cat "$MOVIXIO_DIR/config/passwd")" "$log"
+  mkdir "$ask"; STUB_NEW="$SH" run "" --from-panel
+  check "вместо записки папка: тоже убрана" test ! -e "$ask"
+  { cat "$SH"; echo "# новее"; } > "$T/newer"; STUB_NEW="$T/newer" run "" --from-panel
+  check "сначала обновляется сам установщик" cmp "$T/newer" "$MOVIXIO_DIR/install.sh"
+  { head -3 "$SH"; echo "if then ("; } > "$T/broken"; STUB_NEW="$T/broken" run "" --from-panel
+  check "испорченный установщик не берётся" cmp "$T/newer" "$MOVIXIO_DIR/install.sh"
+  run "" --from-panel
+  check "GitHub не открылся: работает прежний" state '"state":"done"'
+  STUB_PULL=1 run "" --from-panel
+  check "образ не скачался: код ошибки" code 1
+  check "образ не скачался: причина видна в панели" state "Не удалось скачать образы"
+  STUB_APP=7 run "" --from-panel
+  check "новая версия молчит: причина видна в панели" state "Новая версия не ответила"
+  sed -i 's/^terms=.*/terms=2000-01-01/' "$MOVIXIO_DIR/accepted.txt"; run "" --from-panel
+  check "новые условия за человека не принимаются" state "Изменились условия использования"
+
+  run "да" --uninstall
+  check "удаление: службы больше нет" test -z "$(ls "$UNITDIR")"
+  run "УДАЛИТЬ" --uninstall --purge
+  check "--purge: папки больше нет" test ! -e "$MOVIXIO_DIR"
+  new; mkdir "$SYSTEMD_RUN"; STUB_SYSTEMCTL=1 run "да|нет|1|1|нет|1|$PORT"
+  check "служба не запустилась: установка проходит" code 0
+  check "служба не запустилась: панель о ней не знает" hasnt "MOVIXIO_CONTROL" "$MOVIXIO_DIR/docker-compose.yaml"
+  check "служба не запустилась: следов нет" test -z "$(ls "$UNITDIR")"
 }
 
 part_again() {

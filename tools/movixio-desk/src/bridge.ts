@@ -25,8 +25,16 @@ export interface Slide {
   meta: string;
   backdrop: string;
   poster: string;
+  /** The title in its own letters (TMDB's logo in our language): its path, its width over its height. */
+  logo?: { p: string; r: number } | null;
   card: Card;
   tv?: { meta: string; chips: string[]; descr: string };
+}
+
+export interface LogoArt {
+  src: string;
+  /** black letters: shown white */
+  white: boolean;
 }
 
 export interface Page {
@@ -100,6 +108,10 @@ export interface Bridge {
   hero(done: (slides: Slide[]) => void): void;
   image(path: string, size: string): string;
   backdrop(path: string, share?: number): string;
+  /** A title's logo: its size in the hero's units; the picture (null: the name instead), at once when it is here already. */
+  logo?(logo: { p: string; r: number }, done: (art: LogoArt | null) => void): { w: number; h: number };
+  /** The logo of the title that comes next: fetched when the line is free. */
+  logoAhead?(slide: Slide): void;
   meta(card: Card): string;
   playLabel(card: Card): string;
   isBooked(card: Card): boolean;

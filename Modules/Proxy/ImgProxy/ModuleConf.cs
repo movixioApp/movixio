@@ -25,8 +25,11 @@ public class ModuleConf : ModuleBaseConf
     /// </summary>
     public string fallback { get; set; } = "https://imagetmdb.com";
 
-    /// <summary>Disk cache TTL in MINUTES. Default = 2 days. -1 = never expire, 0 = expire immediately.</summary>
+    /// <summary>Disk cache TTL in MINUTES, counted from the last time a picture was shown. -1 = never expire, 0 = keep nothing.</summary>
     public int cache_time { get; set; } = 60 * 24 * 2;
+
+    /// <summary>The most the pictures may take on the disk, MB: the ones not shown for the longest go first. 0 = no limit.</summary>
+    public int cache_max_mb { get; set; }
 
     /// <summary>Upstream fetch timeout, seconds.</summary>
     public int timeout { get; set; } = 20;

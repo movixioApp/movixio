@@ -43,9 +43,10 @@
     display: block;
   }
 
-  body.mxu.mxu-tv .search__input,
-  body.mxu.mxu-tv .search__keypad,
-  body.mxu.mxu-tv .search__history {
+  body.mxu.mxu-tv .search__body > .search__input,
+  body.mxu.mxu-tv .search__body > .search__bar,
+  body.mxu.mxu-tv .search__body > .search__keypad,
+  body.mxu.mxu-tv .search__body > .search__history {
     float: left;
     clear: left;
     width: calc(760 * var(--u));

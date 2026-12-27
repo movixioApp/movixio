@@ -2,22 +2,26 @@
 #   docker build -t movixio:local .
 #   sudo MOVIXIO_IMAGE=movixio:local MOVIXIO_SKIP_PULL=1 bash install.sh
 
-ARG DOTNET_VERSION=10.0.14
-ARG DOTNET_SDK_VERSION=10.0.403
+ARG DOTNET_VERSION=10.0.16
+ARG DOTNET_SDK_VERSION=10.0.405
 
-# ── Интерфейс: плеер и оформление ─────────────────────────────────────────────
+# ── Интерфейс: плеер, оформление и панель управления ──────────────────────────
 FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS ui
 WORKDIR /ui
 COPY tools/player-ui/package.json tools/player-ui/package-lock.json player-ui/
 COPY tools/movixio-desk/package.json tools/movixio-desk/package-lock.json movixio-desk/
+COPY tools/movixio-admin/package.json tools/movixio-admin/package-lock.json movixio-admin/
 RUN npm ci --no-audit --no-fund --prefix player-ui \
-    && npm ci --no-audit --no-fund --prefix movixio-desk
+    && npm ci --no-audit --no-fund --prefix movixio-desk \
+    && npm ci --no-audit --no-fund --prefix movixio-admin
 COPY tools/player-ui player-ui
 COPY tools/movixio-desk movixio-desk
 COPY tools/movixio-ui movixio-ui
+COPY tools/movixio-admin movixio-admin
 COPY tools/i18n i18n
 RUN npm run build --prefix player-ui \
     && npm run build --prefix movixio-desk \
+    && npm run build --prefix movixio-admin \
     && node movixio-ui/build.mjs \
     && mkdir -p /out/plugins /out/movixio \
     && cp player-ui/dist/player-ui.js /out/plugins/ \
@@ -166,6 +170,7 @@ RUN apt-get update \
 COPY --chown=lampac:lampac --from=builder /out /
 COPY --chown=lampac:lampac --from=client /out /lampac/wwwroot/lampa-main
 COPY --chown=lampac:lampac --from=ui /out /lampac/wwwroot/lampa-main
+COPY --chown=lampac:lampac --from=ui /ui/movixio-admin/dist /lampac/wwwroot/admin
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=15m --retries=5 \
     CMD curl -fsS http://127.0.0.1:9118/version?type=hash >/dev/null || exit 1
