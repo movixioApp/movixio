@@ -68,7 +68,7 @@ try {
   ok('the previous file is kept', readdirSync(join(folder, 'database/backup/init')).some(f => f.startsWith('panel-')));
 
   // — refused
-  const secret = '0123456789abcdef'.repeat(2);
+  const secret = 'cdef'.repeat(8);
   for (const [name, body] of [['a bad key', { tmdbKey: 'zzz' }], ['a bad address', { images: 'javascript:alert(1)' }], ['a quote in the host', { tmdbHost: 'a"b' }], ['too small a term', { cacheCatalog: 1 }],
     ['text for a flag', { adult: 'yes' }], ['an unknown setting', { 'BaseModule.LoadModules': [] }], ['Telegram without a token', { telegram: true }]]) {
     const at = readFileSync(init, 'utf8'), r = await post('/settings', body);

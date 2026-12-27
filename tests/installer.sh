@@ -226,7 +226,7 @@ part_panel() {
 
 part_service() {
   echo "— обновление кнопкой из панели"
-  local ask state log
+  local ask log
   state() { grep -qF -- "$1" "$MOVIXIO_DIR/control/state/state.json"; }
   once() { [ "$(grep -cF -- "$1" "$MOVIXIO_DIR/docker-compose.yaml")" = 1 ]; }
   new; mkdir "$SYSTEMD_RUN"; run "да|нет|1|1|нет|1|$PORT"

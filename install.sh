@@ -1060,7 +1060,7 @@ from_panel() {
     grep -q '"failed"' "$MOVIXIO_STATE" || note failed "Обновление прервалось"
     exit 1
   }
-  note done "Готово"
+  note "done" "Готово"
 }
 
 # ------------------------------------------------------------------ запуск
@@ -1220,7 +1220,7 @@ parse_args() {
       --local) BIND=127.0.0.1 ;;
       --update) ACTION=update ;;
       --reconfigure) ACTION=reconfigure ;;
-      --admin) ACTION=admin ;;
+      --admin) ACTION="admin" ;;
       --new-password) ACTION=password ;;
       --from-panel) ACTION=panel ;;           # запускает служба movixio-control
       --uninstall) ACTION=uninstall ;;
