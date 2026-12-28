@@ -22,6 +22,9 @@ public sealed class Want
     public string Voice { get; set; } = "rus";
     /// <summary>The tier the person chose last time for this title (2160hdr…): it starts first when it streams.</summary>
     public string Tier { get; set; } = "";
+    /// <summary>Who the person listens to in this title («Сыендук», «Дубляж»): chosen in the player or with the release
+    /// picked by hand. "": nobody yet.</summary>
+    public string Studio { get; set; } = "";
     /// <summary>TMDB's original language: «ja» searches as anime.</summary>
     public string OriginalLanguage { get; set; } = "";
 }
@@ -38,6 +41,11 @@ public sealed class Candidate
     /// <summary>Inside its tier, for the quality menu: the best picture that still streams.</summary>
     public double TierScore { get; set; }
     public string Why { get; set; } = "";
+    /// <summary>The release's voices, the ones most people take first: studios and «Дубляж».</summary>
+    public List<string> Voices { get; set; } = new();
+
+    /// <summary>This voice is in the release.</summary>
+    public bool Speaks(string studio) => !string.IsNullOrEmpty(studio) && Voices.Any(v => Studio.Same(v, studio));
 }
 
 /// <summary>Filters the search results, scores them and builds the quality ladder.</summary>
@@ -137,6 +145,27 @@ public static class Ranker
 
     static double Seeds(int s, double per, double cap) => s <= 0 ? -80 : Math.Min(cap, per * Math.Log2(1 + s));
 
+    // the voice most people take for this title is worth more than its kind: «Рик и Морти» is one man's voice-over
+    const double Popular = 30;
+
+    /// <summary>The part of the title's seeders each voice has, all its seasons together.</summary>
+    static Dictionary<string, double> Shares(IEnumerable<Candidate> all)
+    {
+        var sum = new Dictionary<string, double>();
+        double total = 0;
+        foreach (var c in all)
+        {
+            double n = Math.Max(0, c.R.Seeders);
+            total += n;
+            foreach (string v in c.Voices)
+                sum[Studio.Key(v)] = sum.GetValueOrDefault(Studio.Key(v)) + n;
+        }
+        if (total > 0)
+            foreach (string k in sum.Keys.ToList())
+                sum[k] /= total;
+        return sum;
+    }
+
     static double VoiceScore(Facts f, Want w)
     {
         switch (w.Voice)
@@ -213,6 +242,8 @@ public static class Ranker
                 extra -= 10;
             else if (f.CompleteSeason)
                 extra += 8;
+            else if (f.EpOf > 0)
+                extra -= 8; // the next episodes would have to come from another release
             if (f.EpTo > 0 && f.EpFrom == f.EpTo)
                 extra -= 4;
         }
@@ -232,7 +263,10 @@ public static class Ranker
         if (f.DvOnly)
             t -= 40;
 
-        return new Candidate { R = r, F = f, Tier = tier, Score = Math.Round(s1, 2), TierScore = Math.Round(t, 2), Why = string.Join(" ", why) };
+        var voices = f.Studios.ToList();
+        if (f.Dub)
+            voices.Insert(0, Studio.Dubbing);
+        return new Candidate { R = r, F = f, Voices = voices, Tier = tier, Score = Math.Round(s1, 2), TierScore = Math.Round(t, 2), Why = string.Join(" ", why) };
     }
 
     /// <summary>The results that can be streamed, best first stream first.</summary>
@@ -240,6 +274,7 @@ public static class Ranker
     {
         var seen = new HashSet<string>();
         var list = new List<Candidate>();
+        var others = new List<Candidate>();   // of other seasons: they only say who is listened to
         foreach (var r in results ?? Enumerable.Empty<Release>())
         {
             var f = Facts.Parse(r);
@@ -248,10 +283,24 @@ public static class Ranker
                 why = "duplicate";
             if (why.Length > 0)
             {
+                if (why is "another season" or "no such episode")
+                    others.Add(Score(r, f, w));
                 rejected?.Invoke(r, why);
                 continue;
             }
             list.Add(Score(r, f, w));
+        }
+        if (w.Voice == "rus")
+        {
+            var share = Shares(list.Concat(others));
+            foreach (var c in list.Where(c => c.Voices.Count > 0))
+            {
+                c.Voices = c.Voices.OrderByDescending(v => share[Studio.Key(v)]).ToList();
+                double more = Math.Round(Popular * share[Studio.Key(c.Voices[0])], 2);
+                c.Score += more;
+                c.TierScore += more;
+                c.Why += $" p{more:0}";
+            }
         }
         return list.OrderByDescending(c => c.Score).ThenByDescending(c => c.R.Seeders).ToList();
     }
@@ -289,9 +338,7 @@ public static class Ranker
     /// <summary>The voices a release names: its studios, else the kind of its voice-over.</summary>
     static IEnumerable<string> VoicesOf(Candidate c)
     {
-        var names = (c.R.Voices ?? new List<string>()).Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim()).ToList();
-        if (c.F.Dub)
-            names.Add("Дубляж");
+        var names = c.Voices.ToList();
         if (c.F.Ukr)
             names.Add("Украинский");
         if (names.Count == 0)
@@ -299,14 +346,18 @@ public static class Ranker
         return names.Where(v => v.Length > 0);
     }
 
-    /// <summary>«Дубляж», «LostFilm», «Многоголосый», «Оригинал»… — what a person will hear.</summary>
-    public static string VoiceName(Release r, Facts f)
+    /// <summary>«Дубляж», «Сыендук», «LostFilm, TVShows +2», «Многоголосый», «Оригинал»… — what a person will hear.
+    /// first: the voice they listen to, named before the others.</summary>
+    public static string VoiceName(Candidate c, string first = "")
     {
-        if (f.Dub)
-            return "Дубляж";
-        string studio = r.Voices?.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v) && v.Length <= 24);
-        if (!string.IsNullOrEmpty(studio))
-            return studio.Trim();
+        var f = c.F;
+        if (c.Voices.Count > 0)
+        {
+            var names = c.Voices.OrderByDescending(v => !string.IsNullOrEmpty(first) && Studio.Same(v, first)).ToList();
+            if (names[0] == Studio.Dubbing || names.Count == 1)
+                return names[0];
+            return names[0] + ", " + names[1] + (names.Count > 2 ? " +" + (names.Count - 2) : "");
+        }
         if (f.Mvo) return "Многоголосый";
         if (f.Dvo) return "Двухголосый";
         if (f.Avo) return "Авторский";

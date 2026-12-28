@@ -472,7 +472,7 @@ body.mxu.mxu-phone.mxu-tablet .modal:not(.modal--full) .modal__content {
 body.mxu.mxu-phone.mxu-tablet .noty {
   left: calc(50% - 240px);
   right: calc(50% - 240px);
-  bottom: calc(102px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(102px + var(--mxu-safe-bottom, 0px));
 }
 
 /* the text of a window: its own room is enough */
@@ -521,11 +521,27 @@ body.mxu.mxu-phone.mxu-tablet .mxd-page {
   padding: 36px 20px 130px;
 }
 
+body.mxu.mxu-phone.mxu-tablet .mxd-page.mxd-page--title {
+  padding-top: 0;
+}
+
+/* the picture goes from edge to edge, its words stand on the column */
 body.mxu.mxu-phone.mxu-tablet .mxd-page .mxd-hero {
-  aspect-ratio: auto;
-  height: min(50vh, 400px);
-  margin: 0;
-  border-radius: 20px;
+  height: min(56vh, 500px);
+  max-height: none;
+  margin: 0 calc(50% - 50vw);
+  border-radius: 0;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxd-page .mxd-hero__body {
+  left: max(20px, calc(50vw - 360px));
+  right: max(20px, calc(50vw - 360px));
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxd-page .mxd-chips--seasons {
+  margin-left: 0;
+  margin-right: 0;
+  padding: 0;
 }
 
 body.mxu.mxu-phone.mxu-tablet .mxd-page .mxd-play {
@@ -547,7 +563,7 @@ body.mxu.mxu-phone.mxu-tablet .mxd-sheet__grip {
 
 body.mxu.mxu-phone.mxu-tablet .search .head-backward {
   padding-left: var(--mxu-side);
-  padding-top: calc(20px + env(safe-area-inset-top, 0px));
+  padding-top: calc(20px + var(--mxu-safe-top, 0px));
 }
 
 body.mxu.mxu-phone.mxu-tablet .search .head-backward__title,
@@ -659,6 +675,34 @@ body.mxu.mxu-phone.mxu-tablet .full-descr__text {
   line-height: 26px;
   -webkit-mask-image: none;
   mask-image: none;
+}
+
+/* «Серии»: two in a line */
+body.mxu.mxu-phone.mxu-tablet .mxu-pe__head h2 {
+  font-size: 24px;
+  line-height: 30px;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-pe__list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 10px 28px;
+  margin-top: 14px;
+  padding: 0 var(--mxu-side);
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-pep {
+  padding: 8px 0;
+}
+
+body.mxu.mxu-phone.mxu-tablet .mxu-pe__more,
+body.mxu.mxu-phone.mxu-tablet .mxu-pe__lost,
+body.mxu.mxu-phone.mxu-tablet .mxu-pe__none {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin-left: 0;
+  margin-right: 0;
 }
 
 /* a season's episodes */

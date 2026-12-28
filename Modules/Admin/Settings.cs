@@ -54,6 +54,9 @@ public static class Settings
         new("cacheImages", "imgproxy.cache_time", Kind.Number, min: 60 * 24, max: 60 * 24 * 365, off: true),
         // megabytes
         new("cacheImagesMax", "imgproxy.cache_max_mb", Kind.Number, min: 100, max: 10_000_000, off: true),
+        // gigabytes
+        new("resumeSpace", "TorrServer.resume.gb", Kind.Number, min: 1, max: 10_000, off: true),
+        new("resumeDays", "TorrServer.resume.days", Kind.Number, min: 1, max: 365),
         new("marks", "introskip.enable", Kind.Flag),
         new("marksRefresh", "introskip.refresh_days", Kind.Number, min: 1, max: 3650),
         new("marksEmpty", "introskip.recheck_empty_hours", Kind.Number, min: 1, max: 24 * 90),
@@ -123,7 +126,7 @@ public static class Settings
             values,
             bot = Find(Effective, "UserAccount.telegram.bot")?.ToString(),
             // switching on needs a part that only the installer can add
-            can = new { transcoding = Has("Abr"), telegram = Has("UserAccount"), diagnostics = Has("Diagnostics"), images = Has("ImgProxy"), marks = Has("TimeCode"), adult = Directory.Exists("module/SISI") },
+            can = new { transcoding = Has("Abr"), telegram = Has("UserAccount"), diagnostics = Has("Diagnostics"), images = Has("ImgProxy"), marks = Has("TimeCode"), resume = Has("TorrServer"), adult = Directory.Exists("module/SISI") },
             port = CoreInit.conf.listen.port,
             restart = NeedsRestart
         };

@@ -183,6 +183,17 @@ body.mxu.mxu-tv.mxu-pc .mxu-ft__descr {
   line-height: 1.5;
 }
 
+/* its text is cut inside it, with «Ещё» (.mxu-cut) */
+body.mxu.mxu-tv.mxu-pc .mxu-ft__descr.mxu-cut {
+  --mxu-cut: 3;
+  display: block;
+  overflow: visible;
+}
+
+body.mxu.mxu-tv.mxu-pc .mxu-ft-two .mxu-ft__descr.mxu-cut {
+  --mxu-cut: 2;
+}
+
 body.mxu.mxu-tv.mxu-pc .mxu-rows-page .items-line__title {
   font-size: max(17px, calc(30 * var(--u)));
 }

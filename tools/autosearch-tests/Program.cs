@@ -42,7 +42,9 @@ static class Program
             return await Serve.Run(args);
         FactsTests();
         RankerTests();
+        VoiceTests();
         FilesTests();
+        await StudioTests();
         await PlannerTests();
         PluginTests();
         Console.WriteLine($"\n{pass} passed, {fail} failed");
@@ -156,15 +158,131 @@ static class Program
         var ladder = Ranker.Ladder(ranked);
         Check("ladder: 2160p HDR, 1080p, 720p in that order", string.Join(",", ladder.Select(t => t[0].Tier)) == "2160hdr,1080,720", ladder.Select(t => t[0].Tier));
         Check("label: 2160p HDR / 1080p", Ranker.Label("2160hdr", ranked.Last().F) == "2160p HDR" && Ranker.Label("1080", ranked[0].F) == "1080p");
-        Check("voice name: Дубляж; a studio; Оригинал", Ranker.VoiceName(ranked[0].R, ranked[0].F) == "Дубляж"
-            && Ranker.VoiceName(R("Тихая гавань (2023) WEB-DL 1080p", 10, 1, H1, voices: new() { "LostFilm" }), Facts.Parse(R("Тихая гавань (2023) WEB-DL 1080p", 10, 1, H1, voices: new() { "LostFilm" }))) == "LostFilm"
-            && Ranker.VoiceName(R("Northern Light (2024) 1080p Original", 10, 1, H1), Facts.Parse(R("Northern Light (2024) 1080p Original", 10, 1, H1))) == "Оригинал");
+        Check("voice name: Дубляж; a studio; Оригинал", Ranker.VoiceName(ranked[0]) == "Дубляж"
+            && Voice(R("Тихая гавань (2023) WEB-DL 1080p", 10, 1, H1, voices: new() { "LostFilm" })) == "LostFilm"
+            && Voice(R("Northern Light (2024) 1080p Original", 10, 1, H1)) == "Оригинал");
         Check("size text: 8,0 ГБ · 60 ГБ · 700 МБ", Ranker.SizeText(8L * 1024 * 1024 * 1024) == "8,0 ГБ" && Ranker.SizeText(60L * 1024 * 1024 * 1024) == "60 ГБ" && Ranker.SizeText(700L * 1024 * 1024) == "700 МБ",
             new[] { Ranker.SizeText(8L * 1024 * 1024 * 1024), Ranker.SizeText(60L * 1024 * 1024 * 1024), Ranker.SizeText(700L * 1024 * 1024) });
         Check("words: 1 раздачу, 3 раздачи, 11 раздач, 21 сид", Words.Releases(1) == "1 раздачу" && Words.Releases(3) == "3 раздачи" && Words.Releases(11) == "11 раздач" && Words.Seeders(21) == "21 сид");
     }
 
+    // ------------------------------------------------------------------ whose voice
+
+    /// <summary>The ways trackers write who speaks. The studios are real names, the shows are invented.</summary>
+    static void VoiceTests()
+    {
+        string Of(string title, params Track[] tracks) => string.Join(",", Facts.Parse(new Release { Title = title, Tracks = tracks.ToList() }).Studios);
+        Check("voice: «ПО (Сыендук)», one man's", Of("Тихая гавань (5 сезон: 1-10 серии из 10) / Quiet Harbor / 2021 / ПО (Сыендук), СТ / WEB-DL (1080p) | Сыендук") == "Сыендук"
+            && Facts.Parse(new Release { Title = "Тихая гавань (5 сезон: 1-10 серии из 10) / Quiet Harbor / 2021 / ПО (Сыендук), СТ / WEB-DL (1080p) | Сыендук" }).Avo);
+        Check("voice: «ПМ (TVShows, HDrezka Studio)»", Of("Тихая гавань (1 сезон: 1-8 серии из 8) / Quiet Harbor / 2023 / ПМ (TVShows, HDrezka Studio) / WEB-DL (1080p)") == "TVShows,HDRezka");
+        Check("voice: «3 x ПМ, ПО» with the names at the end", Of("Тихая гавань (1 сезон) / Quiet Harbor / 2023 / 3 x ПМ, ПО / WEB-DL (1080p) | LostFilm | NewStudio | TVShows | Сыендук").Split(',').Length == 4);
+        Check("voice: «VO (Сыендук) + Original»", Of("Тихая гавань / Quiet Harbor / Сезон: 1 / Серии: 1-8 из 8 [2023, США, WEB-DL 1080p] VO (Сыендук) + Original") == "Сыендук");
+        Check("voice: named by the tracks only", Of("Тихая гавань / Quiet Harbor (2023) WEB-DL 1080p", new Track { Lang = "rus", Title = "MVO | LostFilm" }, new Track { Lang = "rus", Title = "DVO (Кубик в Кубе) AC3 192 kbps" }, new Track { Lang = "eng", Title = "Original" }) == "LostFilm,Кубик в Кубе");
+        Check("voice: «Русский», «AC3 5.1» and «Дубляж» are not studios", Of("Тихая гавань (2023) WEB-DL 1080p", new Track { Lang = "rus", Title = "Русский" }, new Track { Lang = "rus", Title = "AC3 5.1 @ 640 kbps" }, new Track { Lang = "rus", Title = "Дубляж" }) == "");
+        Check("voice: one studio however it is written", Studio.Same("HDrezka Studio", "HDRezka") && Studio.Same("TV Shows", "TVShows") && !Studio.Same("LostFilm", "NewStudio"));
+        Check("voice: a track's own: the studio, else the dubbing", Facts.WhoSpeaks("MVO (TVShows)") == "TVShows" && Facts.WhoSpeaks("Дублированный, AC3") == "Дубляж" && Facts.WhoSpeaks("AC3 5.1") == "");
+
+        var f = Facts.Parse(new Release { Title = "Тихая гавань / Quiet Harbor [06x01-06 из 10] (2022) WEB-DL 1080p | Сыендук" });
+        Check("facts: «[06x01-06 из 10]»", string.Join(",", f.Seasons) == "6" && f.EpFrom == 1 && f.EpTo == 6 && f.EpOf == 10 && !f.CompleteSeason, new { f.Seasons, f.EpFrom, f.EpTo, f.EpOf });
+        Check("facts: «[07x03 из 10]»; 1920x1080 is not an episode", Facts.Parse(new Release { Title = "Тихая гавань [07x03 из 10] (2023)" }).EpTo == 3 && Facts.Parse(new Release { Title = "Северный свет (2024) 1920x1080 WEB-DL" }).Seasons.Count == 0);
+        Check("facts: «Сезон: 1, 2»; «сезон 2, 10 серий» is one season", string.Join(",", Facts.Parse(new Release { Title = "Тихая гавань / Сезон: 1, 2 / Серии: 1-21 из 21" }).Seasons) == "1,2" && string.Join(",", Facts.Parse(new Release { Title = "Тихая гавань (сезон 2, 10 серий)" }).Seasons) == "2");
+
+        Check("voice: a person's choice, else a release with one voice", Requests.Voice("  LostFilm ") == "LostFilm" && Requests.Voice("", "Тихая гавань (1 сезон) / 2023 / ПО (Сыендук) / WEB-DL (1080p)") == "Сыендук"
+            && Requests.Voice("", "Тихая гавань (1 сезон) / 2023 / ПМ (TVShows, LostFilm) / WEB-DL (1080p)") == "" && Requests.Voice("", "") == "");
+
+        // the voice most people take is worth more than its kind
+        Release S(string voice, int seeders, string hash, int season = 1) => R($"Тихая гавань ({season} сезон: 1-8 серии из 8) / Quiet Harbor / 2023 / {voice} / WEB-DL (1080p)", 160, seeders, hash);
+        var one = Ranker.Rank(new List<Release> { S("ПМ (TVShows)", 60, H1), S("ПО (Сыендук)", 300, H2), S("ПО (Сыендук)", 900, H3, 2), S("ПМ (LostFilm)", 40, H4) }, Show);
+        Check("rank: the show's popular voice-over before a many-voiced one", one[0].R.Hash == H2 && one.Count == 3, one.Select(c => new { c.R.Hash, c.Score, c.Why }));
+        var part = Ranker.Rank(new List<Release> { R("Тихая гавань / Quiet Harbor [01x01-06 из 10] (2023) WEB-DL 1080p | Сыендук", 100, 300, H1), S("ПО (Сыендук)", 300, H2) }, Show);
+        Check("rank: the whole season before a part of it", part[0].R.Hash == H2, part.Select(c => new { c.R.Hash, c.Score, c.Why }));
+        Check("voice name: two studios and how many more; the person's own first", Ranker.VoiceName(new Candidate { F = new Facts(), Voices = new() { "TVShows", "LostFilm", "HDRezka" } }) == "TVShows, LostFilm +1"
+            && Ranker.VoiceName(new Candidate { F = new Facts(), Voices = new() { "TVShows", "LostFilm", "HDRezka" } }, "HDrezka Studio") == "HDRezka, TVShows +1");
+    }
+
+    /// <summary>The voice a person listens to: its release comes first for them, everyone else gets the best one.</summary>
+    static async Task StudioTests()
+    {
+        Track Rus(string title) => new() { Lang = "rus", Title = title, Codec = "ac3", Channels = 6 };
+        Release S(string voice, int seeders, string hash, params Track[] tracks)
+        {
+            var r = R($"Тихая гавань (1 сезон: 1-8 серии из 8) / Quiet Harbor / 2023 / {voice} / WEB-DL (1080p)", 160, seeders, hash);
+            r.Tracks = tracks.ToList();
+            return r;
+        }
+        FakeTs Ts(params string[] dead)
+        {
+            var ts = new FakeTs();
+            foreach (string h in new[] { H1, H2, H3, H4 })
+                ts.T[h] = new FakeTorrent { Files = F(Enumerable.Range(1, 8).Select(i => ($"QH/Quiet.Harbor.S01E{i:00}.mkv", 1500L)).ToArray()), Dead = dead.Contains(h) };
+            return ts;
+        }
+        Want W(string studio, int ep = 1) => new() { Title = Show.Title, OriginalTitle = Show.OriginalTitle, Year = 2023, Serial = true, Season = 1, Episode = ep, Runtime = 50, Studio = studio };
+        async Task<View> For(Planner p, Job j, string studio, Func<View, bool> until)
+        {
+            var sw = Stopwatch.StartNew();
+            View v = null;
+            while (sw.ElapsedMilliseconds < 6000 && !until(v = p.Snapshot(j, 1, "", studio)))
+                await Task.Delay(30);
+            return v;
+        }
+        List<Release> Found() => new()
+        {
+            S("ПО (Сыендук)", 300, H1, Rus("")), S("ПМ (TVShows)", 60, H2, Rus("MVO (TVShows) AC3 384 kbps")), S("ПМ (LostFilm)", 40, H3, Rus("LostFilm")), S("ПМ (LostFilm)", 30, H4, Rus("LostFilm")),
+        };
+
+        var ts1 = Ts();
+        var p1 = new Planner(new FakeSearch { Results = Found() }, ts1, Fast);
+        var j1 = p1.Prepare("tv:s:1", W("LostFilm"), "", false);
+        var v = await For(p1, j1, "LostFilm", x => x.state == "ready");
+        Check("studio: the person's voice plays, not the popular one", v.pick?.hash == H3 && v.pick.voice == "LostFilm", v);
+        v = await For(p1, j1, "", x => x.state == "ready");
+        Check("studio: everyone else gets the popular one from the same job", v.pick?.hash == H1, v.pick);
+        v = p1.Snapshot(j1, 1, "", "Кубик в Кубе");
+        Check("studio: nobody has this voice → the best release, no waiting", v.state == "ready" && v.pick?.hash == H1, v);
+
+        var ts2 = Ts(H3);
+        var p2 = new Planner(new FakeSearch { Results = Found() }, ts2, Fast);
+        var j2 = p2.Prepare("tv:s:1", W(""), "", false);
+        await For(p2, j2, "", x => x.state == "ready");
+        p2.Prepare("tv:s:1", W("LostFilm"), "", false);
+        v = p2.Snapshot(j2, 1, "", "LostFilm");
+        Check("studio: while its release is checked the person waits and is told", v.state == "probe" && v.step == "Ищем озвучку: LostFilm", v);
+        v = await For(p2, j2, "LostFilm", x => x.state == "ready");
+        Check("studio: its first release is dead → the next one with this voice", v.pick?.hash == H4, v);
+
+        var ts3 = Ts(H3, H4);
+        var p3 = new Planner(new FakeSearch { Results = Found() }, ts3, Fast);
+        var j3 = p3.Prepare("tv:s:1", W("LostFilm"), "", false);
+        v = await For(p3, j3, "LostFilm", x => x.state == "ready");
+        Check("studio: none of its releases answers → the best one plays", v.pick?.hash == H1, v);
+
+        v = p3.Snapshot(j3, 1, "", "", H2);
+        Check("now: what plays, picked by hand: not in the menus, its tracks are named", v.now?.hash == H2 && v.now.audio?[0].who == "TVShows" && v.ladder.All(x => x.hash != H2) && p3.Snapshot(j3, 1, "", "", H1).now == null, v.now);
+
+        // the sound menu: at once, from what the search knows about the tracks, beside the quality menu
+        var ts4 = Ts();
+        var p4 = new Planner(new FakeSearch { Results = Found() }, ts4, new Options { SearchTimeout = 2, MetaTimeout = 2, PeerWait = 1, FFProbe = false });
+        var j4 = p4.Prepare("tv:s:1", W(""), "", true, true);
+        v = await Settle(p4, j4, 1, x => x.voices_done);
+        Check("voices: with no ffprobe at all the tracks come from the search", v.voices?.Count == 2 && v.voices.All(x => x.audio?.Count == 1) && v.pick.audio?.Count == 1, v);
+        Check("voices: each track says whose voice it is; a nameless one is the release's only voice",
+            v.pick.audio[0].who == "Сыендук" && string.Join(",", v.voices.Select(x => x.audio[0].who).OrderBy(x => x)) == "LostFilm,TVShows", new { v.pick, v.voices });
+        Check("voices: one release per voice", !(ts4.Added.Contains(H3) && ts4.Added.Contains(H4)), ts4.Added);
+
+        // a silent release does not hold the start
+        var slow = Ts();
+        slow.T[H1].MetaAfter = 1000;
+        var p5 = new Planner(new FakeSearch { Results = Found() }, slow, new Options { SearchTimeout = 2, MetaTimeout = 5, PeerWait = 1, NextAfter = 0.3 });
+        var sw5 = Stopwatch.StartNew();
+        var j5 = p5.Prepare("tv:s:1", W(""), "", false);
+        v = await Settle(p5, j5, 1);
+        Check("planner: a silent release: the next one is tried beside it", v.state == "ready" && v.pick?.hash is H2 or H3 && sw5.ElapsedMilliseconds < 2500, new { v, sw5.ElapsedMilliseconds });
+    }
+
     // ------------------------------------------------------------------ files
+
+    static string Voice(Release r) => Ranker.VoiceName(Ranker.Score(r, Facts.Parse(r), Film));
 
     static List<TFile> F(params (string path, long mb)[] files) => files.Select((f, i) => new TFile { Id = i + 1, Path = f.path, Size = f.mb * 1024 * 1024 }).ToList();
 
@@ -221,7 +339,7 @@ static class Program
         public readonly Dictionary<string, FakeTorrent> T = new();
         public readonly List<string> Added = new();
         public readonly List<(string hash, int id)> Probed = new();
-        public int Active, MaxActive;
+        public int Active, MaxActive, Reading, MaxReading, ReadMs;
         readonly object gate = new();
 
         public Task<string> Add(string magnet, string title, string poster, CancellationToken ct)
@@ -249,11 +367,18 @@ static class Program
             }
         }
 
-        public Task<Media> Probe(string hash, int fileId, CancellationToken ct)
+        public async Task<Media> Probe(string hash, int fileId, CancellationToken ct)
         {
             lock (gate)
+            {
                 Probed.Add((hash, fileId));
-            return Task.FromResult(new Media { Codec = "h264", Width = 1920, Height = 800, Audio = new() { new Track { Lang = "rus", Title = "Дубляж", Channels = 6 }, new Track { Lang = "eng", Title = "Original", Channels = 6 } } });
+                MaxReading = Math.Max(MaxReading, ++Reading);
+            }
+            if (ReadMs > 0)
+                await Task.Delay(ReadMs, ct);
+            lock (gate)
+                Reading--;
+            return (new Media { Codec = "h264", Width = 1920, Height = 800, Audio = new() { new Track { Lang = "rus", Title = "Дубляж", Channels = 6 }, new Track { Lang = "eng", Title = "Original", Channels = 6 } } });
         }
     }
 
@@ -398,6 +523,59 @@ static class Program
         var va = await Settle(p6, ja);
         var vb = await Settle(p6, jb, 1);
         Check("planner: one torrent checked at a time across cards", va.state == "ready" && vb.state == "ready" && ts6.MaxActive == 1, new { va.state, b = vb.state, ts6.MaxActive });
+
+        // every quality of two cards: the tracks are read from two torrents at a time, whoever asks
+        List<Release> All(string a, string b, string c) => new()
+        {
+            R("Северный свет / Northern Light (2024) WEB-DL 1080p | AVC | D", 80, 300, a),
+            R("Северный свет / Northern Light (2024) UHD BDRemux 2160p | HDR10 | HEVC | D", 600, 500, b),
+            R("Северный свет / Northern Light (2024) BDRip 720p | AVC | P", 30, 1000, c),
+        };
+        var ts10 = new FakeTs { ReadMs = 150 };
+        foreach (string h in new[] { H1, H2, H3, H4 })
+            ts10.T[h] = new FakeTorrent { Files = F(("NL/Northern.Light.2024.mkv", 8000)) };
+        var p10 = new Planner(new FakeSearch { Results = All(H1, H2, H3) }, ts10, new Options { SearchTimeout = 2, MetaTimeout = 2, PeerWait = 1 });
+        var j10 = p10.Prepare("movie:10", Film, "", true);
+        var j11 = p10.Prepare("movie:11", Film, "", true);
+        v = await Settle(p10, j10, 0, x => x.ladder_done);
+        var v11 = await Settle(p10, j11, 0, x => x.ladder_done);
+        Check("planner: the tracks of two files at a time, for all cards", ts10.MaxReading == 2 && ts10.Probed.Count >= 6 && v.ladder.Count == 3 && v11.ladder.Count == 3, new { ts10.MaxReading, ts10.Probed.Count, v.ladder });
+
+        // the sound menu was asked for at once and its releases answered before the first one: the qualities are all there
+        var s12 = new FakeSearch
+        {
+            Results = new()
+            {
+                R("Северный свет / Northern Light (2024) WEB-DL 1080p | AVC | Дубляж", 80, 900, H1),
+                R("Северный свет / Northern Light (2024) UHD BDRemux 2160p | HDR10 | HEVC | TVShows", 600, 200, H2),
+                R("Северный свет / Northern Light (2024) BDRip 720p | AVC | LostFilm", 30, 200, H3),
+            }
+        };
+        var ts12 = new FakeTs();
+        ts12.T[H1] = new FakeTorrent { Files = F(("NL/Northern.Light.2024.1080p.mkv", 8000)), MetaAfter = 3 };
+        ts12.T[H2] = new FakeTorrent { Files = F(("NL.2160p/Northern.Light.2024.2160p.mkv", 60000)) };
+        ts12.T[H3] = new FakeTorrent { Files = F(("NL.720p/Northern.Light.2024.720p.mkv", 3000)) };
+        var p12 = new Planner(s12, ts12, Fast);
+        var j12 = p12.Prepare("movie:12", Film, "", true, true);
+        v = await Settle(p12, j12, 0, x => x.ladder_done && x.voices_done);
+        Check("planner: a release checked for its voice does not take its quality out of the menu", v.ladder.Select(x => x.tier).OrderBy(x => x).SequenceEqual(new[] { "1080", "2160hdr", "720" }), v.ladder.Select(x => x.tier));
+
+        // a card that waits for its turn is not a silent release: its other releases do not join the queue
+        var ts13 = new FakeTs();
+        ts13.T[H4] = new FakeTorrent { Dead = true };
+        foreach (string h in new[] { H1, H2, H3 })
+            ts13.T[h] = new FakeTorrent { Files = F(("NL/Northern.Light.2024.mkv", 8000)) };
+        var o13 = Fast;
+        o13.Probes = 1;
+        o13.NextAfter = 0.2;
+        var p13 = new Planner(new MultiSearch(new FakeSearch { Results = All(H1, H2, H3) }, new FakeSearch { Results = new() { R("Тихая гавань (2023) WEB-DL 1080p | Сезон 1 | Серии 1-8 из 8", 80, 300, H4) } }), ts13, o13);
+        p13.Prepare("tv:13:1", Show, "", false);
+        await Task.Delay(300);
+        var j13 = p13.Prepare("movie:13", Film, "", false);
+        await Task.Delay(1000);
+        int queued = p13.Snapshot(j13, 0).checking;
+        v = await Settle(p13, j13);
+        Check("planner: waiting for a turn is not silence", queued == 1 && v.state == "ready" && ts13.Added.Count == 2, new { queued, v.state, ts13.Added });
 
         // the person chose 2160p HDR last time: once it streams it is the one to play
         var s8 = new FakeSearch

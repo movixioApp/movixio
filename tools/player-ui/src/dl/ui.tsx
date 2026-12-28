@@ -33,6 +33,9 @@ export const IcoPlay = () => (
 export const IcoTrash = () => (
   <svg className="mxd-ico" viewBox="0 0 24 24" {...S}><path d="M5 7h14M10 7V5h4v2M7 7l.8 12h8.4L17 7M10.5 10.5v5.5M13.5 10.5v5.5" /></svg>
 );
+export const IcoRetry = () => (
+  <svg className="mxd-ico" viewBox="0 0 24 24" {...S}><path d="M19 12a7 7 0 1 1-2.2-5.1M19 4.5v4h-4" /></svg>
+);
 export const IcoWifi = () => (
   <svg className="mxd-ico" viewBox="0 0 24 24" {...S}><path d="M3.5 9.5a12 12 0 0 1 17 0M6.5 12.7a7.6 7.6 0 0 1 11 0M9.5 15.8a3.3 3.3 0 0 1 5 0" /><circle cx="12" cy="18.6" r="0.7" fill="currentColor" /></svg>
 );
@@ -81,7 +84,6 @@ export function Ring({ value }: { value: number }) {
 let sheetHost: HTMLElement | null = null;
 let sheetRoot: Root | null = null;
 
-/** Show a sheet; it closes itself through `close`. Lampa's Back (remote, Android back) closes it too. */
 /** The element the remote is on now, to give the focus back to once a sheet or a select closes (Lampa's own toggle
  *  of the screen would put it on the first row). */
 export function rememberFocus(): () => void {
@@ -92,6 +94,16 @@ export function rememberFocus(): () => void {
   };
 }
 
+/** The remote in a sheet: what it comes to is brought into sight (a long sheet, a row of chips that goes on). */
+function walk(way: string) {
+  try {
+    (window as any).Navigator.move(way);
+    const el = sheetHost && sheetHost.querySelector('.selector.focus');
+    if (el) el.scrollIntoView({ block: 'nearest', inline: 'center' });
+  } catch (e) { /* no Navigator */ }
+}
+
+/** Show a sheet; it closes itself through `close`. Lampa's Back (remote, Android back) closes it too. */
 export function openSheet(render: (close: () => void) => ReactNode, onClosed?: () => void) {
   if (!sheetHost) {
     sheetHost = document.createElement('div');
@@ -120,8 +132,10 @@ export function openSheet(render: (close: () => void) => ReactNode, onClosed?: (
           Lampa.Controller.collectionFocus(false, el);
         }
       },
-      up: () => { try { (window as any).Navigator.move('up'); } catch (e) { /* none */ } },
-      down: () => { try { (window as any).Navigator.move('down'); } catch (e) { /* none */ } },
+      up: () => walk('up'),
+      down: () => walk('down'),
+      left: () => walk('left'),
+      right: () => walk('right'),
       back: close,
     });
   } catch (e) { /* no controller */ }

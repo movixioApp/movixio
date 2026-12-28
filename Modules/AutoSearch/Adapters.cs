@@ -150,8 +150,13 @@ sealed class JacRedSearch : ISearch
                     else if (type == "audio")
                     {
                         var tags = st.Obj("tags");
-                        r.AudioLangs.Add((tags.Str("language") ?? "").ToLowerInvariant());
-                        r.AudioTitles.Add(tags.Str("title") ?? "");
+                        r.Tracks.Add(new Track
+                        {
+                            Lang = (tags.Str("language") ?? "").ToLowerInvariant(),
+                            Title = tags.Str("title") ?? "",
+                            Codec = st.Str("codec_name") ?? "",
+                            Channels = (int)st.Num("channels")
+                        });
                     }
                 }
             list.Add(r);

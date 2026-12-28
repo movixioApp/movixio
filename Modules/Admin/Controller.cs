@@ -160,7 +160,7 @@ public class AdminController : Controller
     public async Task<ActionResult> ClearCache()
     {
         string id = (await Body())["id"]?.ToString();
-        if (id is not ("answers" or "images" or "sources" or "marks"))
+        if (id is not ("answers" or "images" or "sources" or "resume" or "marks"))
             return Data(new { ok = false }, 400);
         int removed = id == "marks" ? await Base.ClearMarks() : await Task.Run(() => Storage.Clear(id));
         return Data(new { ok = true, removed });

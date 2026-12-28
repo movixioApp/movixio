@@ -683,7 +683,7 @@
             });
             if (!startItem) startItem = list[0];
           } else {
-            startItem = { title: saved.title || movie.title, url: saved.url };
+            startItem = movie.name || movie.number_of_seasons ? _self.chainItem({ title: saved.title || movie.name, url: saved.url }) : { title: saved.title || movie.title, url: saved.url };
             // ALWAYS attach a timeline under our hash so Lampa seeks to the saved second and keeps tracking.
             if (hash) startItem.timeline = Lampa.Timeline.view(hash);
             list = [startItem];
@@ -698,6 +698,7 @@
           var playItem = {};
           for (var pk in startItem) playItem[pk] = startItem[pk];
           playItem.playlist = list;
+          playItem.mx_resume = true; // AutoSearch: the other qualities and voices are looked for while it plays
           playItem.card = movie; // the page of this title may not be open: the player asks the play data first
           Lampa.Player.play(playItem);
           Lampa.Player.playlist(list);

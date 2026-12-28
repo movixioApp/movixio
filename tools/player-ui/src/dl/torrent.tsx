@@ -1,5 +1,6 @@
-// Downloads from torrents, through the server's TorrServer (Lampac's /ts). Three ways in:
-//  * "Скачать" on the card: one sheet goes release → season → quality, the episodes listed like the reference's
+// Downloads from torrents, through the server's TorrServer (Lampac's /ts). "Скачать" on the card finds a release by
+// itself where there is auto-search (get.tsx). Here a person picks one. Three ways in:
+//  * "Скачать" on the card, or «Выбрать раздачу» in that sheet: one sheet goes release → season → quality, the episodes listed like the reference's
 //    seasons tab (still, number, date, size, a ⬇ each) under "Скачать сезон";
 //  * a ⬇ on every release in Lampa's torrent list: the same sheet, from that release on;
 //  * a ⬇ on every video of an opened release, and "Скачать N сезон" rows on top of its files.
@@ -25,6 +26,7 @@ import {
   askLogin, bytes, dateText, episodesText, estimate, groupOf, heightOf, isTv, keyOf, noty, qualityNote, qualityTitle,
   timelineHash, titleOf, tmdbImage,
 } from './util';
+import { keepTrack } from './voice';
 import { appleMobile, standalone } from './web/pwa';
 
 declare const Lampa: any;
@@ -39,12 +41,12 @@ export function fileDownloads(): boolean {
 }
 
 /** This page downloads that way: there is no engine of ours behind the buttons (index.ts). */
-function byFile(): boolean {
+export function byFile(): boolean {
   return !hasNative() && !!W.MovixioFiles;
 }
 
 /** There is something to download with. */
-function canOffer(): boolean {
+export function canOffer(): boolean {
   return hasNative() || byFile();
 }
 
@@ -68,7 +70,7 @@ export interface Release {
   ffprobe?: any[] | null;
 }
 
-interface TFile {
+export interface TFile {
   id: number;
   path: string;
   name: string;
@@ -84,7 +86,7 @@ interface Track {
   def: boolean;
 }
 
-interface Torrent {
+export interface Torrent {
   hash: string;
   link: string;     // what the stream links give TorrServer: the magnet when known, else the hash
   title: string;
@@ -95,6 +97,7 @@ interface Torrent {
   videos: TFile[];
   subs: TFile[];
   audio: Track[];
+  voice?: string;   // the voice it is taken for, by its studio's name (get.tsx); else the track's own name is said
 }
 
 /** info hash → the magnet (or .torrent link) Lampa or the sheet opened the release with. */
@@ -118,7 +121,7 @@ function tsUrl(): string {
 }
 
 /** The server fetches the file itself: only the TorrServer of this site (its /ts) is within its reach. */
-function tsHere(): boolean {
+export function tsHere(): boolean {
   const u = tsUrl();
   if (!u) return false;
   try { return new URL(u, location.href).host === location.host; } catch (e) { return false; }
@@ -224,7 +227,7 @@ function filesOf(hash: string, gone: () => boolean): Promise<any[]> {
   });
 }
 
-function serialCard(card: any): boolean {
+export function serialCard(card: any): boolean {
   return !!(card && (card.number_of_seasons || card.name || card.original_name));
 }
 
@@ -258,7 +261,7 @@ function tracksOf(ff: any[] | null | undefined): Track[] {
 }
 
 /** The track the server takes when it is not told (abr.build_meta): Russian default, Russian, default, the first. */
-function defaultTrack(tracks: Track[]): number {
+export function defaultTrack(tracks: Track[]): number {
   const ru = tracks.filter((t) => /^ru/.test(t.lang));
   const t = ru.find((x) => x.def) || ru[0] || tracks.find((x) => x.def) || tracks[0];
   return t ? t.ord : -1;
@@ -281,7 +284,7 @@ function codecOf(title: string, ff: any[] | null | undefined): string {
 }
 
 /** This browser has no decoder for it. */
-function unplayable(codec: string): boolean {
+export function unplayable(codec: string): boolean {
   const type: Record<string, string> = {
     hevc: 'video/mp4; codecs="hvc1.2.4.L153.B0"', av1: 'video/mp4; codecs="av01.0.12M.10"', mpeg4: 'video/mp4; codecs="mp4v.20.240"',
   };
@@ -291,6 +294,7 @@ function unplayable(codec: string): boolean {
 
 function makeTorrent(card: any, o: {
   hash: string; link: string; title?: string; tracker?: string; height?: number; hdr?: string; ffprobe?: any[] | null; stats: any[];
+  episodes?: number[][] | null; // [season, episode, file id] when they are known better than by the files' names
 }): Torrent {
   const files = o.stats.map((f: any) => ({ id: +f.id, path: String(f.path || ''), length: +f.length || 0 }));
   const vids: any[] = files.filter((f) => VIDEO.indexOf(ext(f.path)) >= 0).map((f) => ({ ...f }));
@@ -305,6 +309,8 @@ function makeTorrent(card: any, o: {
       season = +info.season || 0;
       episode = +info.episode || 0;
     } catch (e) { /* not an episode */ }
+    const known = o.episodes && o.episodes.find((x) => x[2] === f.id);
+    if (known) [season, episode] = known;
     return { id: f.id, path: f.path, name: f.path_human || baseName(f.path).replace(/\.[^.]+$/, ''), length: f.length, season, episode };
   });
   videos.sort((a, b) => natural(a.path, b.path));
@@ -486,7 +492,7 @@ function buildItem(card: any, t: Torrent, f: TFile, quality: Quality, audio: num
     name: tv ? (ep && ep.name) || T('Серия {n}', { n: episode || 0 }) : undefined,
     season,
     episode,
-    voice: track ? track.name : undefined,
+    voice: t.voice || (track ? track.name : undefined),
     balanser: T('Торрент') + (t.tracker ? ' · ' + t.tracker : ''),
     hash: timelineHash(card, season, episode),
     still: tv ? tmdbImage(ep && ep.still_path, 'w500') : tmdbImage(card.backdrop_path, 'w780'),
@@ -520,8 +526,9 @@ function saveFile(card: any, t: Torrent, f: TFile) {
   noty(T('Файл сохраняется в загрузки браузера'));
 }
 
-/** Download these files of a release (an episode, a film, or a season). quality null: the remembered one, or ask. */
-async function startDownload(card: any, t: Torrent, files: TFile[], quality: Quality | null, audio: number): Promise<boolean> {
+/** Download these files of a release (an episode, a film, or a season). quality null: the remembered one, or ask. gone: it
+ *  was cancelled while the season and the pictures were asked for. */
+export async function startDownload(card: any, t: Torrent, files: TFile[], quality: Quality | null, audio: number, quiet?: boolean, gone?: () => boolean): Promise<boolean> {
   if (byFile()) {
     if (!tsHere()) noty(T('Скачать можно только раздачу с TorrServer этого сервера'));
     else if (files[0]) saveFile(card, t, files[0]);
@@ -547,11 +554,13 @@ async function startDownload(card: any, t: Torrent, files: TFile[], quality: Qua
   }
   const items = files.map((f) => buildItem(card, t, f, q!, audio, epMeta(sdata, f)));
   const group = await groupMeta(card, season, sdata);
+  if (gone && gone()) return false;
   if (!addItems(items, group)) {
     noty(T('Не удалось начать загрузку'));
     return false;
   }
-  noty(files.length > 1 ? T('Загрузка началась: {what}', { what: episodesText(files.length) }) : T('Загрузка началась'));
+  keepTrack(items, t.audio.length);
+  if (!quiet) noty(files.length > 1 ? T('Загрузка началась: {what}', { what: episodesText(files.length) }) : T('Загрузка началась'));
   return true;
 }
 
@@ -580,6 +589,20 @@ type Step =
   | { at: 'error'; text: string; retry: Step };
 
 type Found = { list: Release[] } | { error: string } | null;
+
+/** Opens a release in TorrServer and lists its files. */
+export async function openRelease(card: any, o: {
+  rel: Release; height: number; hdr: string; ffprobe?: any[] | null; episodes?: number[][] | null;
+}, gone: () => boolean): Promise<Torrent> {
+  const hash = await addTorrent(o.rel, card);
+  const link = linkOf(o.rel);
+  remember(hash, /^magnet:/i.test(link) || /^https?:/i.test(link) ? link : '');
+  const stats = await filesOf(hash, gone);
+  return makeTorrent(card, {
+    hash, link: links.get(hash) || hash, title: unhtml(o.rel.Title), tracker: o.rel.Tracker, height: o.height, hdr: o.hdr,
+    ffprobe: o.ffprobe, stats, episodes: o.episodes,
+  });
+}
 
 /** Lampa's remote walks the sheet's buttons: they change with every step. */
 function refocus() {
@@ -721,7 +744,7 @@ function SearchView({ card, found, filter, setFilter, onPick, onRetry, online, o
   );
 }
 
-function QualityPick({ quality, onPick, sec, height, size }: {
+export function QualityPick({ quality, onPick, sec, height, size }: {
   quality: Quality; onPick(q: Quality): void; sec: number; height: number; size: number;
 }) {
   const list = qualities();
@@ -1015,16 +1038,8 @@ function Flow({ card, start, close, online }: { card: any; start?: Release; clos
     const rel = step.rel;
     (async () => {
       try {
-        const hash = await addTorrent(rel, card);
-        const link = linkOf(rel);
-        remember(hash, /^magnet:/i.test(link) || /^https?:/i.test(link) ? link : '');
-        const stats = await filesOf(hash, () => gone);
-        if (gone) return;
-        const t = makeTorrent(card, {
-          hash, link: links.get(hash) || hash, title: unhtml(rel.Title), tracker: rel.Tracker, height: relHeight(rel), hdr: relHdr(rel),
-          ffprobe: rel.ffprobe, stats,
-        });
-        setStep({ at: 'files', t, rel });
+        const t = await openRelease(card, { rel, height: relHeight(rel), hdr: relHdr(rel), ffprobe: rel.ffprobe }, () => gone);
+        if (!gone) setStep({ at: 'files', t, rel });
       } catch (e: any) {
         if (!gone) setStep({ at: 'error', text: (e && e.message) || T('Не удалось открыть раздачу'), retry: { at: 'connect', rel } });
       }
@@ -1070,17 +1085,22 @@ function Flow({ card, start, close, online }: { card: any; start?: Release; clos
   );
 }
 
-/** The sheet: from the card (search first) or from one release of Lampa's list. */
-export function openTorrentSheet(card: any, rel?: Release) {
-  if (!card) return;
+/** Downloads are for accounts and from this site's TorrServer: said when it is not so. */
+export function mayDownload(): boolean {
   if (!byFile() && !authToken()) {
     askLogin();
-    return;
+    return false;
   }
   if (!tsHere()) {
     noty(T('Скачать можно только раздачу с TorrServer этого сервера: проверьте адрес TorrServer в настройках'));
-    return;
+    return false;
   }
+  return true;
+}
+
+/** The sheet: from the card (search first) or from one release of Lampa's list. */
+export function openTorrentSheet(card: any, rel?: Release) {
+  if (!card || !mayDownload()) return;
   const online = !rel && !byFile() && canEncode() && hasOnlineButton(); // online sources: only where there is a quality to pick
   openSheet((close) => <Flow card={card} start={rel} close={close} online={online} />);
 }
@@ -1112,12 +1132,19 @@ function openOnline() {
   if (b && b.length) b.trigger('hover:enter');
 }
 
+/** «Скачать» on a card: get.tsx's sheet, where a release is found for the person; false: nothing to find it with. */
+let quick: (card: any) => boolean = () => false;
+
+export function onCardDownload(fn: (card: any) => boolean) {
+  quick = fn;
+}
+
 function addCardButton(render: any, card: any) {
   if (!render || !render.find || !card || !card.id) return;
   const box = render.find('.full-start-new__buttons');
   if (!box.length || box.find('.button--mx-dl').length) return;
   const btn = $('<div class="full-start__button selector button--mx-dl">' + ICON_DL + '<span>' + T('Скачать') + '</span></div>');
-  btn.on('hover:enter', () => openTorrentSheet(card));
+  btn.on('hover:enter', () => { if (!quick(card)) openTorrentSheet(card); });
   const play = box.find('.button--play');
   const other = box.find('.button--mx-other'); // movixio-ui's «Другие источники» stays next to «Смотреть»
   if (other.length) other.after(btn);

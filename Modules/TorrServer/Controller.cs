@@ -11,6 +11,7 @@ using System;
 using System.Buffers;
 using System.Collections.Frozen;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -24,7 +25,7 @@ namespace TorrServer;
 public class TorrServerController : BaseController
 {
     #region HttpClient
-    private static readonly HttpClient httpClient = new HttpClient(new SocketsHttpHandler
+    internal static readonly HttpClient httpClient = new HttpClient(new SocketsHttpHandler
     {
         // HttpClient drops the Authorization header on redirect, so TorrServer answers 401.
         // Redirects are passed to the client instead, see CopyProxyHttpResponse.
@@ -55,6 +56,7 @@ public class TorrServerController : BaseController
             .Replace("{token}", token ?? string.Empty)
             .Replace("{tshost}", Regex.Replace(host, "^https?://", ""))
             .Replace("{defaultPasswd}", ModInit.conf.defaultPasswd)
+            .Replace("{resume}", Resume.On ? "true" : "false")
             .Replace("{accsdb}", CoreInit.conf.accsdb.enable ? "true" : "false");
 
         return ContentTo(plugins, "application/javascript; charset=utf-8");
@@ -199,6 +201,142 @@ public class TorrServerController : BaseController
         string path = HttpContext.Request.Path.Value;
         return path == "/ts/echo" || path == "/ts/gst/echo" || path == "/ts/site.webmanifest"
             ? TorAPI() : Index();
+    }
+    #endregion
+
+    #region resume
+    /// <summary>ts.js says where the viewer is, see Resume.cs.</summary>
+    [AllowAnonymous]
+    [HttpGet, Route("ts/resume")]
+    public ActionResult ResumeReport(string link, int index, double time, double duration, string card, int next = -1, bool stop = false)
+    {
+        Response.Headers.CacheControl = "no-store";
+        if (CoreInit.conf.accsdb.enable && !requestInfo.IsLocalRequest && MediaAccess.User(HttpContext) == null)
+            return Unauthorized();
+
+        if (link?.Length == 40)
+            Resume.Report(requestInfo.user_uid ?? requestInfo.IP, card, link, index, time, duration, next, stop);
+        return Ok();
+    }
+
+    /// <summary>The source of one recording: ffmpeg reads the file through here.</summary>
+    [AllowAnonymous]
+    [HttpGet, Route("ts/resume/source/{ticket}")]
+    public async Task ResumeSource(string ticket)
+    {
+        var recording = Resume.Source(ticket);
+        if (recording == null)
+        {
+            Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        using var gone = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted, recording.stop.Token);
+        var ask = Request.GetTypedHeaders().Range?.Ranges is { Count: 1 } ranges ? ranges.First() : null;
+        long from = ask?.From ?? 0;
+        using var answer = await Resume.Rest(recording.entry.hash, new Uri(httpClient.BaseAddress, recording.uri), from, ask?.To, gone.Token).ConfigureAwait(false);
+        if (answer == null)
+        {
+            Response.StatusCode = StatusCodes.Status504GatewayTimeout;
+            return;
+        }
+
+        recording.entry.size = answer.Content.Headers.ContentRange.Length ?? 0;
+        recording.entry.type = answer.Content.Headers.ContentType?.ToString();
+        Response.StatusCode = StatusCodes.Status206PartialContent;
+        Response.ContentType = recording.entry.type;
+        Response.ContentLength = answer.Content.Headers.ContentLength;
+        Response.Headers.AcceptRanges = "bytes";
+        Response.Headers.ContentRange = answer.Content.Headers.ContentRange.ToString();
+
+        await using var body = await answer.Content.ReadAsStreamAsync(gone.Token).ConfigureAwait(false);
+        using var nbuf = new BufferPool();
+        for (int read; (read = await body.ReadAsync(nbuf.Memory, gone.Token).ConfigureAwait(false)) > 0; from += read)
+        {
+            // enough is saved: the file ends here for ffmpeg
+            if (!recording.Save(from, nbuf.Memory.Span[..read]))
+            {
+                HttpContext.Abort();
+                return;
+            }
+            await Response.Body.WriteAsync(nbuf.Memory[..read], gone.Token).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>A stream that starts in what is saved: from the disk, then on from TorrServer, which is asked for the
+    /// rest at once and finds its peers meanwhile.</summary>
+    async Task<bool> FromDisk(string hash, int index, Uri uri, AccsUser user)
+    {
+        var ranges = Request.GetTypedHeaders().Range?.Ranges;
+        var ask = ranges?.FirstOrDefault();
+        if (ranges?.Count > 1 || (ask != null && ask.From == null))
+            return false;
+
+        long from = ask?.From ?? 0;
+        var saved = Resume.Find(hash, index, from);
+        if (saved == null)
+            return false;
+
+        long to = Math.Min(ask?.To ?? long.MaxValue, saved.size - 1), have = Math.Min(saved.RunEnd(from), to);
+        FileStream file;
+        try { file = Resume.Open(saved); }
+        catch (IOException) { return false; }   // deleted this very moment
+
+        await using (file)
+        {
+            var gone = HttpContext.RequestAborted;
+            Response.StatusCode = ask == null ? StatusCodes.Status200OK : StatusCodes.Status206PartialContent;
+            Response.ContentType = saved.type;
+            Response.ContentLength = to - from + 1;
+            Response.Headers.AcceptRanges = "bytes";
+            if (ask != null)
+                Response.Headers.ContentRange = $"bytes {from}-{to}/{saved.size}";
+            if (user != null)
+                Response.Headers.CacheControl = "private, no-store";
+            if (HttpMethods.IsHead(Request.Method))
+                return true;
+
+            // the player is starting: the release goes to TorrServer now. The head and the index of the file are
+            // short and the player leaves them soon, what follows them is not asked for until it reads that far
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(gone);
+            _ = Releases.Ensure(hash, httpClient, CancellationToken.None);
+            Task<HttpResponseMessage> rest = have < to && have - from > 16 << 20 ? Resume.Rest(hash, uri, have + 1, to, stop.Token) : null;
+            try
+            {
+                using var nbuf = new BufferPool();
+                while (from <= have)
+                {
+                    var part = saved.At(from);
+                    file.Position = part.at + from - part.from;
+                    int read = await file.ReadAsync(nbuf.Memory[..(int)Math.Min(nbuf.Memory.Length, Math.Min(part.to, have) - from + 1)], gone).ConfigureAwait(false);
+                    if (read == 0)
+                        break;
+                    await Response.Body.WriteAsync(nbuf.Memory[..read], gone).ConfigureAwait(false);
+                    from += read;
+                }
+
+                if (from <= to)
+                {
+                    rest ??= Resume.Rest(hash, uri, from, to, stop.Token);
+                    var answer = from == have + 1 ? await rest.ConfigureAwait(false) : null;
+                    if (answer == null)
+                    {
+                        HttpContext.Abort();   // the player asks again from here
+                        return true;
+                    }
+
+                    await using var body = await answer.Content.ReadAsStreamAsync(gone).ConfigureAwait(false);
+                    for (int read; (read = await body.ReadAsync(nbuf.Memory, gone).ConfigureAwait(false)) > 0;)
+                        await Response.Body.WriteAsync(nbuf.Memory[..read], gone).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                stop.Cancel();
+                rest?.ContinueWith(static t => t.Result?.Dispose(), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+            }
+        }
+        return true;
     }
     #endregion
 
@@ -376,7 +514,27 @@ public class TorrServerController : BaseController
             #endregion
         }
 
-        var response = await Forward(new Uri(servUri), absPath).ConfigureAwait(false);
+        if (Resume.On && absPath.StartsWith("/stream", StringComparison.OrdinalIgnoreCase) && Request.Query.ContainsKey("play")
+            && !Request.Query.ContainsKey("preload") && !HttpMethods.IsPost(Request.Method)
+            && int.TryParse(Request.Query["index"], out int index) && Releases.HashOf(absPath, Request.Query["link"].ToString()) is { } hash)
+        {
+            Resume.Streamed(hash, index);
+            if (await FromDisk(hash, index, new Uri(servUri), user).ConfigureAwait(false))
+                return;
+        }
+
+        // every /ffp is an ffprobe that reads the torrent: a few at a time, the rest wait for their turn (auto-search,
+        // which asks from this very server, has a limit of its own)
+        bool probe = !requestInfo.IsLocalRequest && absPath.StartsWith("/ffp/", StringComparison.OrdinalIgnoreCase);
+        if (probe)
+            await probes.WaitAsync(HttpContext.RequestAborted).ConfigureAwait(false);
+        HttpResponseMessage response;
+        try { response = await Forward(new Uri(servUri), absPath).ConfigureAwait(false); }
+        finally
+        {
+            if (probe)
+                probes.Release();
+        }
         if (response == null)
             return;
 
@@ -394,6 +552,8 @@ public class TorrServerController : BaseController
     }
     #endregion
 
+
+    static readonly SemaphoreSlim probes = new(4);
 
     #region Forward
     /// <summary>

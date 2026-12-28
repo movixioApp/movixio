@@ -22,9 +22,9 @@ public class AutoConf : ModuleBaseConf
     /// <summary>Seconds after the file list for someone to stream from.</summary>
     public int peer_wait { get; set; } = 4;
     /// <summary>Releases tried for the first stream.</summary>
-    public int first_tries { get; set; } = 3;
-    /// <summary>Torrents checked at a time, all cards together.</summary>
-    public int probes { get; set; } = 2;
+    public int first_tries { get; set; } = 4;
+    /// <summary>Torrents checked at a time, all cards together (and as many again for the first streams).</summary>
+    public int probes { get; set; } = 4;
     /// <summary>ffprobe the quality menu's streams (TorrServer reads a few MB of each).</summary>
     public bool ffprobe { get; set; } = true;
     /// <summary>Minutes a found stream is kept; «nothing found» is kept empty_ttl minutes.</summary>

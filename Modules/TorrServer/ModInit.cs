@@ -106,6 +106,8 @@ public class ModInit : IModuleLoaded
             out Version targetVersion
         );
 
+        Resume.Start();
+
         File.WriteAllText(Path.Combine(homedir, "accs.db"), $"{{\"ts\":\"{tspass}\"}}");
 
         ThreadPool.QueueUserWorkItem(async _ =>
@@ -232,6 +234,8 @@ public class ModInit : IModuleLoaded
                     tsprocess.StartInfo.RedirectStandardOutput = true;
                     tsprocess.StartInfo.RedirectStandardError = true;
                     tsprocess.StartInfo.FileName = tspath;
+                    // the tracks of a file (/ffp) are read by ffprobe, and TorrServer looks for it in PATH: ours lies in data
+                    tsprocess.StartInfo.Environment["PATH"] = Path.GetFullPath("data") + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
                     var arguments = tsprocess.StartInfo.ArgumentList;
                     arguments.Add("--httpauth");
                     arguments.Add("-p");
@@ -277,6 +281,7 @@ public class ModInit : IModuleLoaded
         try
         {
             IsShutdown = true;
+            Resume.Stop();
             tsprocess?.Kill(true);
         }
         catch (System.Exception ex)
@@ -296,6 +301,7 @@ public class ModInit : IModuleLoaded
             releases = "MatriX.153",
             defaultPasswd = "ts",
             checkfile = true,
+            resume = new ResumeConf(),
             limit_map = new List<WafLimitRootMap>()
             {
                 new("^/ts/", new WafLimitMap { limit = 50, second = 1 })

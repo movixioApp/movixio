@@ -35,14 +35,15 @@ export type Values = {
   telegram: boolean; telegramToken: Hidden; telegramProxy: string; requireLogin: boolean;
   adult: boolean; respectBlocked: boolean; transcoding: boolean; diagnostics: boolean;
   cacheCatalog: number; cacheLists: number; cacheImages: number; cacheImagesMax: number; warm: string;
+  resumeSpace: number; resumeDays: number;
   marks: boolean; marksRefresh: number; marksEmpty: number; keepPositions: number; keepStatistics: number;
 };
 export type SettingsState = {
   values: Values; bot: string | null; port: number; restart: boolean;
-  can: { transcoding: boolean; telegram: boolean; diagnostics: boolean; adult: boolean; images: boolean; marks: boolean };
+  can: { transcoding: boolean; telegram: boolean; diagnostics: boolean; adult: boolean; images: boolean; marks: boolean; resume: boolean };
 };
 export type Cache = {
-  parts: { id: 'answers' | 'images' | 'sources' | 'other'; bytes: number; files: number }[];
+  parts: { id: 'answers' | 'images' | 'sources' | 'resume' | 'other'; bytes: number; files: number }[];
   hits: { answers: number | null; images: number | null };
   disk: { free: number; total: number };
   database: {

@@ -10,7 +10,7 @@ SH="$ROOT/install.sh"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
 
-PARTS=(terms server plain panel service again remove tmdb telegram transcode cards nvidia small keys system)
+PARTS=(terms server plain panel service again remove tmdb telegram transcode cards nvidia small keys resume system)
 if [ $# = 0 ]; then
   for p in "${PARTS[@]}"; do bash "$0" "$p" > "$T/$p.log" 2>&1 & done
   wait
@@ -165,7 +165,7 @@ part_server() {
 
 part_plain() {
   echo "— обычная установка: общий ключ, без входа"
-  new; run "да|нет|1|1|нет|1|$PORT"
+  new; run "да|нет|1|1|нет|1|$PORT|"
   check "готово" code 0
   check "адрес выведен" has ":$PORT"
   check "настройки: верный JSON, без входа" conf UserAccount.telegram.enable false
@@ -195,7 +195,7 @@ part_plain() {
 part_panel() {
   echo "— панель управления: адрес и пароль"
   local first second
-  new; run "да|нет|1|1|нет|1|$PORT"
+  new; run "да|нет|1|1|нет|1|$PORT|"
   first="$(cat "$MOVIXIO_DIR/config/passwd")"
   check "адрес панели показан" has ":$PORT/admin"
   check "пароль: 5 групп по 4, без похожих букв" grep -Eq '^([a-hjkmnp-z2-9]{4}-){4}[a-hjkmnp-z2-9]{4}$' "$MOVIXIO_DIR/config/passwd"
@@ -229,7 +229,7 @@ part_service() {
   local ask log
   state() { grep -qF -- "$1" "$MOVIXIO_DIR/control/state/state.json"; }
   once() { [ "$(grep -cF -- "$1" "$MOVIXIO_DIR/docker-compose.yaml")" = 1 ]; }
-  new; mkdir "$SYSTEMD_RUN"; run "да|нет|1|1|нет|1|$PORT"
+  new; mkdir "$SYSTEMD_RUN"; run "да|нет|1|1|нет|1|$PORT|"
   ask="$MOVIXIO_DIR/control/ask/request"; log="$MOVIXIO_DIR/control/state/update.log"
   check "готово" code 0
   check "служба ждёт записку" grep -qx "PathExists=$ask" "$UNITDIR/movixio-control.path"
@@ -273,7 +273,7 @@ part_service() {
   check "удаление: службы больше нет" test -z "$(ls "$UNITDIR")"
   run "УДАЛИТЬ" --uninstall --purge
   check "--purge: папки больше нет" test ! -e "$MOVIXIO_DIR"
-  new; mkdir "$SYSTEMD_RUN"; STUB_SYSTEMCTL=1 run "да|нет|1|1|нет|1|$PORT"
+  new; mkdir "$SYSTEMD_RUN"; STUB_SYSTEMCTL=1 run "да|нет|1|1|нет|1|$PORT|"
   check "служба не запустилась: установка проходит" code 0
   check "служба не запустилась: панель о ней не знает" hasnt "MOVIXIO_CONTROL" "$MOVIXIO_DIR/docker-compose.yaml"
   check "служба не запустилась: следов нет" test -z "$(ls "$UNITDIR")"
@@ -281,13 +281,13 @@ part_service() {
 
 part_again() {
   echo "— повторный запуск и настройка заново"
-  new; run "да|нет|1|1|нет|1|$PORT"
+  new; run "да|нет|1|1|нет|1|$PORT|"
   PASSWORD="$(sed -n 's/^POSTGRES_PASSWORD=//p' "$MOVIXIO_DIR/.env")"
   : > "$STUB_LOG"; cp "$MOVIXIO_DIR/config/init.conf" "$T/before"
   run ""
   check "повторный запуск обновляет" has "выполняется обновление"
   check "настройки не изменились" cmp "$T/before" "$MOVIXIO_DIR/config/init.conf"
-  run "да|да|1|3|нет|1|$((PORT + 1))" --reconfigure
+  run "да|да|1|3|нет|1|$((PORT + 1))|" --reconfigure
   check "настройка заново" code 0
   check "пароль базы прежний" grep -q "$PASSWORD" "$MOVIXIO_DIR/.env"
   check "порт новый" grep -q "MOVIXIO_PORT=$((PORT + 1))" "$MOVIXIO_DIR/.env"
@@ -295,9 +295,9 @@ part_again() {
   check "отчёты включены" conf Diagnostics.enable true
   check "номер установки создан" bash -c "grep -Eq '\"install_id\": \"[0-9a-f-]{36}\"' '$MOVIXIO_DIR/config/init.conf'"
   check "постеры cub.black" conf tmdb.imghost imagetmdb.cub.black
-  STUB_DISK=4700 STUB_IMAGE=same run "да|нет|1|1|нет|1|$((PORT + 1))" --reconfigure
+  STUB_DISK=4700 STUB_IMAGE=same run "да|нет|1|1|нет|1|$((PORT + 1))|" --reconfigure
   check "образы уже скачаны: 8 ГБ не нужны" code 0
-  STUB_DISK=4700 run "да|нет|1|1|нет|1|$((PORT + 1))" --reconfigure
+  STUB_DISK=4700 run "да|нет|1|1|нет|1|$((PORT + 1))|" --reconfigure
   check "образов нет: места мало" has "Нужно не меньше 8 ГБ"
   : > "$STUB_LOG"; STUB_IMAGE=same run "" --update
   check "версия та же: образ не трогаем" hasnt "image rm" "$STUB_LOG"
@@ -321,7 +321,7 @@ part_again() {
 
 part_remove() {
   echo "— удаление"
-  new; run "да|нет|1|1|нет|1|$PORT"
+  new; run "да|нет|1|1|нет|1|$PORT|"
   PASSWORD="$(sed -n 's/^POSTGRES_PASSWORD=//p' "$MOVIXIO_DIR/.env")"
   run "нет" --uninstall
   check "отказ от удаления" has "Ничего не удалено"
@@ -335,7 +335,7 @@ part_remove() {
 
 part_tmdb() {
   echo "— свой ключ TMDB и свой адрес постеров"
-  new; run "да|нет|2|короткий|$KEY|4|мусор|https://images.example.com/|нет|1|$PORT"
+  new; run "да|нет|2|короткий|$KEY|4|мусор|https://images.example.com/|нет|1|$PORT|"
   check "готово" code 0
   check "ключ записан" conf tmdb.api_key "$KEY"
   check "свой адрес" conf imgproxy.fallback https://images.example.com
@@ -343,43 +343,43 @@ part_tmdb() {
   check "ключа нет на экране" hasnt "$KEY" "$T/out"
   new; run "да|нет|2|ffffffffffffffffffffffffffffffff"
   check "чужой ключ не принят" has "TMDB не принял ключ"
-  new; export STUB_TMDB=000 STUB_IMG=000; run "да|нет|2|$KEY|нет||нет|1|$PORT"; unset STUB_TMDB STUB_IMG
+  new; export STUB_TMDB=000 STUB_IMG=000; run "да|нет|2|$KEY|нет||нет|1|$PORT|"; unset STUB_TMDB STUB_IMG
   check "TMDB закрыт: зеркало" conf tmdb.apihost apitmdb.cub.black
   check "TMDB закрыт: ключ зеркалу без согласия не уходит" conf tmdb.api_key ""
   check "TMDB закрыт: предложено зеркало постеров" conf tmdb.imghost imagetmdb.com
-  new; export STUB_CUT=1; run "да|нет|1|2|нет|1|$PORT"
+  new; export STUB_CUT=1; run "да|нет|1|2|нет|1|$PORT|"
   check "обрыв виден до выбора" has "2) imagetmdb.com: зеркало (отсюда большие картинки обрываются)"
   check "обрыв: выбор человека сохранён" conf tmdb.imghost imagetmdb.com
   check "обрыв: сказано, что работает" has "Отсюда хорошо открывается image.tmdb.org"
   new; MOVIXIO_IMAGES=imagetmdb auto --port $PORT
   check "обрыв без вопросов: сказано, что работает" has "MOVIXIO_IMAGES=tmdb"
-  new; export STUB_IMG=000; run "да|нет|1||нет|1|$PORT"; unset STUB_CUT STUB_IMG
+  new; export STUB_IMG=000; run "да|нет|1||нет|1|$PORT|"; unset STUB_CUT STUB_IMG
   check "официальный закрыт, зеркало обрывает: предложено третье" conf tmdb.imghost imagetmdb.cub.black
 }
 
 part_telegram() {
   echo "— вход через Telegram"
-  new; run "да|нет|1|1|нет|2|мусор|$TOKEN|да|$PORT"
+  new; run "да|нет|1|1|нет|2|мусор|$TOKEN|да|$PORT|"
   check "готово" code 0
   check "бот включён" conf UserAccount.telegram.bot TestBot
   check "вход обязателен" conf UserAccount.require_login true
   check "прокси не нужен" conf UserAccount.telegram.proxy ""
   check "токена нет в командах" hasnt "$TOKEN" "$STUB_LOG"
   check "токена нет на экране" hasnt "$TOKEN" "$T/out"
-  new; export STUB_TG=000; run "да|нет|1|1|нет|2|socks5://user:pass@1.2.3.4:1|socks5://1.2.3.4:9999|socks5://127.0.0.1:1080|$TOKEN|нет|$PORT"
+  new; export STUB_TG=000; run "да|нет|1|1|нет|2|socks5://user:pass@1.2.3.4:1|socks5://1.2.3.4:9999|socks5://127.0.0.1:1080|$TOKEN|нет|$PORT|"
   check "через прокси: готово" code 0
   check "прокси с точки зрения контейнера" conf UserAccount.telegram.proxy socks5://host.docker.internal:1080
   check "вход не обязателен" conf UserAccount.require_login false
-  new; run "да|нет|1|1|нет|2||$PORT"; unset STUB_TG
+  new; run "да|нет|1|1|нет|2||$PORT|"; unset STUB_TG
   check "нет прокси: продолжаем без входа" conf UserAccount.telegram.enable false
 }
 
 part_transcode() {
   echo "— перекодирование видео"
-  new; run "да|нет|1|1||1|$PORT"
+  new; run "да|нет|1|1||1|$PORT|"
   check "без видеокарты по умолчанию выключено" conf Abr.enable false
   check "без видеокарты: предупреждение о процессоре" has "Работать будет процессор"
-  new; run "да|нет|1|1|да|1|$PORT"
+  new; run "да|нет|1|1|да|1|$PORT|"
   check "процессор: готово" code 0
   check "процессор: модуль включён" conf Abr.enable true
   check "процессор: плагин подключён" grep -q "{localhost}/abr/abr.js" "$MOVIXIO_DIR/config/init.conf"
@@ -389,7 +389,7 @@ part_transcode() {
   check "образ записан" grep -q "^MOVIXIO_ABR_IMAGE=.*-abr:alpha" "$MOVIXIO_DIR/.env"
   check "папка кэша" test -d "$MOVIXIO_DIR/data/abr"
 
-  new; card renderD128 amdgpu; STUB_ABR="ok gpu" run "да|нет|1|1||1|$PORT"
+  new; card renderD128 amdgpu; STUB_ABR="ok gpu" run "да|нет|1|1||1|$PORT|"
   check "AMD: найдена, по умолчанию включено" conf Abr.enable true
   check "AMD: передана контейнеру" in_compose "- \"$DEVFS/dri/renderD128:$DEVFS/dri/renderD128\""
   check "AMD: группа устройства" in_compose "- \"$(stat -c %g "$DEVFS/dri/renderD128")\""
@@ -399,7 +399,7 @@ part_transcode() {
   check "AMD не кодирует: сказано прямо" has "Видеокарта не смогла кодировать"
   STUB_ABR="" run "" --update
   check "служба молчит: сказано прямо" has "Служба перекодирования не ответила"
-  run "да|нет|1|1|нет|1|$PORT" --reconfigure
+  run "да|нет|1|1|нет|1|$PORT|" --reconfigure
   check "выключено при повторной настройке" hasnt "movixio-abr" "$MOVIXIO_DIR/docker-compose.yaml"
   check "образ больше не нужен" hasnt "ABR_IMAGE" "$MOVIXIO_DIR/.env"
 
@@ -407,7 +407,7 @@ part_transcode() {
 
 part_cards() {
   echo "— выбор видеокарты"
-  new; card renderD128 i915; card renderD129 amdgpu; run "да|нет|1|1|да|2|1|$PORT"
+  new; card renderD128 i915; card renderD129 amdgpu; run "да|нет|1|1|да|2|1|$PORT|"
   check "две карты: выбрана вторая" in_compose "ABR_VAAPI_DEVICE: \"$DEVFS/dri/renderD129\""
   new; card renderD128 i915; card renderD129 amdgpu; auto --port "$PORT"
   check "две карты без вопросов: первая" in_compose "ABR_VAAPI_DEVICE: \"$DEVFS/dri/renderD128\""
@@ -417,7 +417,7 @@ part_cards() {
   check "нет такой карты: отказ" has "не найдена"
   new; card renderD128 amdgpu; auto --port "$PORT" --no-transcode
   check "--no-transcode" conf Abr.enable false
-  new; card renderD128 virtio_gpu; run "да|нет|1|1||1|$PORT"
+  new; card renderD128 virtio_gpu; run "да|нет|1|1||1|$PORT|"
   check "виртуальная карта не подходит" conf Abr.enable false
   new; mem 480 2048; card renderD128 amdgpu; auto --port "$PORT" --transcode
   check "мало памяти: выключено" conf Abr.enable false
@@ -427,24 +427,24 @@ part_cards() {
 part_nvidia() {
   echo "— видеокарта NVIDIA"
   export STUB_NVIDIA="NVIDIA GeForce RTX 3060"
-  new; touch "$STUB_CTK"; run "да|нет|1|1||1|$PORT"
+  new; touch "$STUB_CTK"; run "да|нет|1|1||1|$PORT|"
   check "пакет уже стоит: готово" code 0
   check "карта названа" has "$STUB_NVIDIA"
   check "карта передана контейнеру" in_compose "driver: nvidia"
   check "нужные библиотеки" in_compose 'NVIDIA_DRIVER_CAPABILITIES: "compute,video,utility"'
   check "Docker не перенастраивался" hasnt "nvidia-ctk" "$STUB_LOG"
-  new; run "да|нет|1|1||да|1|$PORT"
+  new; run "да|нет|1|1||да|1|$PORT|"
   check "пакета нет: Docker настроен" grep -q "nvidia-ctk runtime configure --runtime=docker" "$STUB_LOG"
   check "пакета нет: предупреждение о перезапуске" has "Docker перезапустится"
   check "пакета нет: карта передана" in_compose "driver: nvidia"
-  new; run "да|нет|1|1||нет|1|$PORT"
+  new; run "да|нет|1|1||нет|1|$PORT|"
   check "отказ от пакета: процессор" hasnt "driver: nvidia" "$MOVIXIO_DIR/docker-compose.yaml"
   check "отказ от пакета: перекодирование осталось" conf Abr.enable true
   unset STUB_NVIDIA
   new; mkdir -p "$SYSFS/bus/pci/devices/0"; echo 0x030000 > "$SYSFS/bus/pci/devices/0/class"; echo 0x10de > "$SYSFS/bus/pci/devices/0/vendor"
-  run "да|нет|1|1||1|$PORT"
+  run "да|нет|1|1||1|$PORT|"
   check "карта без драйвера: подсказка" has "Видеокарта NVIDIA есть, но её драйвер"
-  STUB_VIRT=lxc run "да|нет|1|1||1|$PORT" --reconfigure
+  STUB_VIRT=lxc run "да|нет|1|1||1|$PORT|" --reconfigure
   check "карта не передана контейнеру: подсказка" has "этому контейнеру (lxc) она не передана"
 }
 
@@ -453,6 +453,7 @@ part_small() {
   new; mem 480 2048; auto --port "$PORT"
   check "готово" code 0
   check "облегчённый режим" has "облегчённый режим"
+  check "быстрое продолжение само не включается" conf TorrServer.resume.gb 0
   check "без GStreamer" skips GStreamer
   check "без браузера" conf chromium.enable false
   check "память контейнера" in_compose "mem_limit: 350m"
@@ -472,6 +473,35 @@ part_keys() {
   check "кавычки в ключе не проходят" code 1
   new; STUB_APP=7 auto --port "$PORT"
   check "сервер не ответил: код ошибки и подсказка" has "docker logs"
+}
+
+part_resume() {
+  echo "— быстрое продолжение: место на диске"
+  local all="да|нет|1|1|нет|1|$PORT"
+  new; STUB_DISK=150000 run "$all|"
+  check "Enter: десятая часть свободного" conf TorrServer.resume.gb 10
+  check "сказано, сколько свободно" has "Свободно: 150 ГБ"
+  new; run "$all|0"
+  check "ноль: выключено" conf TorrServer.resume.gb 0
+  new; run "$all|много|900|7"
+  check "не число и больше диска: спрошено снова" conf TorrServer.resume.gb 7
+  check "без другой папки тома нет" hasnt "cache/resume" "$MOVIXIO_DIR/docker-compose.yaml"
+  new; auto --port "$PORT" --resume 3
+  check "--resume" conf TorrServer.resume.gb 3
+  new; STUB_DISK=15000 auto --port "$PORT"
+  check "места мало: само не включается" conf TorrServer.resume.gb 0
+  new; MOVIXIO_RESUME_GB=чуть auto --port "$PORT"
+  check "неверное число: отказ" code 1
+  new; MOVIXIO_RESUME_DIR=папка auto --port "$PORT"
+  check "неполный путь: отказ" has "нужен полный путь"
+  new; MOVIXIO_RESUME_DIR="$T/other disk" auto --port "$PORT" --resume 4
+  check "другой диск: папка создана" test -d "$T/other disk"
+  check "другой диск: том подключён" in_compose '- "${MOVIXIO_RESUME_DIR}:/lampac/cache/resume"'
+  : > "$STUB_LOG"; run "$all" --reconfigure --resume 99999
+  check "места уже не хватает: отказ" code 1
+  check "и сайт при этом не остановлен" hasnt "compose down" "$STUB_LOG"
+  run "$all|5" --reconfigure
+  check "повторная настройка помнит папку" grep -qxF "MOVIXIO_RESUME_DIR=$T/other disk" "$MOVIXIO_DIR/.env"
 }
 
 part_system() {

@@ -39,8 +39,12 @@ public static class Releases
 
     public static int Count => known.Count;
 
+    /// <summary>The "add" request of a remembered release, or null.</summary>
+    public static string Added(string hash) => known.TryGetValue(hash, out var release) ? release.Add : null;
+
     /// <summary>A POST /torrents went by: a release added with its magnet is remembered, one that is let go is asked about again.</summary>
-    public static void Remember(string body)
+    /// <param name="there">TorrServer has it now.</param>
+    public static void Remember(string body, bool there = true)
     {
         if (string.IsNullOrEmpty(body) || body.Length > 64 * 1024)
             return;
@@ -81,7 +85,7 @@ public static class Releases
                 ["save_to_db"] = false
             };
 
-            known[key] = new Release { Add = add.ToJsonString(), Seen = DateTime.UtcNow, Alive = DateTime.UtcNow };
+            known[key] = new Release { Add = add.ToJsonString(), Seen = DateTime.UtcNow, Alive = there ? DateTime.UtcNow : default };
             if (known.Count > Max)
                 foreach (var stale in known.OrderBy(i => i.Value.Seen).Take(Max / 10).ToArray())
                     known.TryRemove(stale.Key, out _);

@@ -6,7 +6,7 @@ import { Link } from '../nav';
 import { Button, Confirm, Icon, Loading, Notice, Row, Select, Switch, Text, useToast } from '../ui';
 
 const day = 1440;
-type Term = 'cacheCatalog' | 'cacheLists' | 'cacheImages' | 'cacheImagesMax' | 'marksRefresh' | 'marksEmpty' | 'keepPositions' | 'keepStatistics';
+type Term = 'cacheCatalog' | 'cacheLists' | 'cacheImages' | 'cacheImagesMax' | 'resumeSpace' | 'resumeDays' | 'marksRefresh' | 'marksEmpty' | 'keepPositions' | 'keepStatistics';
 const minutes = (m: number) => m % day === 0 ? count(m / day, 'день', 'дня', 'дней') : m % 60 === 0 ? count(m / 60, 'час', 'часа', 'часов') : count(m, 'минута', 'минуты', 'минут');
 const days = (n: number) => n === 365 ? '1 год' : n === 180 ? 'полгода' : count(n, 'день', 'дня', 'дней');
 const volume = (n: number) => n ? bytes(n * 1e6) : 'Без ограничения';
@@ -15,6 +15,8 @@ const terms: Record<Term, [number[], (n: number) => string]> = {
   cacheLists: [[60, 180, 360, 720, day], minutes],
   cacheImages: [[7, 14, 30, 90, 180, 365].map(d => d * day), m => days(m / day)],
   cacheImagesMax: [[0, 500, 1000, 2000, 5000, 10000, 20000, 50000], volume],
+  resumeSpace: [[2, 5, 10, 20, 50, 100, 200], n => `${n} ГБ`],
+  resumeDays: [[3, 7, 14, 30], days],
   marksRefresh: [[7, 14, 30, 90, 180], days],
   marksEmpty: [[6, 12, 24, 72, 168], h => minutes(h * 60)],
   keepPositions: [[0, 365, 180, 90], n => n ? days(n) : 'Всегда'],
@@ -22,6 +24,9 @@ const terms: Record<Term, [number[], (n: number) => string]> = {
 };
 /** What a switch turns on when it was off. */
 const usual = { cacheCatalog: day, cacheLists: 180, cacheImages: 30 * day };
+
+/** A tenth of the free space, 2 to 20 GB. */
+const share = (free: number) => [20, 10, 5].find(n => n * 1e10 <= free) ?? 2;
 
 const tables: Record<string, string> = { users: 'Аккаунты', bookmarks: 'Закладки и история', storage: 'Настройки зрителей', timecodes: 'Места остановки', skipsegments: 'Метки заставок' };
 
@@ -48,7 +53,7 @@ export function Cache() {
     await load();
     return !Object.keys(errors).length;
   };
-  const clear = async (id: 'answers' | 'images' | 'sources' | 'marks', done: string) => {
+  const clear = async (id: 'answers' | 'images' | 'sources' | 'resume' | 'marks', done: string) => {
     setBusy(id);
     try { await post('/cache/clear', { id }); await load(); say('ok', done); }
     catch { say('bad', 'Не получилось очистить: сервер не ответил.'); }
@@ -69,7 +74,7 @@ export function Cache() {
   const amount = (id: string) => size(id).files ? `${count(size(id).files, 'файл', 'файла', 'файлов')}, ${bytes(size(id).bytes)}` : 'пока пусто';
 
   const site = location.origin.replace(/^https?:\/\//, ''), old = asked === null ? 0 : base.older[asked] ?? 0;
-  const parts: [string, string, number][] = [['images', 'Картинки', size('images').bytes], ['answers', 'Описания и списки', size('answers').bytes], ['sources', 'Ответы источников', size('sources').bytes], ['other', 'Служебное', size('other').bytes], ['others', 'Остальное на диске', others]];
+  const parts: [string, string, number][] = [['images', 'Картинки', size('images').bytes], ['answers', 'Описания и списки', size('answers').bytes], ['sources', 'Ответы источников', size('sources').bytes], ['resume', 'Быстрое продолжение', size('resume').bytes], ['other', 'Служебное', size('other').bytes], ['others', 'Остальное на диске', others]];
 
   return (
     <>
@@ -112,6 +117,15 @@ export function Cache() {
         <header><h2>Ответы источников</h2>{wipe('sources', 'Ответы источников удалены')}</header>
         <p className="hint">Сейчас: {amount('sources')}. Что нашлось у источников и где лежит видео. Срок от минут до часов задаёт сам источник. Очистите, если источник починили, а фильм в нём всё ещё не находится.</p>
       </section>
+
+      {can.resume && <section>
+        <header><h2>Быстрое продолжение</h2><Confirm label="Очистить" question={`Удалить ${bytes(size('resume').bytes)}?`} yes="Удалить" busy={busy === 'resume'} disabled={!size('resume').files} onYes={() => clear('resume', 'Удалено')} /></header>
+        <p className="hint">Если фильм с торрента не досмотрели, сервер сохраняет на диск следующие 3 минуты. «Продолжить» начинает с них сразу, а раздача подключается тем временем. Просмотренное удаляется само.{v.resumeSpace > 0 && <> Сейчас: {size('resume').files ? `${count(size('resume').files, 'место', 'места', 'мест')}, ${bytes(size('resume').bytes)}` : 'пока пусто'}.</>}</p>
+        <Row title="Отвести место на диске" note={v.resumeSpace > 0 ? 'Одно место занимает до 300 МБ. Когда всё занято, первым удаляется самое старое.' : `Выключено. Свободно ${bytes(d.disk.free)}.`}>
+          <div className="with-term">{v.resumeSpace > 0 && term('resumeSpace', 'Отвести место на диске')}<Switch on={v.resumeSpace > 0} label="Быстрое продолжение" onChange={on => save({ resumeSpace: on ? share(d.disk.free) : 0 }, on ? 'Включено, заработает в течение 10 минут' : 'Выключено, место освобождено')} /></div>
+        </Row>
+        {v.resumeSpace > 0 && <Row title="Хранить, если не вернулись" note="Потом фильм тоже продолжится с того же места, только начнётся не сразу.">{term('resumeDays', 'Хранить, если не вернулись')}</Row>}
+      </section>}
 
       {can.marks && <section>
         <header><h2>Метки заставок</h2><Confirm label="Очистить" question={`Удалить ${count(base.marks.all, 'запись', 'записи', 'записей')}?`} yes="Удалить" busy={busy === 'marks'} disabled={!base.marks.all} onYes={() => clear('marks', 'Метки удалены')} /></header>

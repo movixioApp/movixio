@@ -1315,10 +1315,7 @@ body.mxu.mxu-desk .mxu-ft-link {
 
 /* a title page's episodes: two lines of what happens in each, under its name */
 body.mxu.mxu-desk .mxu-fep__desc {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
+  display: block;
   margin-top: 4px;
   font: 400 max(13px, calc(19 * var(--u))) / 1.4 var(--mxu-text-font);
   color: var(--mxu-text-2);
@@ -1530,4 +1527,13 @@ body.mxu.mxu-desk .mxu-person .full-start__button.mxu-pbtn svg {
 
 body.mxu.mxu-desk .mxu-person .full-start__button.mxu-pbtn span {
   margin-left: 10px;
+}
+
+/* «Новая», «Продолжить» on an episode's still: the TV's letters were 9-10 px here */
+body.mxu.mxu-desk .mxu-fep__new {
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
 }

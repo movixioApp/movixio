@@ -160,4 +160,77 @@
     });
   }
 
+  // «Продолжить» starts from the server's disk (Resume.cs): it is told which file is on the screen and where. Every half
+  // a minute, so that a TV switched off by its button is not lost, and once more when the player is closed.
+  function reports() {
+    if (!Lampa.Player || !Lampa.Player.listener || !Lampa.PlayerVideo || !Lampa.PlayerVideo.listener) return;
+    var last = null; // { file, card, next, hash, time, duration }
+    var sent = 0;
+    var outside = null; // what an external player was started with
+
+    function fileOf(item) {
+      var url = item ? String(item.url_orig || item.url || '') : '';
+      var link = (url.match(/[?&]link=([0-9a-fA-F]{40})(?:&|$)/) || [])[1];
+      var index = (url.match(/[?&]index=(\d+)/) || [])[1];
+      var base = url.split('/stream')[0];
+      return link && index && ownServer(base) ? { link: link.toLowerCase(), index: parseInt(index, 10) } : null;
+    }
+
+    function look(data, time, duration) {
+      var file = fileOf(data);
+      if (!file || !(time > 0) || !(duration > 0)) return null;
+      var movie = data.card && data.card.id ? data.card : (Lampa.Storage.get('activity', {}) || {}).movie || {};
+      if (!movie.id) return null;
+      var list = [];
+      try { list = (Lampa.PlayerPlaylist && Lampa.PlayerPlaylist.get()) || data.playlist || []; } catch (e) { /* no list */ }
+      var next = -1;
+      for (var i = 0; i < list.length - 1; i++) {
+        var one = fileOf(list[i]);
+        var two = fileOf(list[i + 1]);
+        if (one && two && one.link == file.link && one.index == file.index && two.link == file.link) next = two.index;
+      }
+      return { file: file, card: movie.id + (movie.name ? '_tv' : '_movie'), next: next, time: time, duration: duration };
+    }
+
+    function send(at, stop) {
+      if (!at) return;
+      sent = Date.now();
+      new Lampa.Reguest().silent('{localhost}/ts/resume?link=' + at.file.link + '&index=' + at.file.index + '&next=' + at.next +
+        '&time=' + Math.round(at.time) + '&duration=' + Math.round(at.duration) + '&card=' + at.card + (stop ? '&stop=true' : '') +
+        '&uid=' + encodeURIComponent((window.reqinfo && window.reqinfo.user_uid) || Lampa.Storage.get('lampac_unic_id', '')), false, false, false, { dataType: 'text' });
+    }
+
+    Lampa.PlayerVideo.listener.follow('timeupdate', function (e) {
+      if (!e || !(e.current > 0) || !(e.duration > 0)) return;
+      if (Date.now() - sent < 30000) {
+        if (last) last.time = e.current;
+        return;
+      }
+      try { last = look(Lampa.Player.playdata(), e.current, e.duration); } catch (x) { last = null; }
+      if (last) send(last);
+      else sent = Date.now(); // not from our TorrServer: not looked at every tick
+    });
+    Lampa.Player.listener.follow('start', function () { // another file
+      last = null;
+      sent = 0;
+    });
+    Lampa.Player.listener.follow('destroy', function () {
+      send(last, true);
+      last = null;
+      sent = 0;
+    });
+    Lampa.Player.listener.follow('external', function (data) { outside = data; });
+    if (Lampa.Timeline && Lampa.Timeline.listener) Lampa.Timeline.listener.follow('update', function (e) {
+      var road = e && e.data && e.data.road;
+      if (!outside || !road || !outside.timeline || e.data.hash != outside.timeline.hash) return;
+      send(look(outside, road.time, road.duration), true); // back from the external player
+      outside = null;
+    });
+  }
+
+  if ({resume} && !window.lampac_ts_resume) {
+    window.lampac_ts_resume = true;
+    reports();
+  }
+
 })();

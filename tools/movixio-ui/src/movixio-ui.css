@@ -1487,3 +1487,70 @@ body.no--animation .mxu-tlogo.is-in .mxu-tlogo__img {
 .mxu-slide__title.mxu-tlogo {
   margin: 4px 0 2px;
 }
+
+/* ------------------------------------------------------------------ a cut text, «Ещё» at the end of its last line */
+
+.mxu-cut {
+  position: relative;
+}
+
+.mxu-cut__text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--mxu-cut, 2);
+  overflow: hidden;
+}
+
+/* the last line fades out before the button, whatever is behind the text */
+.mxu-cut.is-long:not(.is-open) > .mxu-cut__text {
+  -webkit-mask:
+    linear-gradient(#000, #000) 0 0 / 100% calc(100% - var(--line, 20px)) no-repeat,
+    linear-gradient(90deg, #000 calc(100% - 7em), transparent calc(100% - 3.6em)) 0 100% / 100% var(--line, 20px) no-repeat;
+  mask:
+    linear-gradient(#000, #000) 0 0 / 100% calc(100% - var(--line, 20px)) no-repeat,
+    linear-gradient(90deg, #000 calc(100% - 7em), transparent calc(100% - 3.6em)) 0 100% / 100% var(--line, 20px) no-repeat;
+}
+
+.mxu-cut.is-long {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mxu-cut.is-open > .mxu-cut__text {
+  display: inline;
+}
+
+.mxu-cut__more {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  color: var(--mxu-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mxu-cut.is-open > .mxu-cut__more {
+  position: relative;
+  margin-left: 0.5em;
+}
+
+/* a finger's room around the word */
+.mxu-cut__more::before {
+  content: '';
+  position: absolute;
+  left: -14px;
+  top: -12px;
+  right: -10px;
+  bottom: -12px;
+}
+
+@media (hover: hover) {
+  .mxu-cut__more:hover {
+    text-decoration: underline;
+  }
+}
+
+/* the photos of people and the signs of rows on their way: Lampa's white discs */
+body.mxu .full-person__photo {
+  background-color: rgba(255, 255, 255, 0.1);
+}

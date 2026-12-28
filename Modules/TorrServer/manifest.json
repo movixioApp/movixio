@@ -5,6 +5,7 @@
     "MediaAccess.cs",
     "ModInit.cs",
     "ModuleConf.cs",
-    "Releases.cs"
+    "Releases.cs",
+    "Resume.cs"
   ]
 }

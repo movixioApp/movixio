@@ -373,6 +373,44 @@
     return t && t.t ? t.t : '';
   }
 
+  /** Whose voice the person listens to in this title: chosen in the player's «Дорожки». */
+  function studioOf(card) {
+    var t = tiers()[cardKey(card)];
+    return t && t.v ? t.v : '';
+  }
+
+  /** Without a choice in «Дорожки»: the release they picked by hand, or watched two episodes in — the next season goes on
+   *  in its voice. The server reads the voice from the release's title. */
+  function likeOf(card) {
+    try {
+      var r = window.mx_watch && window.mx_watch.get(card);
+      if (!r || !r.rt) return '';
+      var t = tiers()[cardKey(card)];
+      var auto = !!(t && t.hs && t.hs.indexOf(String(r.hash || '').toLowerCase()) >= 0);
+      var seen = 0;
+      each(auto ? r.files : null, function (f) {
+        var v = f.h ? Lampa.Timeline.view(f.h) : null;
+        if (v && v.percent >= 80) seen++;
+        return seen < 2;
+      });
+      return !auto || seen > 1 ? String(r.rt).slice(0, 300) : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  /** What of the other releases suits this person: q's fields for the server. */
+  function taste(card, q) {
+    q.tier = tierOf(card);
+    q.studio = studioOf(card);
+    q.like = q.studio ? '' : likeOf(card);
+    var s = first([session, side], function (x) {
+      return x && x.hash && String(x.card.id) === String(card.id);
+    });
+    q.have = s ? s.hash : ''; // what plays: its tracks are named too
+    return q;
+  }
+
   function keepTier(card, tier) {
     if (tier) remember(card, { t: tier });
   }
@@ -434,7 +472,7 @@
 
   function prepare(card, ep, ladder, done, voices) {
     var serial = isSerial(card);
-    return api('prepare', {
+    return api('prepare', taste(card, {
       id: card.id,
       type: serial ? 'tv' : 'movie',
       title: titleOf(card),
@@ -445,11 +483,10 @@
       runtime: runtimeOf(card) || '',
       lang: card.original_language || '',
       voice: voice(),
-      tier: tierOf(card),
       poster: posterOf(card),
       ladder: ladder ? 1 : '',
       voices: voices ? 1 : ''
-    }, done, function () {
+    }), done, function () {
       done(null);
     });
   }
@@ -512,7 +549,7 @@
     p.timer = setTimeout(safe(function () {
       p.timer = 0;
       if (page !== p) return;
-      api('state', { key: p.key, e: p.ep ? p.ep.e : '', tier: tierOf(p.card) }, function (v) {
+      api('state', taste(p.card, { key: p.key, e: p.ep ? p.ep.e : '' }), function (v) {
         if (page !== p) return;
         if (v && v.state === 'none') return ask(p, !!p.waiter); // the server forgot it: ask again
         take(p, v);
@@ -696,6 +733,7 @@
     if ((m = /^Нашли (\d+) \S+ · проверяем лучшую$/.exec(s))) {
       return Tn(+m[1], 'Нашли {n} раздачу · проверяем лучшую|Нашли {n} раздачи · проверяем лучшую|Нашли {n} раздач · проверяем лучшую');
     }
+    if ((m = /^Ищем озвучку: (.+)$/.exec(s))) return T('Ищем озвучку: {name}', { name: voiceText(m[1]) });
     if ((m = /^Ищем (\d+) серию$/.exec(s))) return T('Ищем {e} серию', { e: m[1] });
     if ((m = /^Проверяем (.+?)(?: · (\d+) сид\S*)?$/.exec(s))) {
       return T('Проверяем {label}', { label: m[1] }) + (m[2] ? ' · ' + seedersText(+m[2]) : '');
@@ -993,7 +1031,10 @@
     run = null;
     clearTimeout(unseen);
     unseen = pressed ? setTimeout(seenAgain, 12000) : 0;
-    if (!pressed) seenAgain();
+    if (!pressed) return seenAgain();
+    // that very window stays unseen for as long as it lies under the player: a slow TV shows the first frame late
+    var list = document.querySelector('.modal .torrent-files');
+    if (list) list.closest('.modal').classList.add('mxa-unseen');
   }
 
   var unseen = 0;
@@ -1002,6 +1043,8 @@
     clearTimeout(unseen);
     unseen = 0;
     document.body.classList.remove('mxa-auto');
+    var list = document.querySelector('.modal.mxa-unseen');
+    if (list && !Lampa.Player.opened()) list.classList.remove('mxa-unseen');
   }
 
   // ------------------------------------------------------------------ the file list: press the file
@@ -1079,6 +1122,8 @@
         return;
       }
     }
+    var left = document.querySelector('.modal.mxa-unseen'); // the player has gone and the list is what is left: it is seen
+    if (left) left.classList.remove('mxa-unseen');
     if (c && c.name === 'modal' && !document.querySelector('.modal')) Lampa.Controller.toggle('content');
   }
 
@@ -1137,6 +1182,7 @@
   function byHash(v, hash) {
     if (!v || !hash) return null;
     if (v.pick && v.pick.hash === hash) return v.pick;
+    if (v.now && v.now.hash === hash) return v.now;
     var is = function (s) {
       return s.hash === hash;
     };
@@ -1152,7 +1198,7 @@
   }
 
   function newSession(card, key, ep, view, hash) {
-    return { card: card, key: key || '', ep: ep, view: view, hash: '', entries: {}, base: null, timer: 0, until: 0, first: hash, list: false, wants: false, over: false, bad: {} };
+    return { card: card, key: key || '', ep: ep, view: view, hash: '', entries: {}, base: null, timer: 0, until: 0, born: Date.now(), first: hash, list: false, wants: false, over: false, bad: {} };
   }
 
   function onPlayerStart(data) {
@@ -1161,7 +1207,7 @@
     guardStart(data);
     // «Продолжить» plays a title without its page: its choice of quality comes all the same
     var own = data.card;
-    if (own && own.id && !(page && String(page.card.id) === String(own.id)) && ours(own, streamIds(data))) {
+    if (own && own.id && !(page && String(page.card.id) === String(own.id)) && (data.mx_resume || ours(own, streamIds(data)))) {
       stopPage();
       page = newPage(own);
     }
@@ -1172,7 +1218,7 @@
     var card = data.card || null;
     if (card && card.id && String(card.id) !== String(s.card.id)) return endSession();
     if (!hash || (!byHash(s.view, hash) && !s.entries[hash])) return; // another source: not ours to touch
-    var ep = data.season && data.episode ? { s: Number(data.season), e: Number(data.episode) } : s.ep;
+    var ep = (isSerial(s.card) && episodeOf(s.card, data, hash)) || s.ep;
     var moved = isSerial(s.card) && ep && s.ep && !sameEpisode(ep, s.ep);
     if (moved) {
       // another episode: the other releases' links were for the last one
@@ -1198,16 +1244,28 @@
     s.season = s.ep ? s.ep.s : 0;
   }
 
+  /** Which episode plays. A link kept by «Продолжить» may not say it (a name the parser can't read): then the title's
+   *  memory does, by the file. */
+  function episodeOf(card, data, hash) {
+    if (Number(data.season) && Number(data.episode)) return { s: Number(data.season), e: Number(data.episode) };
+    var r = watched(card, hash);
+    var id = String(data.id != null ? data.id : ((String(data.url_orig || '') + ' ' + String(data.url || '')).match(/[?&]index=(\d+)/) || [])[1]);
+    var f = r && first(r.files, function (x) {
+      return String(x.i) === id;
+    });
+    return f && f.s && f.e ? { s: Number(f.s), e: Number(f.e) } : null;
+  }
+
   /** A release auto-search played before for the card on screen plays again, not opened by it (TimeCode's resume,
    *  «Продолжить», Lampa's list): the quality menu comes all the same. Other sources stay untouched. */
   function adopt(data) {
     var p = page;
     var hash = streamIds(data);
-    if (!p || !on() || !ours(p.card, hash)) return null;
+    if (!p || !on() || !hash || !(ours(p.card, hash) || (data.mx_resume && canTorrent()))) return null;
     var ep = null;
     if (isSerial(p.card)) {
-      if (!(data.season && data.episode)) return null;
-      ep = { s: Number(data.season), e: Number(data.episode) };
+      ep = episodeOf(p.card, data, hash);
+      if (!ep) return null;
     }
     var v = p.view && (!ep || sameEpisode(p.ep, ep)) ? p.view : null;
     endSession();
@@ -1267,10 +1325,10 @@
         s.timer = 0;
         if (gone()) return;
         if (!s.key) return prepare(s.card, s.ep, true, next, s.wants);
-        api('state', { key: s.key, e: s.ep ? s.ep.e : '', tier: tierOf(s.card) }, next, function () {
+        api('state', taste(s.card, { key: s.key, e: s.ep ? s.ep.e : '' }), next, function () {
           next(null);
         }, 8000);
-      }), s.wants ? VOICES_POLL : PLAYER_POLL);
+      }), s.wants || Date.now() - s.born < 30000 ? VOICES_POLL : PLAYER_POLL);
     };
     // a new season is its own job; the sound menu asks for other voices
     if (reprepare) prepare(s.card, s.ep, true, next, s.wants);
@@ -1399,8 +1457,28 @@
 
   // ------------------------------------------------------------------ the voice
 
-  /** Which of a file's audio tracks ({lang, title} each) plays, by the setting: Russian — the release's own kind first
-   *  (DVO for «Двухголосый»), the original — the film's language, any — the first track. */
+  function plain(s) {
+    return String(s || '').toLowerCase().replace(/[^a-zа-яё0-9]+/g, '');
+  }
+
+  /** The track's voice is this one. who: as the server names it («Сыендук»), the same for all the releases. */
+  function speaks(t, who) {
+    var w = plain(who);
+    return !!w && !!t && (plain(t.who) === w || plain(t.title).indexOf(w) >= 0);
+  }
+
+  /** The tracks with the names the server knows them by: the player's own list of the same file has only titles. */
+  function withWho(tracks, stream) {
+    var a = stream && stream.audio;
+    if (a && a !== tracks && a.length === (tracks || []).length) each(tracks, function (t, i) {
+      if (t && !t.who && a[i].who) t.who = a[i].who;
+    });
+    return tracks;
+  }
+
+  /** Which of a file's audio tracks ({lang, title, who} each) plays, by the setting: Russian — the voice the person chose
+   *  for this title, else the release's own (the first it names; DVO for «Двухголосый»), the original — the film's
+   *  language, any — the first track. */
   function voiceIndex(tracks, card, kind) {
     var want = voice();
     if (want === 'any' || !tracks || tracks.length < 2) return 0;
@@ -1412,7 +1490,7 @@
     };
     var russian = function (t) {
       var l = L(t);
-      return l.indexOf('RU') === 0 || ((!l || l === 'UND') && /рус|rus|дубл|dub|mvo|dvo|avo|много|двух|одно|автор/i.test(T(t)));
+      return l.indexOf('RU') === 0 || ((!l || l === 'UND') && !!(t && t.who)) || ((!l || l === 'UND') && /рус|rus|дубл|dub|mvo|dvo|avo|много|двух|одно|автор/i.test(T(t)));
     };
     var at = function (fn) {
       for (var n = 0; n < tracks.length; n++) if (fn(tracks[n])) return n;
@@ -1427,6 +1505,11 @@
       return i < 0 ? 0 : i;
     }
     kind = String(kind || '');
+    each([studioOf(card), kind.split(/, | \+\d/)[0]], function (who) {
+      if (who) i = at(function (t) { return russian(t) && speaks(t, who); });
+      return i < 0;
+    });
+    if (i >= 0) return i;
     var re = /дубл/i.test(kind) ? /дубл|dub/i : /много/i.test(kind) ? /mvo|много/i : /двух/i.test(kind) ? /dvo|двух/i : /автор/i.test(kind) ? /avo|автор/i : null;
     if (re) i = at(function (t) { return russian(t) && re.test(T(t)); });
     if (i < 0) i = at(russian);
@@ -1464,6 +1547,7 @@
         each(params.items, function (it) {
           tracks.push(gstTrack(it));
         });
+        withWho(tracks, session && byHash(session.view, session.hash || session.first));
         var i = voiceIndex(tracks, (session && session.card) || activeCard(), kind);
         var item = sel.opened() ? sel.render().find('.selectbox-item').eq(i) : null;
         if (item && item.length) item.trigger('hover:enter');
@@ -1684,7 +1768,8 @@
 
   var LANGS = { rus: 'ru', ukr: 'uk', eng: 'en', bel: 'be', jpn: 'ja', kor: 'ko', chi: 'zh', zho: 'zh', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de', spa: 'es', ita: 'it', pol: 'pl', tur: 'tr', por: 'pt', kaz: 'kk', cze: 'cs', ces: 'cs', hin: 'hi' };
   /* i18n-off: words of a track's name, never shown */
-  var KINDS = [[/дубл[а-яё]*|dub(bed|bing|lyazh)?(?![a-z])/g, 'дубляж'], [/много[а-яё]*(\s+(проф[а-яё.]*|люб[а-яё.]*))?|(^|[^a-z])mvo(?![a-z])/g, 'многоголосый'],
+  var DUB = 'дубляж';
+  var KINDS = [[/дубл[а-яё]*|dub(bed|bing|lyazh)?(?![a-z])/g, DUB], [/много[а-яё]*(\s+(проф[а-яё.]*|люб[а-яё.]*))?|(^|[^a-z])mvo(?![a-z])/g, 'многоголосый'],
     [/двух[а-яё]*|дво[йх][а-яё]*|(^|[^a-z])dvo(?![a-z])/g, 'двухголосый'], [/автор[а-яё]*|одного[а-яё]*|(^|[^a-z])avo(?![a-z])/g, 'авторский']];
   /* i18n-on */
   var NOISE = /(e-?)?ac-?3|dts(-?hd)?|true-?hd|atmos|he-?aac|aac|flac|opus|mp3|lpcm|pcm|vorbis|\d+([.,]\d+)?\s*(kbps|kbit\/s|kb\/s|кбит\/с|кбит|khz|кгц|hz|гц|ch|кан[а-яё.]*)|[1257]\.[012]|stereo|стерео|surround|русск[а-яё]*|russian|украинс[а-яё]*|ukrainian|закадр[а-яё]*|проф[а-яё.]*|озвуч[а-яё]*|перевод|полн[а-яё]*|(^|[^a-z])(rus|ukr|ru|uk|ua|ma)(?![a-z])/g;
@@ -1708,6 +1793,11 @@
   function voiceOf(t, stream, tracks) {
     var lang = langOf(t);
     var name = String((t && t.title) || '').replace(/\s+/g, ' ').trim();
+    if (t && t.who) {
+      var dub = /дубл|dub/i.test(t.who + ' ' + name);
+      var studio = /^дубл/i.test(t.who) ? '' : t.who;
+      return { lang: lang || 'ru', kind: dub ? DUB : '', who: plain(studio), name: studio && dub ? T('Дубляж') + ' · ' + studio : t.who, voice: t.who };
+    }
     if (!name && lang === 'ru') {
       var n = 0;
       each(tracks, function (x) {
@@ -1722,8 +1812,8 @@
       kind = kind || k[1];
       who = who.replace(k[0], ' ');
     });
-    who = who.replace(NOISE, ' ').replace(/[^a-zа-яёіїєґ0-9]+/g, ' ').trim();
-    return { lang: lang, kind: kind, who: who, name: tidy(name) };
+    who = who.replace(NOISE, ' ').replace(/[^a-zа-яёіїєґ0-9]+/g, '');
+    return { lang: lang, kind: kind, who: who, name: tidy(name), voice: who || kind === DUB ? tidy(name) : '' };
   }
 
   /** Voices are told apart by the studio; a bare «Дубляж» is any dubbing. The original is one, whoever names it how. */
@@ -1742,6 +1832,7 @@
     var own = byHash(s.view, s.hash);
     var list = (g && g.tracks && g.tracks()) || [];
     if (!list.length) list = (own && own.audio) || [];
+    else withWho(list, own);
     return { list: list, stream: own, on: g && g.audio ? g.audio() : 0 };
   }
 
@@ -1770,8 +1861,8 @@
     if (!searchable(card)) return null;
     var ep = null;
     if (isSerial(card)) {
-      if (!(Number(pd.season) && Number(pd.episode))) return null;
-      ep = { s: Number(pd.season), e: Number(pd.episode) };
+      ep = episodeOf(card, pd, hash);
+      if (!ep) return null;
     }
     var known = page && page.view && String(page.card.id) === String(card.id) && (!ep || sameEpisode(page.ep, ep)) ? page : null;
     side = newSession(card, known ? known.key : '', ep, known ? known.view : null, hash);
@@ -1855,8 +1946,23 @@
     var t = stream && stream.audio && stream.audio[Number(m[2])];
     if (!t) return false;
     if (change && change.id === id) return true;
+    keepVoice(s.card, voiceOf(t, stream, stream.audio));
     swapTo(s, stream, Number(m[2]), { id: id, label: voiceText(voiceOf(t, stream, stream.audio).name) || stream.label });
     return true;
+  }
+
+  /** The next episodes and seasons are looked for in this voice. */
+  function keepVoice(card, v) {
+    if (v && v.lang === 'ru') remember(card, { v: v.voice });
+  }
+
+  /** What plays stays: another release on its way is not wanted any more. n: a track of this file chosen by hand. */
+  function stay(n) {
+    dropChange();
+    var s = typeof n === 'number' ? voiceSession() : null;
+    if (!s) return;
+    var now = nowTracks(s);
+    if (now.list[n]) keepVoice(s.card, voiceOf(now.list[n], now.stream, now.list));
   }
 
   /** A series switched to another release: the next episodes in the player's list come from that release too
@@ -1904,6 +2010,108 @@
     if (!card || !usable(card)) return false;
     play(card, playButton(), { s: Number(s), e: Number(e) });
     return true;
+  }
+
+  // ------------------------------------------------------------------ a download (player-ui, src/dl/get.tsx)
+
+  var FIND_MAX = 90000; // the search for what to download
+  var FIND_LOST = 4; // asks in a row without an answer
+
+  /** Every voice of a checked release as [{ lang, name, voice, track }]; track -1: its tracks are not known. */
+  function voicesIn(st) {
+    var out = [];
+    each(st.audio, function (t, i) {
+      var v = voiceOf(t, st, st.audio);
+      if (knownVoice(out, v)) return;
+      v.track = i;
+      out.push(v);
+    });
+    if (!out.length) {
+      each(st.studios && st.studios.length ? st.studios : [st.voice], function (who) {
+        var v = voiceOf({ who: who || '', lang: /ориг/i.test(who || '') ? 'en' : /укр/i.test(who || '') ? 'uk' : 'ru' }, st, []);
+        v.track = -1;
+        if (!knownVoice(out, v)) out.push(v);
+      });
+    }
+    return out;
+  }
+
+  /** The releases a download is made of, nothing is played. on(r) with every answer of the server:
+   *  { state: 'work' | 'ready' | 'none' | 'error', step, busy, releases: [{ the server's stream, by: { voice id: track } }],
+   *  voices: [{ id, lang, name }], mine: the id of the voice this person listens to in this title }.
+   *  Returns { stop(), keep(voice id) }, null where there is no auto-search. */
+  function find(card, ep, told) {
+    if (!on() || !searchable(card) || !canTorrent()) return null;
+    var serial = isSerial(card);
+    var f = { key: '', view: null, timer: 0, until: Date.now() + FIND_MAX, off: false, again: false, lost: 0, voices: [] };
+    var ids = function (st) {
+      var by = {};
+      each(voicesIn(st), function (v) {
+        var was = first(f.voices, function (x) { return knownVoice([x], v); });
+        if (!was) {
+          was = v;
+          was.id = v.lang + ':' + (v.who || v.kind || '') + ':' + f.voices.length;
+          f.voices.push(was);
+        }
+        if (by[was.id] === undefined) by[was.id] = v.track;
+      });
+      return by;
+    };
+    var tell = function (busy, error) {
+      var v = f.view;
+      var seen = {};
+      var list = [];
+      each(v ? [].concat(v.pick || [], v.ladder || [], v.voices || []) : [], function (st) {
+        if (!st.hash || !st.magnet || seen[st.hash] || !has(st, serial ? ep : null)) return;
+        seen[st.hash] = true;
+        var r = {};
+        for (var k in st) r[k] = st[k];
+        r.by = ids(st);
+        list.push(r);
+      });
+      var who = plain(studioOf(card));
+      var mine = who && first(f.voices, function (x) { return x.who === who || plain(x.voice) === who; });
+      told({
+        state: list.length ? 'ready' : busy ? 'work' : error ? 'error' : 'none',
+        step: error ? T('Сервер автопоиска не ответил') : stepText(v),
+        busy: busy,
+        releases: list,
+        voices: f.voices.map(function (x) { return { id: x.id, lang: x.lang, name: voiceText(x.name) }; }),
+        mine: mine ? mine.id : ''
+      });
+    };
+    var got = safe(function (v) {
+      if (f.off) return;
+      f.lost = v ? 0 : f.lost + 1;
+      if (v && v.state === 'none' && !f.again) { // the server forgot the title
+        f.again = true;
+        f.key = '';
+        return ask();
+      }
+      if (v && v.key) f.key = v.key;
+      if (v && v.state && v.state !== 'busy') f.view = v;
+      var more = !v || v.state === 'busy' || working(v) || (ready(v) && !(v.ladder_done && v.voices_done !== false));
+      if (Date.now() > f.until || f.lost >= FIND_LOST) more = false;
+      tell(more, f.lost >= FIND_LOST && !f.view);
+      if (more) f.timer = setTimeout(ask, ready(f.view) ? VOICES_POLL : WAIT_POLL);
+    });
+    var ask = safe(function () {
+      if (f.off) return;
+      if (!f.key) return prepare(card, serial ? ep : null, true, got, true);
+      api('state', taste(card, { key: f.key, e: serial && ep ? ep.e : '' }), got, function () {
+        got(null);
+      }, 8000);
+    });
+    f.timer = setTimeout(ask, 0);
+    return {
+      stop: function () {
+        f.off = true;
+        clearTimeout(f.timer);
+      },
+      keep: function (id) {
+        keepVoice(card, first(f.voices, function (x) { return x.id === id; }));
+      }
+    };
   }
 
   // ------------------------------------------------------------------ the open player: another release in place
@@ -2076,7 +2284,7 @@
     setTimeout(safe(function () {
       if (hop !== h || h.stage !== 'search') return;
       if (!h.key) return hopAsk(h);
-      api('state', { key: h.key, e: h.ep ? h.ep.e : '', tier: tierOf(h.card) }, function (nv) {
+      api('state', taste(h.card, { key: h.key, e: h.ep ? h.ep.e : '' }), function (nv) {
         if (nv && nv.state === 'none') return hopAsk(h); // the server forgot it: ask again
         hopView(h, nv);
       }, function () {
@@ -2643,7 +2851,7 @@
       '.mxa-wait__status{margin-top:.7em;font-size:.95em;color:#d9d5e0;min-height:1.3em}' +
       '.mxa-wait__hint{margin-top:.5em;font-size:.85em;color:#8b8698}' +
       '.modal-loading.mxa-has-wait{height:auto;background:none!important}' +
-      'body.mxa-auto .modal .torrent-files,body.mxa-auto .modal .modal__title{visibility:hidden}' +
+      'body.mxa-auto .modal .torrent-files,body.mxa-auto .modal .modal__title,.modal.mxa-unseen{visibility:hidden}' +
       'body.mxu-tv .mxa-wait{font-size:1.35em}' +
       'body.true--mobile .mxa-wait{font-size:14px}' +
       '@media (min-width:481px){.modal.mxa-modal,.modal.mxa-modal-open{display:flex;align-items:center}' +
@@ -2703,6 +2911,9 @@
       manual(null, '');
     },
     episode: episode,
+    find: find,
+    // the episode to go on with ({ s, e }): the season a download starts from
+    next: nextEpisode,
     fullList: fullList,
     fromPlayer: fromPlayer,
     voiceIndex: voiceIndex,
@@ -2716,7 +2927,7 @@
     voices: voices,
     takeVoice: takeVoice,
     changing: changing,
-    stay: dropChange,
+    stay: stay,
     checking: function () {
       return !!session && session.hash === streamIds(playdata() || {}) && !settled(session);
     },

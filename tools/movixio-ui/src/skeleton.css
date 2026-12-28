@@ -489,7 +489,7 @@ body.mxu .loading-layer__ico {
 
 /* a phone's tab bar floats over the foot of the page */
 body.mxu.mxu-phone.orientation--portrait .loading-layer {
-  padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(104px + var(--mxu-safe-bottom, 0px));
 }
 
 /* a button that waits for its answer: its own icon breathes */

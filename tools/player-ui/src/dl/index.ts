@@ -4,6 +4,7 @@
 
 import css from './dl.css?inline';
 import { AT_HOME } from '../home';
+import { initGet } from './get';
 import { hasNative, initNative } from './native';
 import { initOnline } from './online';
 import { registerPage } from './page';
@@ -28,6 +29,7 @@ function start() {
   registerPage();
   initOnline();
   initTorrents();
+  initGet();
   initShell();
 }
 
@@ -49,6 +51,7 @@ function startFiles() {
   (window as any).MovixioFiles = true; // the site's design shows its download button by this
   addCss();
   initTorrents();
+  initGet();
 }
 
 export function initDownloads() {

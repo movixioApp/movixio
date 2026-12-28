@@ -211,7 +211,7 @@ export function AudioSubsPopup({ lists, releases, onClose }: { /** Snapshot.list
   const coming = !!other && other.list.some((v) => v.on);
 
   const choose = (name: 'tracks' | 'subs', set: (m: Menu) => void) => (it: MenuItem) => {
-    if (name === 'tracks') stay();
+    if (name === 'tracks') stay(it.key);
     const m = pickTrack(name, it);
     if (m) set(m);
   };
@@ -228,7 +228,7 @@ export function AudioSubsPopup({ lists, releases, onClose }: { /** Snapshot.list
           <div className="lpx-scroll">
             {tracks && <Rows menu={coming ? { ...tracks, nomark: true } : tracks} onPick={choose('tracks', setTracks)} label={trackLabel} tv="a" />}
             {!tracks && other && other.now && (
-              <button type="button" tabIndex={-1} data-tv="a:now" className={cls('lpx-item', !coming && 'is-selected')} onClick={stay}>
+              <button type="button" tabIndex={-1} data-tv="a:now" className={cls('lpx-item', !coming && 'is-selected')} onClick={() => stay()}>
                 {!coming && <span className="lpx-item__check"><Check /></span>}
                 <span className="lpx-item__body">
                   <span className="lpx-item__title">

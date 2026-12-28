@@ -37,11 +37,11 @@ public class AutoSearchController : BaseController
     [HttpGet]
     [Route("autosearch/prepare")]
     public ActionResult Prepare(string id, string type, string title, string original_title, int year, int s, int e,
-        int runtime, string lang, string voice, string tier, string poster, int ladder, int voices)
+        int runtime, string lang, string voice, string tier, string studio, string like, string have, string poster, int ladder, int voices)
     {
         if (!ModInit.conf.enable || ModInit.planner == null)
             return Out(new { state = "off" });
-        var want = Requests.Want(id, type, title, original_title, year, s, e, runtime, lang, voice, tier, out string error);
+        var want = Requests.Want(id, type, title, original_title, year, s, e, runtime, lang, voice, tier, studio, like, out string error);
         if (want == null)
             return Out(new { state = "error", step = error });
         if (!Allowed(requestInfo?.IP ?? ""))
@@ -49,18 +49,18 @@ public class AutoSearchController : BaseController
 
         string key = Planner.KeyOf(type, id, want);
         var job = ModInit.planner.Prepare(key, want, Requests.Poster(poster), ladder == 1, voices == 1);
-        return Out(ModInit.planner.Snapshot(job, want.Episode, want.Tier));
+        return Out(ModInit.planner.Snapshot(job, want.Episode, want.Tier, want.Studio, Requests.Hash(have)));
     }
 
     /// <summary>What is known now: the client asks while «Смотреть» waits and while the player plays.</summary>
     [HttpGet]
     [Route("autosearch/state")]
-    public ActionResult State(string key, int e, string tier)
+    public ActionResult State(string key, int e, string tier, string studio, string like, string have)
     {
         var job = ModInit.planner != null && Requests.ValidKey(key) ? ModInit.planner.Find(key) : null;
         if (job == null)
             return Out(new { state = "none" });
-        return Out(ModInit.planner.Snapshot(job, Requests.Episode(e), Requests.Tier(tier)));
+        return Out(ModInit.planner.Snapshot(job, Requests.Episode(e), Requests.Tier(tier), Requests.Voice(studio, like), Requests.Hash(have)));
     }
 
     /// <summary>The player could not open a stream: the next one takes its place.</summary>

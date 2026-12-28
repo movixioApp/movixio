@@ -100,7 +100,7 @@ function lookOver(small) {
     return [...range.getClientRects()].map((q) => ({ l: Math.max(l, q.left), t: Math.max(t, q.top + q.height * 0.14), r: Math.min(r, q.right), b: Math.min(b, q.bottom - q.height * 0.14) })).filter((q) => q.r - q.l > 2 && q.b - q.t > 2);
   };
   // the computer's bar over a page that has moved up and the phone's tabs are glass: what passes under is a blur, not words
-  const glass = [...document.querySelectorAll('.mvx-top.is-solid, .navigation-bar, .navigation-bar__body')].filter(shown).map((el) => ({ el, r: el.getBoundingClientRect() }));
+  const glass = [...document.querySelectorAll('.mvx-top.is-solid, .navigation-bar, .navigation-bar__body, .mxu-phone.mxu-scrolled .head')].filter(shown).map((el) => ({ el, r: el.getBoundingClientRect() }));
   const blurred = (el, q) => glass.some((g) => !g.el.contains(el) && (q.t + q.b) / 2 > g.r.top && (q.t + q.b) / 2 < g.r.bottom && q.l < g.r.right && q.r > g.r.left);
   const texts = [];
   document.querySelectorAll('body *').forEach((el) => {
@@ -129,6 +129,7 @@ function lookOver(small) {
     for (let j = i + 1; j < texts.length; j++) {
       const a = texts[i], b = texts[j];
       if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+      if (/mxu-cut__more/.test(a.el.className + ' ' + b.el.className)) continue; // «Ещё»: the line fades out under it
       const w = Math.min(a.r.r, b.r.r) - Math.max(a.r.l, b.r.l), h = Math.min(a.r.b, b.r.b) - Math.max(a.r.t, b.r.t);
       if (w < 3 || h < 3) continue;
       const least = Math.min((a.r.r - a.r.l) * (a.r.b - a.r.t), (b.r.r - b.r.l) * (b.r.b - b.r.t));
@@ -274,7 +275,9 @@ async function visit(browser, name) {
   const walkTo = async (id) => {
     const on = () => page.evaluate((id) => {
       const mine = (c) => c.card_data && c.card_data.id === id;
-      const f = document.querySelector('.activity--active .focus');
+      const st = window.MxRows && MxRows.stage(); // a TV shows copies, and Lampa is told where the remote is only at rest (tvrows.js)
+      const here = st && st.rows[st.at];
+      const f = here && document.querySelector('.mxu-stage .focus') ? here.cards[here.i].real : document.querySelector('.activity--active .focus');
       const row = f && f.closest('.items-line');
       return { it: !!f && !!mine(f), row: !!row && !row.classList.contains('mxw-line') && [...row.querySelectorAll('.card')].some(mine) };
     }, id);
@@ -373,8 +376,8 @@ async function visit(browser, name) {
       await up();
 
       // «Смотреть»
-      const pressed = await press(() => [...document.querySelectorAll('.activity--active .full-start-new__buttons .button--play, .activity--active .mxw-play, .activity--active .button--mxw')].find((b) => b.offsetWidth));
-      if (must('«Смотреть» is there', pressed)) {
+      const pressed = await press(() => [...document.querySelectorAll('.activity--active .full-start-new__buttons .button--play, .activity--active .full-start-new__buttons .button--mx-resume')].find((b) => b.offsetWidth));
+      if (must('«Смотреть» or «Продолжить» is there', pressed)) {
         const at = Date.now();
         const plays = await until(() => window.Lampa && Lampa.Player.opened() && [...document.querySelectorAll('video')].some((v) => v.currentTime > 0.3), null, 20000);
         if (must('the film starts', plays, 'after ' + Math.round((Date.now() - at) / 1000) + ' s')) {

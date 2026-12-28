@@ -1,7 +1,7 @@
 // The panel's API against a running TEST server: it changes init.conf and the password and puts them back.
 //   node test/api.mjs http://127.0.0.1:9218 <server folder>
 // The folder is the one with init.conf and passwd. Do not point it at a server people use.
-import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const [base, folder] = process.argv.slice(2);
@@ -132,7 +132,7 @@ try {
 
   // — cache
   const cache = (await get('/cache')).data;
-  ok('cache is measured', ['answers', 'images', 'sources', 'other'].every(id => cache.parts.some(i => i.id === id)) && cache.disk.total > 0, cache.parts);
+  ok('cache is measured', ['answers', 'images', 'sources', 'resume', 'other'].every(id => cache.parts.some(i => i.id === id)) && cache.disk.total > 0, cache.parts);
   ok('the database is described', ['sqlite', 'postgres'].includes(cache.database.kind) && cache.database.tables.every(t => t.rows >= 0 && t.bytes > 0), cache.database);
   ok('the rest cannot be cleared', (await post('/cache/clear', { id: '../database' })).status === 400 && (await post('/cache/clear', { id: 'other' })).status === 400 && (await post('/cache/clear', {})).status === 400);
   for (const [id, dir] of [['answers', 'static'], ['images', 'imgproxy'], ['sources', 'fdb']]) {
@@ -141,6 +141,11 @@ try {
     const r = await post('/cache/clear', { id });
     ok(`cleared: ${id}`, r.data.ok === true && r.data.removed > 0 && !existsSync(join(folder, 'cache', dir, 'zz-test-file')) && (await get('/cache')).data.parts.find(i => i.id === id).files === 0, r.data);
   }
+  mkdirSync(join(folder, 'cache/resume'), { recursive: true });
+  for (const f of ['zz.bin', 'zz.json', 'zz.part']) writeFileSync(join(folder, 'cache/resume', f), 'x');
+  const minutes = await post('/cache/clear', { id: 'resume' });
+  ok('cleared: resume, but not what is being recorded', minutes.data.removed === 2 && existsSync(join(folder, 'cache/resume/zz.part')) && (await get('/cache')).data.parts.find(i => i.id === 'resume').files === 0, minutes.data);
+  rmSync(join(folder, 'cache/resume/zz.part'), { force: true });
   ok('the site answers after that', await hit('/lampainit.js?uid=t-pc') === 200 && await hit('/admin') === 200);
 
   // — terms and limits
@@ -148,7 +153,10 @@ try {
   c = conf();
   ok('terms are saved', terms.data.ok === true && c.tmdb.cache_api === 0 && c.cub.cache_api === 0 && c.imgproxy.cache_time === 43200 && c.imgproxy.cache_max_mb === 2000 && c.introskip.enable === false && c.introskip.refresh_days === 90 && c.introskip.recheck_empty_hours === 72 && c.Admin.keep_days === 180, terms.data);
   ok('and need no restart', terms.data.state.restart === false && terms.data.state.values.cacheImagesMax === 2000 && terms.data.state.values.marks === false);
-  for (const [name, body] of [['a day of images', { cacheImages: 60 }], ['a tiny limit', { cacheImagesMax: 5 }], ['positions for a week', { keepPositions: 7 }], ['statistics for ever', { keepStatistics: 0 }], ['marks never again', { marksRefresh: 0 }], ['half a day', { cacheLists: 0.5 }], ['less than nothing', { keepPositions: -1 }]])
+  const space = await post('/settings', { resumeSpace: 20, resumeDays: 14 });
+  ok('space for the next minutes', space.data.ok === true && conf().TorrServer.resume.gb === 20 && conf().TorrServer.resume.days === 14 && space.data.state.values.resumeSpace === 20 && space.data.state.can.resume === true && space.data.state.restart === false, space.data);
+  ok('and off', (await post('/settings', { resumeSpace: 0 })).data.state.values.resumeSpace === 0);
+  for (const [name, body] of [['a negative space', { resumeSpace: -1 }], ['kept for no days', { resumeDays: 0 }], ['a day of images', { cacheImages: 60 }], ['a tiny limit', { cacheImagesMax: 5 }], ['positions for a week', { keepPositions: 7 }], ['statistics for ever', { keepStatistics: 0 }], ['marks never again', { marksRefresh: 0 }], ['half a day', { cacheLists: 0.5 }], ['less than nothing', { keepPositions: -1 }]])
     ok(`refused: ${name}`, (await post('/settings', body)).data.ok === false);
   const nowhere = await post('/settings', { warm: 'http://127.0.0.1:9' });
   ok('an address the server cannot open is not warmed', nowhere.data.ok === false && nowhere.data.errors.warm === 'unreachable' && !conf().imgproxy.warm_hosts?.length, nowhere.data);

@@ -11,8 +11,9 @@
 //   /test/log                       what the engine was asked and did
 //   /test/video.js                  e2e/video.js (the test video maker the browser test runs in the page)
 //   /test/player-ui.js              tools/player-ui/dist/player-ui.js (`npm run build` there first)
-//   /test/config                    { shots }: the folder the browser test keeps its screenshots in, from the
-//                                   AUTOSEARCH_SHOTS environment variable ("" = none)
+//   /test/config                    { shots, only }: the folder the browser test keeps its screenshots in, from the
+//                                   AUTOSEARCH_SHOTS environment variable ("" = none); AUTOSEARCH_ONLY=voices or
+//                                   again (18, 19) runs that part alone
 using AutoSearch.Engine;
 using System;
 using System.Collections.Concurrent;
@@ -77,7 +78,7 @@ static class Serve
         {
             var search = new Catalog(catalog) { DelayMs = searchMs };
             var ts = new Ts(catalog) { MetaMs = metaMs };
-            var opt = new Options { SearchTimeout = 12, MetaTimeout = 8, PeerWait = 2, FirstTries = 3, Probes = 2 };
+            var opt = new Options { SearchTimeout = 12, MetaTimeout = 8, PeerWait = 2, FirstTries = 3, Probes = 4 };
             world = new World { Search = search, Ts = ts, Planner = new Planner(search, ts, opt) };
             search.Log = world.Log;
             ts.Log = world.Log;
@@ -128,7 +129,7 @@ static class Serve
                     Send(ctx, 200, File.ReadAllText(pui), "application/javascript; charset=utf-8");
                     return;
                 case "/test/config":
-                    Send(ctx, 200, JsonSerializer.Serialize(new { shots = Environment.GetEnvironmentVariable("AUTOSEARCH_SHOTS") ?? "" }));
+                    Send(ctx, 200, JsonSerializer.Serialize(new { shots = Environment.GetEnvironmentVariable("AUTOSEARCH_SHOTS") ?? "", only = Environment.GetEnvironmentVariable("AUTOSEARCH_ONLY") ?? "" }));
                     return;
                 case "/test/log":
                     Send(ctx, 200, JsonSerializer.Serialize(world.Log.ToArray()));
@@ -140,9 +141,9 @@ static class Serve
             {
                 case "/autosearch/prepare":
                 {
-                    w.Log.Enqueue($"prepare id={q["id"]} type={q["type"]} s={q["s"]} e={q["e"]} tier={q["tier"]} voice={q["voice"]} ladder={q["ladder"]} voices={q["voices"]}");
+                    w.Log.Enqueue($"prepare id={q["id"]} type={q["type"]} s={q["s"]} e={q["e"]} tier={q["tier"]} voice={q["voice"]} studio={q["studio"]} like={q["like"]} ladder={q["ladder"]} voices={q["voices"]}");
                     var want = Requests.Want(q["id"], q["type"], q["title"], q["original_title"], Int(q["year"]), Int(q["s"]), Int(q["e"]),
-                        Int(q["runtime"]), q["lang"], q["voice"], q["tier"], out string error);
+                        Int(q["runtime"]), q["lang"], q["voice"], q["tier"], q["studio"], q["like"], out string error);
                     if (want == null)
                     {
                         Send(ctx, 200, Requests.Write(new { state = "error", step = error }));
@@ -150,14 +151,14 @@ static class Serve
                     }
                     string key = Planner.KeyOf(q["type"], q["id"], want);
                     var job = w.Planner.Prepare(key, want, Requests.Poster(q["poster"]), q["ladder"] == "1", q["voices"] == "1");
-                    Send(ctx, 200, Requests.Write(w.Planner.Snapshot(job, want.Episode, want.Tier)));
+                    Send(ctx, 200, Requests.Write(w.Planner.Snapshot(job, want.Episode, want.Tier, want.Studio, Requests.Hash(q["have"]))));
                     return;
                 }
                 case "/autosearch/state":
                 {
                     string key = q["key"];
                     var job = Requests.ValidKey(key) ? w.Planner.Find(key) : null;
-                    Send(ctx, 200, job == null ? "{\"state\":\"none\"}" : Requests.Write(w.Planner.Snapshot(job, Requests.Episode(Int(q["e"])), Requests.Tier(q["tier"]))));
+                    Send(ctx, 200, job == null ? "{\"state\":\"none\"}" : Requests.Write(w.Planner.Snapshot(job, Requests.Episode(Int(q["e"])), Requests.Tier(q["tier"]), Requests.Voice(q["studio"], q["like"]), Requests.Hash(q["have"]))));
                     return;
                 }
                 case "/autosearch/fail":
@@ -222,7 +223,7 @@ static class Serve
         static Release Copy(Release r) => new()
         {
             Title = r.Title, Tracker = r.Tracker, Size = r.Size, Seeders = r.Seeders, Peers = r.Peers, Magnet = r.Magnet,
-            Published = r.Published, Voices = r.Voices, Seasons = r.Seasons
+            Published = r.Published, Voices = r.Voices, Seasons = r.Seasons, Tracks = r.Tracks
         };
 
         static string Hash(int n) => (n.ToString("x2") + "c0ffee").PadRight(40, 'a').Substring(0, 40);
@@ -262,6 +263,14 @@ static class Serve
             return it;
         }
 
+        static Item Voiced(int season, int n, string voice, int seeds, string label, string color, int height, string track)
+        {
+            var it = Pack("Far Shore", season, n, $"Дальний берег ({season} сезон: 1-6 серии из 6) / Far Shore / 202{season} / {voice}, СТ / WEB-DL ({height}p)", 9.0, seeds, label, color, $"Far.Shore.S{season:00}.{n:x2}", 6, height * 16 / 9, height, "h264");
+            it.R.Tracks = new() { new Track { Lang = "rus", Title = track, Codec = "ac3", Channels = 6 }, new Track { Lang = "eng", Title = "Original", Codec = "ac3", Channels = 6 } };
+            it.Media = null;
+            return it;
+        }
+
         public static List<Item> Build() => new()
         {
             // a film: the 1080p release is the first stream, 2160p HDR and 720p come into the quality menu
@@ -279,8 +288,15 @@ static class Serve
             Pack("Quiet Harbor", 1, 0x32, "Тихая гавань / Quiet Harbor [S01] (2023) WEB-DL 2160p | HDR | P | 1-6 из 6", 30.0, 60, "S1 · 2160p HDR", "#7c3aed", "Quiet.Harbor.S01.2160p.WEB-DL.HDR", 6, 3840, 2160, "hevc", "HDR10"),
             Pack("Quiet Harbor", 1, 0x33, "Тихая гавань / Quiet Harbor [S01] (2023) WEBRip 720p | P | 1-6 из 6", 4.0, 300, "S1 · 720p", "#047857", "Quiet.Harbor.S01.720p.WEBRip", 6, 1280, 720, "h264"),
             Pack("Quiet Harbor", 2, 0x34, "Тихая гавань / Quiet Harbor [S02] (2025) WEB-DL 1080p | P | 1-6 из 6", 9.5, 180, "S2 · 1080p", "#1d4ed8", "Quiet.Harbor.S02.1080p.WEB-DL", 6, 1920, 1080, "h264"),
-            Pack("Quiet Harbor", 2, 0x35, "Тихая гавань / Quiet Harbor [S02] (2025) WEBRip 720p | P | 1-6 из 6", 4.2, 260, "S2 · 720p", "#047857", "Quiet.Harbor.S02.720p.WEBRip", 6, 1280, 720, "h264")
+            Pack("Quiet Harbor", 2, 0x35, "Тихая гавань / Quiet Harbor [S02] (2025) WEBRip 720p | P | 1-6 из 6", 4.2, 260, "S2 · 720p", "#047857", "Quiet.Harbor.S02.720p.WEBRip", 6, 1280, 720, "h264"),
             // «Пустой рейс / Empty Run» has no releases at all
+            // a series with one release per voice, and a TorrServer that can't read tracks (no ffprobe beside it)
+            Voiced(1, 0x41, "ПО (Сыендук)", 300, "S1 · Сыендук", "#1d4ed8", 1080, ""),
+            Voiced(1, 0x42, "ПМ (TVShows)", 62, "S1 · TVShows", "#7c3aed", 1080, "MVO (TVShows) AC3 384 kbps"),
+            Voiced(1, 0x43, "ПМ (LostFilm)", 40, "S1 · LostFilm", "#047857", 1080, "LostFilm"),
+            Voiced(1, 0x44, "ПО (Сыендук)", 90, "S1 · 720p Сыендук", "#b45309", 720, "Сыендук"),
+            Voiced(2, 0x45, "ПО (Сыендук)", 280, "S2 · Сыендук", "#1d4ed8", 1080, "Сыендук"),
+            Voiced(2, 0x46, "ПМ (LostFilm)", 35, "S2 · LostFilm", "#047857", 1080, "LostFilm")
         };
     }
 

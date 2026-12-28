@@ -234,7 +234,7 @@ td.bad { color: var(--bad); }
 .disk i { min-width: 3px; }
 .keys { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 12px; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
 .keys li::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; }
-.disk .images, .keys .images::before { background: #338ced; } .disk .answers, .keys .answers::before { background: #e76624; } .disk .sources, .keys .sources::before { background: #9d7bf0; } .disk .other, .keys .other::before { background: #00a888; }
+.disk .images, .keys .images::before { background: #338ced; } .disk .answers, .keys .answers::before { background: #e76624; } .disk .sources, .keys .sources::before { background: #9d7bf0; } .disk .resume, .keys .resume::before { background: #c98500; } .disk .other, .keys .other::before { background: #00a888; }
 .with-term { display: flex; align-items: center; justify-content: flex-end; gap: 16px; }
 .base { max-width: 620px; margin: 12px 0 20px; }
 .base tr:last-child td { border-bottom: 0; }

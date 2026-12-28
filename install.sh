@@ -42,6 +42,8 @@ BOT_TOKEN="${MOVIXIO_BOT_TOKEN:-}"
 BOT_PROXY="${MOVIXIO_PROXY:-}"
 REQUIRE_LOGIN="${MOVIXIO_REQUIRE_LOGIN:-}"  # yes | no
 PORT="${MOVIXIO_PORT:-}"
+RESUME_GB="${MOVIXIO_RESUME_GB:-}"          # место на диске для быстрого продолжения, 0 = выключено
+RESUME_DIR="${MOVIXIO_RESUME_DIR:-}"        # папка на другом диске; пусто: рядом с остальными данными
 BIND="${MOVIXIO_BIND:-0.0.0.0}"             # 127.0.0.1: только через nginx/Caddy на этом сервере
 ADULT=0
 ACTION="install"
@@ -645,6 +647,39 @@ ask_transcode() {
   if [ "$GPU" = none ]; then ok "Видео перекодирует процессор"; fi
 }
 
+# Заданное ключом или переменной проверяется раньше, чем при повторной настройке остановится сайт
+resume_given() {
+  local saved
+  [ -n "$RESUME_DIR" ] || RESUME_DIR="$(env_value MOVIXIO_RESUME_DIR)"
+  case "$RESUME_DIR" in ""|/*) ;; *) die "MOVIXIO_RESUME_DIR: нужен полный путь, например /mnt/disk/movixio" ;; esac
+  # уже сохранённое входит в то место, о котором спрашивают
+  saved="$(du -sk "${RESUME_DIR:-$DIR/data/cache/resume}" 2>/dev/null | cut -f1)" || true
+  RESUME_FREE=$(( ($(disk_mb "${RESUME_DIR:-$DIR}") + ${saved:-0} / 1000) / 1000 ))
+  if [ -n "$RESUME_GB" ]; then
+    if ! [[ "$RESUME_GB" =~ ^[0-9]{1,5}$ ]] || [ $((10#$RESUME_GB)) -gt "$RESUME_FREE" ]; then die "MOVIXIO_RESUME_GB: целое число от 0 до $RESUME_FREE"; fi
+  fi
+}
+
+ask_resume() {
+  step "Быстрое продолжение просмотра (по желанию)"
+  local free="$RESUME_FREE" offer=0 n
+  for n in 20 10 5 2; do if [ "$free" -ge $((n * 10)) ]; then offer=$n; break; fi; done
+  if [ "$LIGHT" = 1 ]; then offer=0; fi   # лишняя работа для слабого сервера
+  if [ -z "$RESUME_GB" ]; then
+    info "Если фильм с торрента не досмотрели, сервер сохраняет на диск следующие 3 минуты,"
+    info "и «Продолжить» начинает сразу, без ожидания раздачи. Просмотренное удаляется само,"
+    info "остальное через неделю. Один фильм занимает до 300 МБ."
+    info "Свободно: $free ГБ${RESUME_DIR:+ в $RESUME_DIR}. Изменить решение можно в панели управления."
+  fi
+  while :; do
+    n="$RESUME_GB"
+    [ -n "$n" ] || ask n "Сколько гигабайт отвести? (0: не нужно)" "$offer"
+    if [[ "$n" =~ ^[0-9]{1,5}$ ]] && [ $((10#$n)) -le "$free" ]; then RESUME_GB=$((10#$n)); break; fi
+    warn "Введите целое число от 0 до $free"
+  done
+  if [ "$RESUME_GB" = 0 ]; then ok "Быстрое продолжение выключено"; else ok "Быстрое продолжение: до $RESUME_GB ГБ"; fi
+}
+
 # С точки зрения контейнера 127.0.0.1 — это он сам, а не сервер
 container_proxy() { sed -E 's#^(socks5|http)://(127\.0\.0\.1|localhost):#\1://host.docker.internal:#' <<<"$1"; }
 
@@ -784,6 +819,9 @@ write_init_conf() {
     "enable": $(bool "$TRANSCODE"),
     "url": "http://abr:9120"
   },
+  "TorrServer": {
+    "resume": { "gb": $RESUME_GB }
+  },
   "Diagnostics": {
     "enable": $(bool "$DIAGNOSTICS"),
     "install_id": "$id"
@@ -815,7 +853,8 @@ EOF
 }
 
 write_compose() {
-  local app_mem pg_mem shared conns shm
+  local app_mem pg_mem shared conns shm resume=""
+  if [ -n "$RESUME_DIR" ]; then resume=$'\n      - "${MOVIXIO_RESUME_DIR}:/lampac/cache/resume"'; fi
   # остальное — системе, Docker и подкачке
   app_mem=$((RAM_MB * 70 / 100)); [ "$app_mem" -ge 350 ] || app_mem=350
   if [ "$LIGHT" = 1 ]; then pg_mem=160; shared=24MB; conns=40; shm=64mb; else pg_mem=512; shared=128MB; conns=100; shm=512mb; fi
@@ -866,7 +905,7 @@ services:
       - ./config/passwd:/lampac/passwd
       - ./data/database:/lampac/database
       - ./data/cache:/lampac/cache
-      - ./data/torrserver:/lampac/data/ts
+      - ./data/torrserver:/lampac/data/ts$resume
     shm_size: $shm
     mem_limit: ${app_mem}m
     memswap_limit: $((app_mem + 2048))m
@@ -948,12 +987,15 @@ write_files() {
   umask 077
   mkdir -p "$DIR/config" "$DIR/data/database" "$DIR/data/cache" "$DIR/data/torrserver"
   if [ "$TRANSCODE" = yes ]; then mkdir -p "$DIR/data/abr"; fi
+  if [ -n "$RESUME_DIR" ]; then mkdir -p "$RESUME_DIR"; chown 1000:1000 "$RESUME_DIR"; fi
 
   # пароль базы создаётся один раз: у готовой базы он уже внутри
   local pass; pass="$(env_value POSTGRES_PASSWORD)"
   [ -n "$pass" ] || pass="$(random_hex 24)"
   printf 'MOVIXIO_IMAGE=%s\nMOVIXIO_BIND=%s\nMOVIXIO_PORT=%s\nPOSTGRES_PASSWORD=%s\n' "$IMAGE" "$BIND" "$PORT" "$pass" > "$DIR/.env"
   if [ "$TRANSCODE" = yes ]; then printf 'MOVIXIO_ABR_IMAGE=%s\nMOVIXIO_GPU=%s\n' "$ABR_IMAGE" "$GPU" >> "$DIR/.env"; fi
+
+  if [ -n "$RESUME_DIR" ]; then printf 'MOVIXIO_RESUME_DIR=%s\n' "$RESUME_DIR" >> "$DIR/.env"; fi
 
   if [ -f "$DIR/config/init.conf" ]; then
     cp -p "$DIR/config/init.conf" "$DIR/config/init.conf.$(date +%Y%m%d-%H%M%S)"
@@ -1198,12 +1240,14 @@ usage() {
   --adult          включить разделы 18+
   --transcode      перекодировать видео на сервере (--no-transcode: нет)
   --port N         порт
+  --resume N       гигабайт на диске для быстрого продолжения (0: выключить)
   --local          открыть порт только на самом сервере (для nginx или Caddy)
 
 Переменные: MOVIXIO_DIR, MOVIXIO_PORT, MOVIXIO_BIND, MOVIXIO_TMDB_KEY,
   MOVIXIO_IMAGES (tmdb | imagetmdb | cub | https://…), MOVIXIO_TRANSCODE (yes | no),
   MOVIXIO_GPU (auto | none | nvidia | /dev/dri/renderD128), MOVIXIO_AUTH (none | telegram),
   MOVIXIO_BOT_TOKEN, MOVIXIO_PROXY, MOVIXIO_REQUIRE_LOGIN (yes | no),
+  MOVIXIO_RESUME_GB, MOVIXIO_RESUME_DIR (папка на другом диске),
   MOVIXIO_DIAGNOSTICS (yes | no), MOVIXIO_IMAGE, MOVIXIO_ABR_IMAGE
 EOF
 }
@@ -1217,6 +1261,7 @@ parse_args() {
       --transcode) TRANSCODE=yes ;;
       --no-transcode) TRANSCODE=no ;;
       --port) shift; PORT="${1:-}"; [ -n "$PORT" ] || die "--port: нужен номер" ;;
+      --resume) shift; RESUME_GB="${1:-}"; [ -n "$RESUME_GB" ] || die "--resume: нужно число гигабайт" ;;
       --local) BIND=127.0.0.1 ;;
       --update) ACTION=update ;;
       --reconfigure) ACTION=reconfigure ;;
@@ -1244,9 +1289,11 @@ do_install() {
   ask_images
   ask_transcode
   ask_auth
+  resume_given
   # свой же порт при повторной настройке не «занят»
   if [ "$ACTION" = reconfigure ]; then compose down >/dev/null 2>&1 || true; fi
   ask_port
+  ask_resume
   ensure_swap
   write_files
   setup_control

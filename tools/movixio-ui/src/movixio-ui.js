@@ -575,7 +575,7 @@
   function headHeight() {
     var head = document.querySelector('.head');
     var root = document.documentElement;
-    var h = head ? head.offsetHeight + 'px' : '';
+    var h = head && head.offsetHeight ? head.offsetHeight + 'px' : ''; // (none while it is hidden)
     if (h && root.style.getPropertyValue('--mxu-head-h') !== h) root.style.setProperty('--mxu-head-h', h);
   }
 
@@ -584,7 +584,7 @@
     var t = e.target;
     if (!t || t.nodeType !== 1 || !t.closest || !t.closest('.activity--active')) return;
     if (t.scrollHeight - t.clientHeight < 10 || t.scrollWidth > t.clientWidth + 10) return;
-    bodyClass('mxu-scrolled', t.scrollTop > 40);
+    bodyClass('mxu-scrolled', phone ? underHead(t) : t.scrollTop > 40);
     if (phone) placeSoon(t);
   }
 
@@ -1397,6 +1397,8 @@
         if (p && p.job === 'Director' && !p.character) p.character = T('Режиссёр');
       });
       safe(fillGaps)(e);
+      // a phone has the seasons right under the buttons (peBlock): Lampa's row is the last one only, far down the page
+      if (phone && e.data && peSeasons(e.data.movie).length) e.data.episodes = null;
     }
     if (!e || e.type !== 'complite') return;
     var render = e.object && e.object.activity && e.object.activity.render ? e.object.activity.render() : null;
@@ -1421,6 +1423,9 @@
       fullChips(start, movie);
       fullTrailer(start, root);
       setTimeout(safe(function () { fullTrailer(start, root); }), 1500);
+      safe(peBlock)(e, start, movie);
+      safe(cutText)(qa('.full-descr__text', root));
+      safe(fullName)(e.object, movie);
     }
     if (!phone) return;
     // The frame has its size from the start (phone.css) and stays empty until our picture is there: then the picture
@@ -1523,7 +1528,7 @@
       return '<div class="full-start__button ' + kind + (tv ? ' mxb-i' : '') + '"><svg' + (tv ? '' : ' class="mxb-i"') + '></svg>' +
         (words ? '<span' + (tv ? '' : ' class="mxb-i"') + '>' + words + '</span>' : '') + '</div>';
     };
-    var html = '<div class="full-start-new"><div class="full-start-new__body">';
+    var html = '<div class="full-start-new' + (serial && !tv ? ' mxu-serial' : '') + '"><div class="full-start-new__body">';
     if (!tv) {
       html += '<div class="full-start-new__left"><div class="full-start-new__poster loaded"><img class="mxu-ft-light" alt="">' +
         '<img class="full-start-new__img" alt=""></div></div>';
@@ -1555,6 +1560,7 @@
     html += '</div></div></div>';
     if (tv) html += ghostRows(serial);
     else {
+      if (serial) html += peGhost();
       html += '<div class="items-line mxu-seen"><div class="items-line__head"><div class="items-line__title">' + T('Подробно') + '</div></div>' +
         '<div class="items-line__body"><div class="full-descr"><div class="full-descr__left"><div class="full-descr__text">' +
         (text ? esc(text) : bone(new Array(40).join('words '))) + '</div></div></div></div></div>';
@@ -1694,6 +1700,99 @@
     var play = page.querySelector('.button--play');
     if (wtButton() && play) add(T('Смотреть вместе'), function () { wtTitle(m, function () { press(play); }); });
     if (m && m.id) add(T('Поделиться'), function () { shareTitle(m, !!(m.name || m.original_name || m.number_of_seasons)); });
+  }
+
+  /** Texts cut after some lines (--mxu-cut in their style): where one did not fit, «Ещё» at the end of its last line
+   *  opens the rest in place and «Свернуть» after it closes it again. A press on the text does the same. */
+  var cutEye = null;
+
+  function cutText(list) {
+    if (!window.ResizeObserver) return;
+    if (!cutEye) {
+      cutEye = new ResizeObserver(safe(function (all) { each(all, function (x) { cutLook(x.target); }); }));
+    }
+    each(list, function (el) {
+      if (el.querySelector('.mxu-cut__text')) return;
+      el.classList.add('mxu-cut');
+      var text = make('span', 'mxu-cut__text');
+      while (el.firstChild) text.appendChild(el.firstChild);
+      el.appendChild(text);
+      cutEye.observe(el);
+    });
+  }
+
+  function cutLook(el) {
+    if (!el.isConnected) return cutEye.unobserve(el);
+    var text = el.firstChild;
+    if (el.classList.contains('is-open') || !text || !text.clientHeight) return; // open, or not shown yet
+    var long = text.scrollHeight - text.clientHeight > 4;
+    if (long === !!el.__mxuBtn) return;
+    el.classList.toggle('is-long', long);
+    if (!long) {
+      el.removeChild(el.__mxuBtn);
+      el.__mxuBtn = null;
+      return;
+    }
+    el.style.setProperty('--line', getComputedStyle(text).lineHeight);
+    var btn = el.__mxuBtn = make('span', 'mxu-cut__more', T('Ещё'));
+    btn.setAttribute('role', 'button');
+    btn.setAttribute('aria-expanded', 'false');
+    el.appendChild(btn);
+    if (el.__mxuCut) return;
+    el.__mxuCut = true;
+    // an episode's card plays at a press: this one is not for it
+    if (pc) el.addEventListener('mousedown', function (e) { if (el.__mxuBtn) e.stopPropagation(); });
+    el.addEventListener('click', safe(function (e) {
+      if (!el.__mxuBtn) return;
+      e.stopPropagation();
+      var open = el.classList.toggle('is-open');
+      el.__mxuBtn.textContent = open ? T('Свернуть') : T('Ещё');
+      el.__mxuBtn.setAttribute('aria-expanded', String(open));
+    }));
+  }
+
+  /** The name a phone's header shows once the page's own title is under it. */
+  function fullName(object, movie) {
+    if (object && object.activity) object.activity.__mxuName = movie.title || movie.name || '';
+    headName();
+  }
+
+  function headName() {
+    if (!phone) return;
+    var body = document.querySelector('.head .head__body');
+    if (!body) return;
+    var el = body.querySelector('.mxu-headname');
+    var a = null;
+    try { a = Lampa.Activity.active(); } catch (e) { /* not ready */ }
+    var name = a && a.component === 'full' && a.activity && a.activity.__mxuName || '';
+    if (!name && dlTitle(a)) {
+      var own = activeBody() && activeBody().querySelector('.mxd-root');
+      name = (own && own.getAttribute('data-name')) || '';
+    }
+    if (!el) {
+      if (!name) return;
+      el = make('div', 'mxu-headname');
+      el.setAttribute('aria-hidden', 'true'); // the page's own title says it
+      body.insertBefore(el, body.querySelector('.head__title') || null);
+    }
+    if (el.textContent !== name) el.textContent = name;
+  }
+
+  /** The downloads' page of one title (player-ui): laid out as a title's page here. */
+  function dlTitle(a) {
+    try { a = a || Lampa.Activity.active(); } catch (e) { return false; }
+    return !!a && a.component === 'movixio_downloads' && !!a.group;
+  }
+
+  /** A phone's title page has scrolled so far that its own title is under the header. */
+  function underHead(sc) {
+    if (component() !== 'full') {
+      if (!dlTitle()) return sc.scrollTop > 40;
+      headName(); // that page is drawn after it was opened
+    }
+    var title = sc.querySelector('.full-start-new__title, .mxd-hero__logo, .mxd-hero__title');
+    var head = document.querySelector('.head');
+    return title && head ? title.getBoundingClientRect().bottom < head.offsetHeight : sc.scrollTop > 300;
   }
 
   /** «Трейлер» among the round buttons: Lampa's own trailer button, which this layout hides. */
@@ -1870,7 +1969,8 @@
     ftInfo(ft);
     if (m.overview) {
       var after = start.querySelector('.full-start-new__details') || start.querySelector('.full-start-new__rate-line') || title;
-      after.parentNode.insertBefore(make('p', 'mxu-ft__descr', esc(m.overview)), after.nextSibling);
+      var descr = after.parentNode.insertBefore(make('p', 'mxu-ft__descr', esc(m.overview)), after.nextSibling);
+      if (pc) cutText([descr]); // (a TV has it whole in «Подробно»)
     }
     ftFit(ft);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(safe(function () { ftFit(ft); }));
@@ -2329,11 +2429,22 @@
   }
 
   /** Titles with a poster, at most max, none of seen. */
+  // a title this server keeps closed (lampainit.js, LampaWeb.respect_blocked): its page is only Lampa's notice
+  function isClosed(c) {
+    var list = (window.lampa_settings && window.lampa_settings.dcma) || [];
+    if (isClosed.of !== list) {
+      isClosed.of = list;
+      isClosed.by = {};
+      each(list, function (b) { if (b) isClosed.by[b.cat + b.id] = true; });
+    }
+    return !!isClosed.by[(c.name || c.first_air_date || c.number_of_seasons ? 'tv' : 'movie') + c.id];
+  }
+
   function ftCards(list, seen, max) {
     var out = [];
     var own = {};
     each(list, function (c) {
-      if (!c || !c.id || seen[c.id] || own[c.id] || !c.poster_path || out.length >= max) return;
+      if (!c || !c.id || seen[c.id] || own[c.id] || !c.poster_path || out.length >= max || isClosed(c)) return;
       own[c.id] = true;
       out.push(c);
     });
@@ -2683,6 +2794,7 @@
   /** A season's episodes: what was watched, where to go on (the remote lands there), each one's menu. */
   function ftEpisodes(ft, row) {
     ftEpPaint(ft, row);
+    if (pc) cutText(qa('.mxu-fep__desc', row.track));
     each(qa('.mxu-fep', row.track), function (el) {
       el.addEventListener('hover:long', safe(function () { ftEpMenu(ft, row, el); }));
       var more = el.querySelector('.mxu-fep__more');
@@ -2751,6 +2863,7 @@
   /** The player closed over a series' page: the ticks, and the episode to go on with, in its season. */
   function ftPlayed() {
     var ft = activeFt();
+    if (!ft && phone) return pePlayed();
     if (!ft || !ft.low || ft.tabs[0] !== 'episodes') return;
     var was = ft.next || ft.seen || {};
     ftMarked(ft);
@@ -2797,10 +2910,12 @@
       if (percent > 0) items.push({ title: T('Смотреть с начала'), act: 'start' });
       items.push({ title: seen ? T('Снять отметку «Просмотрено»') : T('Отметить просмотренной'), act: seen ? 'unmark' : 'mark' });
       if (e > 1) items.push({ title: T('Отметить все серии до этой'), act: 'before' });
+      if (ft.get) items.push({ title: ft.get.item(m, s, e) ? T('Загрузка этой серии') : T('Скачать серию'), act: 'get' });
     } else items.push({ title: T('Серия выйдет {day}', { day: dayText(ep.air_date) }), act: '' });
     row.last = el;
     ftMenu(T('{s} сезон, {e} серия', { s: s, e: e }), items, function (a) {
       if (a.act === 'play') return ftEpisode(ft, ep);
+      if (a.act === 'get') return ft.get.episode(m, s, e, true);
       if (a.act === 'start') {
         epMark(m, s, e, 0);
         return ftEpisode(ft, ep);
@@ -2825,7 +2940,10 @@
     ft.menuAt = Date.now();
     ft.last.tabs = chip; // the remote comes back to it
     var m = ft.movie;
-    ftMenu(T('{n} сезон', { n: n }), [{ title: T('Отметить сезон просмотренным'), act: 'mark' }, { title: T('Снять отметки сезона'), act: 'unmark' }], function (a) {
+    var items = [{ title: T('Отметить сезон просмотренным'), act: 'mark' }, { title: T('Снять отметки сезона'), act: 'unmark' }];
+    if (ft.get && ft.get.seasons()) items.unshift({ title: T('Скачать сезон'), act: 'get' });
+    ftMenu(T('{n} сезон', { n: n }), items, function (a) {
+      if (a.act === 'get') return ft.get.season(m, n);
       var go = function () {
         each(ft.eps[n] || [], function (x) {
           if (x.air_date && ago(x.air_date) < 0) return;
@@ -2844,6 +2962,303 @@
         });
       }
     });
+  }
+
+  // ------------------------------------------------------------------ a phone's and a tablet's «Серии»
+
+  // Right under the buttons: the seasons in a strip, the chosen one's episodes in a list. It opens where the series goes
+  // on (or on the first season), a press on an episode plays it, the arrow at its end downloads it, a long press has the
+  // rest (watched, from the beginning). A long season shows the episodes around that place and «Показать все». Its state
+  // is a TV page's one (ft): the marks and the menus are the same code.
+  var PE_WHOLE = 8; // a season of so many episodes is shown whole,
+  var PE_PART = 6;  // of a longer one so many
+
+  function peSeasons(movie) {
+    var out = [];
+    if (!movie || movie.adult) return out; // Lampa's age check: no episodes until it is confirmed
+    each(movie.seasons || [], function (s) {
+      if (s && s.season_number > 0 && s.episode_count > 0) out.push(s.season_number);
+    });
+    return out;
+  }
+
+  /** Our downloads (player-ui, dl/get.tsx): what is here of an episode and the ways to take it. */
+  function peGet() {
+    return canDownload() && window.MovixioGet && window.MovixioGet.can() ? window.MovixioGet : null;
+  }
+
+  function peBlock(e, start, movie) {
+    var seasons = peSeasons(movie);
+    if (!seasons.length || start.parentNode.querySelector('.mxu-pe')) return;
+    start.classList.add('mxu-serial');
+    var html = '';
+    each(seasons, function (n) {
+      html += '<button type="button" class="mxu-pe__season" data-season="' + n + '">' + T('{n} сезон', { n: n }) + '</button>';
+    });
+    var box = make('section', 'mxu-pe', '<div class="mxu-pe__head"><h2>' + T('Серии') + '</h2><span class="mxu-pe__count"></span>' +
+      '<button type="button" class="mxu-pe__get" hidden></button></div>' +
+      (seasons.length > 1 ? '<div class="mxu-pe__seasons">' + html + '</div>' : '') + '<div class="mxu-pe__list"></div>');
+    start.parentNode.insertBefore(box, start.nextSibling);
+    var ft = {
+      pe: box, page: start.closest('.activity'), start: start, movie: movie, serial: true, link: e.link || null, data: e.data || {},
+      tabs: ['episodes'], tab: 'episodes', rows: [], seasons: seasons, season: 0, eps: {}, last: {}, whole: false,
+      strip: box.querySelector('.mxu-pe__seasons'), list: box.querySelector('.mxu-pe__list')
+    };
+    box.__mxuFt = ft;
+    ft.rows.push({ key: 'episodes', el: ft.list, track: ft.list, list: [], last: null });
+    ft.next = ftNext(ft);
+    box.addEventListener('click', safe(function (ev) { peClick(ft, ev); }));
+    peHold(ft);
+    peFollow();
+    peSeason(ft, ftFirstSeason(ft));
+  }
+
+  /** The plates of the block on the page drawn from the card. */
+  function peGhost() {
+    var rows = '';
+    for (var i = 0; i < 3; i++) rows += peBone();
+    return '<section class="mxu-pe"><div class="mxu-pe__head"><h2>' + T('Серии') + '</h2></div><div class="mxu-pe__seasons">' +
+      '<span class="mxu-pe__season mxb-i">1</span><span class="mxu-pe__season mxb-i">2</span></div><div class="mxu-pe__list">' + rows + '</div></section>';
+  }
+
+  function peBone() {
+    return '<div class="mxu-pep is-bone"><span class="mxu-fep__img mxb-i"></span><span class="mxu-pep__text"><span class="mxu-fep__title"><span class="mxb-i">1. Episode name</span></span>' +
+      '<span class="mxu-pep__sub"><span class="mxb-i">45 min · 12 May</span></span></span></div>';
+  }
+
+  function peSeason(ft, n) {
+    if (!n || n === ft.season) return;
+    var first = !ft.season;
+    ft.season = n;
+    ft.whole = false;
+    if (ft.strip) {
+      each(qa('.mxu-pe__season', ft.strip), function (b) {
+        var on = +b.getAttribute('data-season') === n;
+        b.classList.toggle('is-on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        if (on) peCenter(ft, b, first);
+      });
+    }
+    peLoad(ft);
+  }
+
+  /** The chosen season in the middle of the strip (a long series opens on its last one, past the edge). */
+  function peCenter(ft, b, now) {
+    var strip = ft.strip;
+    clearTimeout(ft.timer);
+    if (!strip.clientWidth) { // the page is not shown yet
+      if (strip.isConnected) ft.timer = setTimeout(safe(function () { peCenter(ft, b, now); }), 60);
+      return;
+    }
+    var to = b.offsetLeft - (strip.clientWidth - b.offsetWidth) / 2;
+    if (now || reducedMotion() || !strip.scrollTo) strip.scrollLeft = to;
+    else strip.scrollTo({ left: to, behavior: 'smooth' });
+  }
+
+  function peLoad(ft) {
+    var n = ft.season;
+    if (ft.eps[n]) return peList(ft);
+    var bones = '';
+    for (var i = 0; i < 3; i++) bones += peBone();
+    ft.rows[0].list = [];
+    ft.list.innerHTML = bones;
+    peHead(ft);
+    var ask = function (last) {
+      tmdb('tv/' + ft.movie.id + '/season/' + n, function (json) {
+        ft.eps[n] = (json && json.episodes) || [];
+        if (ft.season === n) peList(ft);
+      }, function () {
+        if (ft.season !== n) return;
+        if (!last) return setTimeout(safe(function () { if (ft.season === n && ft.list.isConnected) ask(true); }), 1500);
+        ft.list.innerHTML = '<div class="mxu-pe__lost"><p>' + T('Не удалось загрузить серии') + '</p><button type="button" class="mxu-pe__more" data-act="again">' + T('Повторить') + '</button></div>';
+      });
+    };
+    ask(false);
+  }
+
+  /** The part of a long season that is shown: the episode to go on with is the second of it. */
+  function pePart(ft, list) {
+    if (ft.whole || list.length <= PE_WHOLE) return [0, list.length];
+    var to = ft.next || ft.seen;
+    var at = 0;
+    if (to && to.s === ft.season) each(list, function (ep, i) { if (ep.episode_number === to.e) at = i; });
+    var from = Math.max(0, Math.min(at - 1, list.length - PE_PART));
+    return [from, from + PE_PART];
+  }
+
+  function peList(ft) {
+    var list = ft.eps[ft.season] || [];
+    var part = pePart(ft, list);
+    var html = '';
+    for (var i = part[0]; i < part[1]; i++) html += peRow(ft, list[i], i);
+    if (!html) html = '<p class="mxu-pe__none">' + T('Серий этого сезона пока нет') + '</p>';
+    if (part[1] - part[0] < list.length) html += '<button type="button" class="mxu-pe__more" data-act="whole">' + T('Показать все серии') + ' · ' + list.length + '</button>';
+    ft.rows[0].list = list;
+    ft.list.innerHTML = html;
+    ft.part = part[0];
+    if (window.MxBones) window.MxBones.soft(ft.list);
+    cutText(qa('.mxu-pep__about', ft.list));
+    ftEpPaint(ft, ft.rows[0]);
+    peHead(ft);
+    peGot(ft);
+  }
+
+  function peRow(ft, ep, i) {
+    var n = ep.episode_number;
+    var soon = ep.air_date && ago(ep.air_date) < 0;
+    var fresh = !soon && ep.air_date && ago(ep.air_date) <= 7;
+    var name = n + '. ' + (ep.name || T('Серия {n}', { n: n }));
+    var sub = [soon ? T('Выйдет {day}', { day: dayText(ep.air_date) }) : dayText(ep.air_date), ep.runtime && !soon ? T('{m} мин', { m: ep.runtime }).replace(/ /g, '\u00a0') : ''].filter(Boolean).join(' · ');
+    return '<div class="mxu-pep mxu-fep' + (soon ? ' is-soon' : '') + '" data-i="' + i + '"' + (fresh ? ' data-fresh="1"' : '') + '>' +
+      '<button type="button" class="mxu-pep__play" aria-label="' + esc(name) + '"><span class="mxu-fep__img">' +
+      (ep.still_path ? '<img alt="" loading="lazy" src="' + esc(image(ep.still_path, tablet ? 'w500' : 'w300')) + '">' : '<b>' + n + '</b>') +
+      (soon ? '' : '<i class="mxu-pep__go">' + ICON.play + '</i>') + '<i class="mxu-fep__bar is-off"><b></b></i><span class="mxu-fep__seen">' + ICON.check + '</span></span>' +
+      '<span class="mxu-pep__text"><span class="mxu-fep__new"></span><span class="mxu-fep__title">' + esc(name) + '</span><span class="mxu-pep__sub">' + esc(sub) + '</span></span></button>' +
+      (soon ? '' : '<button type="button" class="mxu-pep__act" data-act="' + (peGet() ? 'get' : 'menu') + '" aria-label="' + (peGet() ? T('Скачать серию') : T('Действия с серией')) + '">' + (peGet() ? ICON.download : ICON.more) + '</button>') +
+      (ep.overview ? '<p class="mxu-pep__about">' + esc(ep.overview) + '</p>' : '') + '</div>';
+  }
+
+  /** «10 серий» and, with our downloads, the button of the whole season. */
+  function peHead(ft) {
+    var list = ft.eps[ft.season];
+    ft.pe.querySelector('.mxu-pe__count').textContent = list && list.length ? Tn(list.length, EPISODES) : '';
+    var btn = ft.pe.querySelector('.mxu-pe__get');
+    ft.get = peGet();
+    btn.hidden = !(ft.get && ft.get.seasons() && list && list.length);
+    if (!btn.hidden) btn.innerHTML = ICON.download + '<span>' + T('Скачать сезон') + '</span>';
+  }
+
+  /** What is downloaded: each episode's arrow is a ring on its way and a tick once it is here. */
+  function peGot(ft) {
+    if (!ft.get) return;
+    each(qa('.mxu-pep__act[data-act="get"]', ft.list), function (b) {
+      var ep = ft.rows[0].list[+b.parentNode.getAttribute('data-i')];
+      var it = ep && ft.get.item(ft.movie, ft.season, ep.episode_number);
+      var state = !it ? '' : it.state === 'done' ? 'done' : it.state === 'error' || it.state === 'space' ? 'bad' : it.state === 'paused' ? 'rest' : 'work';
+      if (b.getAttribute('data-state') !== state) {
+        b.setAttribute('data-state', state);
+        b.innerHTML = state === 'done' ? ICON.check : state === 'work' || state === 'rest'
+          ? '<svg class="mxu-pep__ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.5"/><circle cx="18" cy="18" r="15.5" pathLength="100"/></svg>' +
+            '<i class="' + (state === 'rest' ? 'is-rest' : 'is-work') + '"></i>'
+          : ICON.download;
+      }
+      var ring = b.querySelector('circle + circle');
+      if (ring) ring.style.strokeDashoffset = String(100 - Math.max(3, Math.round((it.part || 0) * 100)));
+    });
+  }
+
+  function activePe() {
+    var page = activeBody();
+    var el = page && page.querySelector('.mxu-pe');
+    return el && el.__mxuFt ? el.__mxuFt : null;
+  }
+
+  var peOn = null;
+
+  /** Progress of the downloads: the page on the screen follows it. */
+  function peFollow() {
+    if (peOn || !window.MovixioGet) return;
+    peOn = window.MovixioGet.follow(safe(function () {
+      var ft = activePe();
+      if (!ft) return;
+      if (!ft.get && peGet()) return peList(ft); // the downloads came up after the page
+      peGot(ft);
+    }));
+  }
+
+  function peClick(ft, ev) {
+    if (Date.now() - (ft.heldAt || 0) < 700) return; // the finger of a long press went up
+    var t = ev.target;
+    var chip = t.closest('.mxu-pe__season');
+    if (chip) return peSeason(ft, +chip.getAttribute('data-season'));
+    if (t.closest('.mxu-pe__get')) return ft.get && ft.get.season(ft.movie, ft.season);
+    var act = t.closest('[data-act]');
+    act = act ? act.getAttribute('data-act') : '';
+    if (act === 'again') return peLoad(ft);
+    if (act === 'whole') {
+      ft.whole = true;
+      return peWhole(ft);
+    }
+    var row = t.closest('.mxu-pep');
+    var ep = row && ft.rows[0].list[+row.getAttribute('data-i')];
+    if (!ep) return;
+    if (act === 'menu') return ftEpMenu(ft, ft.rows[0], row);
+    if (act === 'get') return ft.get && ft.get.episode(ft.movie, ft.season, ep.episode_number);
+    if (t.closest('.mxu-pep__about')) return; // (a short one: nothing to open)
+    ftEpisode(ft, ep);
+  }
+
+  /** The whole season: the rows that are there stay, and stay under the finger. */
+  function peWhole(ft) {
+    var list = ft.rows[0].list;
+    var more = ft.list.querySelector('.mxu-pe__more');
+    var first = ft.list.querySelector('.mxu-pep');
+    if (!more || !first) return;
+    var last = +more.previousElementSibling.getAttribute('data-i');
+    var before = '';
+    var after = '';
+    var sc = ft.pe.closest('.scroll');
+    var was = first.getBoundingClientRect().top;
+    each(list, function (ep, i) {
+      if (i < ft.part) before += peRow(ft, ep, i);
+      else if (i > last) after += peRow(ft, ep, i);
+    });
+    first.insertAdjacentHTML('beforebegin', before);
+    more.insertAdjacentHTML('beforebegin', after);
+    more.parentNode.removeChild(more);
+    if (window.MxBones) window.MxBones.soft(ft.list);
+    cutText(qa('.mxu-pep__about', ft.list));
+    ftEpPaint(ft, ft.rows[0]);
+    peGot(ft);
+    if (sc) sc.scrollTop += first.getBoundingClientRect().top - was;
+  }
+
+  /** A long press: the episode's or the season's menu (an iPhone has no event of its own for it). */
+  function peHold(ft) {
+    var timer = 0;
+    var x = 0;
+    var y = 0;
+    var stop = function () { clearTimeout(timer); };
+    ft.pe.addEventListener('touchstart', safe(function (e) {
+      stop();
+      var el = e.touches.length === 1 && e.target.closest('.mxu-pep:not(.is-bone), .mxu-pe__season');
+      if (!el) return;
+      x = e.touches[0].clientX;
+      y = e.touches[0].clientY;
+      timer = setTimeout(safe(function () {
+        ft.heldAt = Date.now();
+        ft.held = true;
+        try { if (navigator.vibrate) navigator.vibrate(12); } catch (er) { /* not allowed */ }
+        if (el.classList.contains('mxu-pep')) ftEpMenu(ft, ft.rows[0], el);
+        else ftSeasonMenu(ft, el);
+      }), 480);
+    }), { passive: true });
+    ft.pe.addEventListener('touchmove', function (e) {
+      var t = e.touches[0];
+      if (Math.abs(t.clientX - x) > 9 || Math.abs(t.clientY - y) > 9) stop();
+    }, { passive: true });
+    each(['touchend', 'touchcancel'], function (n) {
+      ft.pe.addEventListener(n, function (e) {
+        stop();
+        if (!ft.held) return;
+        ft.held = false;
+        ft.heldAt = Date.now();
+        if (n === 'touchend' && e.cancelable) e.preventDefault(); // or the menu that has just come takes it for a press
+      }, { passive: false });
+    });
+    ft.pe.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
+
+  /** The player closed over a phone's page of a series: the marks, and the season and the episode to go on with. */
+  function pePlayed() {
+    var ft = activePe();
+    if (!ft) return;
+    var was = ft.next || ft.seen || {};
+    ftMarked(ft);
+    var to = ft.next || ft.seen;
+    if (!to || (to.s === was.s && to.e === was.e) || ft.seasons.indexOf(to.s) < 0) return;
+    if (to.s !== ft.season) return peSeason(ft, to.s);
+    if (!ft.whole && !ft.list.querySelector('.mxu-fep.is-next')) peList(ft);
   }
 
   /** «15 декабря 2026». */
@@ -4745,6 +5160,7 @@
   function pageClasses(c) {
     bodyClass('mxu-main', c === 'main');
     bodyClass('mxu-full', c === 'full');
+    bodyClass('mxu-dltitle', phone && dlTitle());
     bodyClass('mxu-rows', rowsPage());
   }
 
@@ -4758,8 +5174,9 @@
       ensureTvHero();
     }
     var act = activeBody();
-    var sc = act && act.querySelector('.scroll');
-    bodyClass('mxu-scrolled', !!(sc && sc.scrollTop > 40));
+    var sc = act && act.querySelector('.scroll, .mxd-root');
+    bodyClass('mxu-scrolled', !!sc && (phone ? underHead(sc) : sc.scrollTop > 40));
+    headName();
     scan();
   }
 
@@ -10040,7 +10457,6 @@
         Lampa.Listener.follow('activity', safe(function (e) { if (e && e.type === 'start') setTimeout(safe(railActive), 0); }));
         Lampa.Listener.follow('activity', safe(onHeroBack));
         Lampa.Listener.follow('activity', safe(onFtBack));
-        if (Lampa.Player && Lampa.Player.listener) Lampa.Player.listener.follow('destroy', safe(ftPlayed));
       } catch (e) { /* old Lampa */ }
       document.addEventListener('hover:focus', safe(onCardFocus), true);
       try {
@@ -10067,6 +10483,11 @@
         Lampa.Search.listener.follow('close', safe(offTvSearch));
       } catch (e) { /* old Lampa */ }
     }
+    try {
+      if (Lampa.Player && Lampa.Player.listener) Lampa.Player.listener.follow('destroy', safe(ftPlayed));
+      // started from the page of sources: the title's page comes back later than the player goes
+      if (phone) Lampa.Listener.follow('activity', safe(function (e) { if (e && e.type === 'start' && e.component === 'full') setTimeout(safe(pePlayed), 0); }));
+    } catch (e) { /* old Lampa */ }
     try {
       Lampa.Search.listener.follow('sources', safe(function (e) { if (e && e.sources) searchShape(e.sources); }));
     } catch (e) { /* old Lampa */ }
@@ -10102,6 +10523,9 @@
     if (tvBox) requestAnimationFrame(safe(headHeight)); // the frame lays the page out anyway: not once more for this
     else headHeight();
     window.addEventListener('resize', safe(headHeight));
+    // the notch's height comes after the page has been laid out, and again after the player: no resize tells of it
+    var head = phone && window.ResizeObserver && document.querySelector('.head');
+    if (head) new ResizeObserver(safe(headHeight)).observe(head, { box: 'border-box' });
     document.addEventListener('scroll', safe(onScroll), true);
     document.addEventListener('error', safe(noPicture), true);
     document.addEventListener('load', safe(noPicture), true);

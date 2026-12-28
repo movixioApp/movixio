@@ -37,7 +37,7 @@ public static class Requests
 
     /// <summary>The card a /autosearch/prepare names → what to look for, or the reason it cannot be looked for.</summary>
     public static Want Want(string id, string type, string title, string original_title, int year, int s, int e,
-        int runtime, string lang, string voice, string tier, out string error)
+        int runtime, string lang, string voice, string tier, string studio, string like, out string error)
     {
         error = null;
         if (string.IsNullOrEmpty(id) || !IdRx.IsMatch(id) || (type != "movie" && type != "tv"))
@@ -61,9 +61,23 @@ public static class Requests
             Runtime = Math.Clamp(runtime, 0, 600),
             Voice = voice is "orig" or "any" ? voice : "rus",
             Tier = Tier(tier),
+            Studio = Voice(studio, like),
             OriginalLanguage = Cut(lang, 8)
         };
     }
+
+    /// <summary>The voice a person listens to in this title. like: the name of a release they picked by hand, it counts when
+    /// it has one voice.</summary>
+    public static string Voice(string studio, string like = null)
+    {
+        studio = Cut(studio, 40);
+        if (studio.Length > 0 || string.IsNullOrWhiteSpace(like))
+            return studio;
+        var f = Facts.Parse(new Release { Title = Cut(like, 400) });
+        return f.Dub ? Studio.Dubbing : f.Studios.Count == 1 ? f.Studios[0] : "";
+    }
+
+    public static string Hash(string hash) => ValidHash(hash) ? hash.ToLowerInvariant() : "";
 
     static string Cut(string s, int max = 200)
     {

@@ -23,7 +23,8 @@ public static class Storage
     // folder in cache/ → the row of the panel it belongs to; whatever is not here is «other»
     static readonly Dictionary<string, string> rows = new()
     {
-        ["static"] = "answers", ["fdb"] = "sources", ["imgproxy"] = "images", ["img"] = "images", ["tmdb"] = "images", ["cub"] = "images"
+        ["static"] = "answers", ["fdb"] = "sources", ["imgproxy"] = "images", ["img"] = "images", ["tmdb"] = "images", ["cub"] = "images",
+        ["resume"] = "resume"
     };
 
     static readonly object sync = new();
@@ -55,7 +56,7 @@ public static class Storage
     static List<Part> Measure()
     {
         var sum = new Dictionary<string, Part>();
-        foreach (string id in new[] { "answers", "images", "sources", "other" })
+        foreach (string id in new[] { "answers", "images", "sources", "resume", "other" })
             sum[id] = new Part { id = id };
 
         if (Directory.Exists("cache"))
@@ -65,7 +66,7 @@ public static class Storage
                 var part = sum[rows.GetValueOrDefault(Path.GetFileName(dir), "other")];
                 foreach (var f in Files(dir))
                 {
-                    try { part.bytes += f.Length; part.files++; } catch { }   // deleted while we count
+                    try { part.bytes += f.Length; if (part.id != "resume" || f.Extension == ".bin") part.files++; } catch { }   // deleted while we count
                 }
             }
         }
@@ -80,7 +81,7 @@ public static class Storage
         AttributesToSkip = FileAttributes.ReparsePoint
     });
 
-    /// <summary>Only «answers», «images» and «sources»: they are downloaded again by themselves. The rest of the folder
+    /// <summary>Only «answers», «images», «sources» and «resume»: they are downloaded again by themselves. The rest of the folder
     /// belongs to modules that are using it right now.</summary>
     public static int Clear(string id)
     {
@@ -121,6 +122,13 @@ public static class Storage
                     try { f.Delete(); removed++; } catch { }
                 }
             }
+        }
+
+        else if (id == "resume" && Directory.Exists("cache/resume"))
+        {
+            // TorrServer/Resume.cs notices it by itself; what is being recorded now (.part) is left alone
+            foreach (var f in Files("cache/resume").Where(f => f.Extension is ".bin" or ".json").ToList())
+                try { f.Delete(); removed++; } catch { }
         }
 
         lock (sync) parts = null;

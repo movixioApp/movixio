@@ -14,6 +14,7 @@ import { initTabBar } from './tabbar';
 import { IcoDownload, IcoDownloadHead, Ring } from './ui';
 import { isTv, keyOf, noty, presetNote, qualityTitle, voiceName } from './util';
 import { standalone } from './web/pwa';
+import { hookVoice, localMark } from './voice';
 
 declare const Lampa: any;
 declare const $: any;
@@ -337,7 +338,7 @@ function useLocal(data: any, it: DlItem) {
   delete data.quality;
   delete data.abr; // abr.js may have wrapped the play first: its ⚡ copies are of the stream, not of this file
   delete data.hls_type;
-  data.movixio_local = true;
+  Object.assign(data, localMark(it));
   if (it.subtitles && it.subtitles.length && !(data.subtitles && data.subtitles.length)) {
     data.subtitles = it.subtitles.map((s) => ({ label: s.label || T('Субтитры'), url: localUrl(s.url) }));
   }
@@ -372,6 +373,7 @@ function hookPlayer() {
   };
   P.listener.follow('start', () => immersive(true));
   P.listener.follow('destroy', () => immersive(false));
+  hookVoice();
 }
 
 // ------------------------------------------------------------------ boot

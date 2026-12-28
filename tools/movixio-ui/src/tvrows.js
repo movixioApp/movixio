@@ -721,6 +721,8 @@
   function wake(r) {
     var n = 0;
     if (call(r.real)) n++;
+    var sign = r.real.querySelector('.items-line__head .full-person'); // the picture by the row's name: an actor, a studio
+    if (sign && call(sign)) n++;
     for (var i = Math.max(0, r.i - 3); i < Math.min(r.cards.length, r.i + CARDS + 1) && n < 4; i++) {
       var el = r.cards[i].real;
       if (call(el)) n++;

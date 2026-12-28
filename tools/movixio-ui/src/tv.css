@@ -779,6 +779,11 @@ body.mxu.mxu-tv:not(.mxu-desk) .activity__body .empty__title {
   color: var(--mxu-text);
 }
 
+/* Lampa's line under the name of a page without a picture: it went through the words */
+body.mxu.mxu-tv:not(.mxu-desk) .activity__body .empty--noicon .empty__title::after {
+  display: none;
+}
+
 body.mxu.mxu-tv:not(.mxu-desk) .activity__body .empty__descr {
   max-width: calc(1000 * var(--u));
   margin: calc(18 * var(--u)) auto 0;

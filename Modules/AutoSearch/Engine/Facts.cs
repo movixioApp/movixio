@@ -30,11 +30,10 @@ public sealed class Release
     public List<string> Voices { get; set; } = new();
     public List<int> Seasons { get; set; } = new();
     /// <summary>The search's own ffprobe, where it has one: the picture's class (2160/1080/720…) and codec, the sound
-    /// tracks' languages and names.</summary>
+    /// tracks.</summary>
     public int ProbeHeight { get; set; }
     public string ProbeCodec { get; set; }
-    public List<string> AudioLangs { get; set; } = new();
-    public List<string> AudioTitles { get; set; } = new();
+    public List<Track> Tracks { get; set; } = new();
 
     string hash;
 
@@ -57,6 +56,8 @@ public sealed class Facts
     public List<int> Seasons = new();
     public int EpFrom, EpTo, EpOf;
     public string[] Names = Array.Empty<string>();
+    /// <summary>Who speaks: «Сыендук», «LostFilm»… (a plain «Дубляж» is not a studio, see Dub).</summary>
+    public List<string> Studios = new();
 
     /// <summary>Dolby Vision with no HDR10 base: wrong colours on anything that is not a DV player.</summary>
     public bool DvOnly => DolbyVision && !Hdr && !Hlg;
@@ -108,16 +109,27 @@ public sealed class Facts
     static readonly Regex DubRx = new(@"Дубляж|Дублированн|\bDub\b|(?<=^|[\s|,(\[/])D(?=$|[\s|,)\]/])", O);
     static readonly Regex MvoRx = new(@"\bMVO\b|Многоголос|(?<=^|[\s|,(\[/])P\d?(?=$|[\s|,)\]/])", O);
     static readonly Regex DvoRx = new(@"\bDVO\b|Двухголос|(?<=^|[\s|,(\[/])L2(?=$|[\s|,)\]/])", O);
-    static readonly Regex AvoRx = new(@"\bAVO\b|Авторск|Одноголос|(?<=^|[\s|,(\[/])(A|L1)(?=$|[\s|,)\]/])", O);
+    static readonly Regex AvoRx = new(@"\bA?VO\b|Авторск|Одноголос|(?<=^|[\s|,(\[/])(A|L1)(?=$|[\s|,)\]/])", O);
+    // kinozal and rutor: ДБ дубляж, П- professional, Л- amateur, -М several voices, -Д two, -О one («3 x ПМ, ПО, ЛМ»); capitals
+    // only, «по» is a word
+    static readonly Regex Marks = new(@"(?<![A-Za-zА-Яа-яЁё])(?:(?<dub>ДБ|Дб)|(?<mvo>[ПЛ]М)|(?<dvo>[ПЛ]Д)|(?<avo>[ПЛ]О|АП|ПА))(?![A-Za-zА-Яа-яЁё])", RegexOptions.CultureInvariant | RegexOptions.Compiled);
     static readonly Regex UkrRx = new(@"\bUkr\b|Украин", O);
     static readonly Regex OrigRx = new(@"\b(Original|Оригинал|Eng|Sub|Subs|Субтитры)\b", O);
 
     static readonly Regex YearRx = new(@"(?<![\d])(19[2-9]\d|20[0-4]\d)(?![\d])", O);
 
     static readonly Regex SeasonRange = new(@"Сезон[ыа]?\s*[:№]?\s*(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?|(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?\s*(?:-?й\s*)?сезон|\bSeasons?\s*(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?|\bS(\d{1,2})(?:\s*[-–]\s*S?(\d{1,2}))?(?=E\d|\b)", O);
+    // «Сезон: 1, 2»
+    static readonly Regex SeasonList = new(@"Сезон[ыа]?\s*[:№]?\s*((?:\d{1,2}\s*(?:,|и|&)\s*)+\d{1,2})(?!\d|\s*[-–]|\s*(?:сер|эп|из))", O);
+    // «[06x01-06 из 10]»
+    static readonly Regex NxE = new(@"(?<![\dA-Za-z])(\d{1,2})[xх](\d{2})(?:\s*[-–]\s*(?:\d{1,2}[xх])?(\d{2}))?(?![\dA-Za-z])(?:\s*из\s*(\d{1,3}))?", O);
     static readonly Regex EpisodesOf = new(@"(?:Сери[яий]|Эпизод[ыа]?|Episodes?)\s*:?\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?(?:\s*\(?\s*из\s*(\d{1,3}))?", O);
     static readonly Regex BracketOf = new(@"\[\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?\s*из\s*(\d{1,3})\s*\]", O);
     static readonly Regex SxEy = new(@"\bS\d{1,2}E(\d{1,3})(?:\s*[-–]\s*(?:E|S\d{1,2}E)?(\d{1,3}))?\b", O);
+
+    /// <summary>Whose voice a track is: its studio, «Дубляж», or "".</summary>
+    public static string WhoSpeaks(string track) =>
+        Studio.OfTrack(track) is { Length: > 0 } who ? who : DubRx.IsMatch(track ?? "") ? Studio.Dubbing : "";
 
     public static Facts Parse(Release r)
     {
@@ -168,31 +180,37 @@ public sealed class Facts
         // the part after the names carries the marks; the names themselves may hold a lone «D» or «A»
         string tail = Tail(t);
         string voices = string.Join(" | ", r.Voices ?? new List<string>());
-        f.Dub = DubRx.IsMatch(tail) || DubRx.IsMatch(voices);
-        f.Mvo = MvoRx.IsMatch(tail) || MvoRx.IsMatch(voices);
-        f.Dvo = DvoRx.IsMatch(tail) || DvoRx.IsMatch(voices);
-        f.Avo = AvoRx.IsMatch(tail) || AvoRx.IsMatch(voices);
+        var marks = Marks.Matches(tail);
+        bool Mark(string kind) => marks.Any(m => m.Groups[kind].Success);
+        f.Dub = DubRx.IsMatch(tail) || DubRx.IsMatch(voices) || Mark("dub");
+        f.Mvo = MvoRx.IsMatch(tail) || MvoRx.IsMatch(voices) || Mark("mvo");
+        f.Dvo = DvoRx.IsMatch(tail) || DvoRx.IsMatch(voices) || Mark("dvo");
+        f.Avo = AvoRx.IsMatch(tail) || AvoRx.IsMatch(voices) || Mark("avo");
         f.Ukr = UkrRx.IsMatch(tail) || UkrRx.IsMatch(voices) || string.Equals(r.Tracker, "toloka", StringComparison.OrdinalIgnoreCase);
         f.Original = OrigRx.IsMatch(tail);
-        // a studio JacRed named (LostFilm, HDrezka…) is a Russian voice-over even with no mark in the title
-        if (!f.Rus && r.Voices != null && r.Voices.Any(v => !string.IsNullOrWhiteSpace(v) && !UkrRx.IsMatch(v) && !OrigRx.IsMatch(v)))
+        f.Studios = Studio.InTitle(t, tail);
+        foreach (string v in r.Voices ?? new List<string>())
+            if (!UkrRx.IsMatch(v ?? "") && !OrigRx.IsMatch(v ?? "") && Studio.OfTrack(v) is { Length: > 0 } who && !f.Studios.Any(x => Studio.Same(x, who)))
+                f.Studios.Add(who);
+        foreach (var x in r.Tracks)
+            if (x.Russian && Studio.OfTrack(x.Title) is { Length: > 0 } who && !f.Studios.Any(s => Studio.Same(s, who)))
+                f.Studios.Add(who);
+        // a studio (LostFilm, HDrezka…) is a Russian voice-over even with no mark in the title
+        if (!f.Rus && !f.Ukr && f.Studios.Count > 0)
             f.Mvo = true;
         // the search's ffprobe heard the tracks themselves
-        if (r.AudioLangs != null && r.AudioLangs.Count > 0)
+        if (r.Tracks.Count > 0)
         {
-            bool rus = r.AudioLangs.Any(l => l is "rus" or "ru");
+            bool rus = r.Tracks.Any(x => x.Lang is "rus" or "ru");
+            if (r.Tracks.Any(x => x.Russian && DubRx.IsMatch(x.Title)))
+                f.Dub = true;
             if (rus && !f.Rus)
-            {
-                if (r.AudioTitles != null && r.AudioTitles.Any(x => DubRx.IsMatch(x)))
-                    f.Dub = true;
-                else
-                    f.Mvo = true;
-            }
+                f.Mvo = true;
             // a track with no language («und») may be the voice-over: only tracks all named say «no Russian»
-            bool allNamed = r.AudioLangs.All(l => !string.IsNullOrEmpty(l) && l != "und");
+            bool allNamed = r.Tracks.All(x => !string.IsNullOrEmpty(x.Lang) && x.Lang != "und");
             if (!rus && !f.Rus && allNamed)
             {
-                if (r.AudioLangs.Any(l => l is "ukr" or "uk"))
+                if (r.Tracks.Any(x => x.Lang is "ukr" or "uk"))
                     f.Ukr = true;
                 else
                     f.Original = true;
@@ -221,6 +239,14 @@ public sealed class Facts
                 if (!f.Seasons.Contains(s))
                     f.Seasons.Add(s);
         }
+        foreach (Match m in SeasonList.Matches(t))
+            foreach (Match n in Regex.Matches(m.Groups[1].Value, @"\d+"))
+                if (int.Parse(n.Value, CultureInfo.InvariantCulture) is > 0 and var s && !f.Seasons.Contains(s))
+                    f.Seasons.Add(s);
+        Match nx = f.Seasons.Count == 0 ? NxE.Match(t) : Match.Empty;
+        if (nx.Success)
+            f.Seasons.Add(int.Parse(nx.Groups[1].Value, CultureInfo.InvariantCulture));
+        f.Seasons.RemoveAll(s => s == 0);
         f.Seasons.Sort();
 
         Match ep = BracketOf.Match(t);
@@ -231,6 +257,12 @@ public sealed class Facts
             f.EpFrom = int.Parse(ep.Groups[1].Value, CultureInfo.InvariantCulture);
             f.EpTo = ep.Groups[2].Success ? int.Parse(ep.Groups[2].Value, CultureInfo.InvariantCulture) : f.EpFrom;
             f.EpOf = ep.Groups[3].Success ? int.Parse(ep.Groups[3].Value, CultureInfo.InvariantCulture) : 0;
+        }
+        else if (nx.Success)
+        {
+            f.EpFrom = int.Parse(nx.Groups[2].Value, CultureInfo.InvariantCulture);
+            f.EpTo = nx.Groups[3].Success ? int.Parse(nx.Groups[3].Value, CultureInfo.InvariantCulture) : f.EpFrom;
+            f.EpOf = nx.Groups[4].Success ? int.Parse(nx.Groups[4].Value, CultureInfo.InvariantCulture) : 0;
         }
         else
         {
@@ -245,11 +277,11 @@ public sealed class Facts
         return f;
     }
 
-    /// <summary>The title after its names: from the year «(2024)» or the first «[» / «|» on.</summary>
+    /// <summary>The title after its names: from the year «(2024)», «/ 2024 /» or the first «[» / «|» on.</summary>
     static string Tail(string t)
     {
         int cut = t.Length;
-        Match y = Regex.Match(t, @"[(\[]\s*(19|20)\d{2}");
+        Match y = Regex.Match(t, @"[(\[/]\s*(19|20)\d{2}(?!\d)");
         if (y.Success)
             cut = y.Index;
         int b = t.IndexOfAny(new[] { '[', '|' });

@@ -42,6 +42,9 @@ public sealed class Track
     public string Title { get; set; } = "";
     public string Codec { get; set; } = "";
     public int Channels { get; set; }
+
+    /// <summary>Russian, or with no language of its own (trackers' releases often have none).</summary>
+    public bool Russian => Lang is "rus" or "ru" or "und" or "";
 }
 
 /// <summary>The TorrServer the people's players use (the server's own).</summary>
@@ -67,13 +70,16 @@ public sealed class Options
     /// <summary>Seconds after the file list for someone to be there.</summary>
     public int PeerWait { get; set; } = 4;
     /// <summary>Candidates tried for the first stream.</summary>
-    public int FirstTries { get; set; } = 3;
-    /// <summary>Torrents checked at a time, all cards together.</summary>
-    public int Probes { get; set; } = 2;
+    public int FirstTries { get; set; } = 4;
+    /// <summary>Seconds a candidate may be silent before the next one is tried beside it.</summary>
+    public double NextAfter { get; set; } = 4;
+    /// <summary>Torrents checked at a time, all cards together (as many again for the first streams, which do not wait
+    /// for the other cards' menus).</summary>
+    public int Probes { get; set; } = 4;
     /// <summary>Releases kept per tier of the quality menu (the main one and its stand-in).</summary>
     public int PerTier { get; set; } = 2;
     /// <summary>Releases with other voices checked for the player's sound menu.</summary>
-    public int Voices { get; set; } = 4;
+    public int Voices { get; set; } = 6;
     /// <summary>ffprobe the quality menu's streams (the picture and the sound of the file).</summary>
     public bool FFProbe { get; set; } = true;
     /// <summary>Minutes a found stream is kept.</summary>
@@ -97,9 +103,14 @@ public sealed class Stream
     public TFile Film { get; set; }
     public List<EpisodeFile> Episodes { get; set; }
     public Media Media { get; set; }
+    /// <summary>Media is of this very file, not what the search knows about the release.</summary>
+    public bool Own { get; set; }
     public string Error { get; set; } = "";
     /// <summary>Checked for its voice (the player's sound menu): not an entry of the quality menu.</summary>
-    public bool Extra { get; init; }
+    public bool Extra { get; set; }
+    /// <summary>Its turn has come: until then it is not silent, it waits.</summary>
+    internal readonly TaskCompletionSource Began = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal readonly TaskCompletionSource Ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public bool Usable => State is "ok" or "slow" or "unchecked";
 
     /// <summary>The stream has this episode (an unchecked one: its file list is not known, it may).</summary>
@@ -127,12 +138,24 @@ public sealed class Job
 
     internal readonly object Gate = new();
     internal readonly CancellationTokenSource Cts = new();
-    internal bool Working, Searched, FirstDone, LadderAsked, LadderDone, VoicesAsked, VoicesDone;
+    internal bool Working, Side, Searched, FirstDone, LadderAsked, LadderDone, VoicesAsked, VoicesDone;
     internal string VoicesTier = "";
+    internal readonly HashSet<int> VoicesOf = new();   // the episodes the sound menu was open for
     internal int VoicesEpisode;
+    internal readonly Dictionary<string, Wish> Wishes = new();
     internal readonly HashSet<int> Asked = new();
     internal readonly HashSet<int> Tried = new();
     internal readonly HashSet<string> Failed = new();
+}
+
+/// <summary>Someone listens to this studio: its releases are tried beside the best one of the title.</summary>
+sealed class Wish
+{
+    public string Studio, Tier;
+    public int Episode;
+    public bool Done;
+
+    public static string Key(string studio, int episode) => Engine.Studio.Key(studio) + ":" + episode;
 }
 
 /// <summary>Runs the auto-searches: one worker per card, a few torrent checks at a time for all of them.</summary>
@@ -142,7 +165,9 @@ public sealed class Planner
     readonly ITorrServer ts;
     readonly Options opt;
     readonly ConcurrentDictionary<string, Job> jobs = new();
-    readonly SemaphoreSlim probes;
+    readonly SemaphoreSlim probes, urgent;
+    // a file's tracks are read from its torrent, and every torrent read takes TorrServer's memory: for all cards together
+    readonly SemaphoreSlim reads = new(2);
     readonly Func<DateTime> now;
 
     public Planner(ISearch search, ITorrServer ts, Options opt, Func<DateTime> now = null)
@@ -151,6 +176,7 @@ public sealed class Planner
         this.ts = ts;
         this.opt = opt ?? new Options();
         probes = new SemaphoreSlim(Math.Max(1, this.opt.Probes));
+        urgent = new SemaphoreSlim(Math.Max(1, this.opt.Probes));
         this.now = now ?? (() => DateTime.UtcNow);
     }
 
@@ -174,11 +200,17 @@ public sealed class Planner
             j.Touched = now();
             if (ladder || voices)
                 j.LadderAsked = true;
-            if (voices && !j.VoicesAsked)
+            if (voices && j.VoicesOf.Add(w.Serial ? w.Episode : 0))
             {
                 j.VoicesAsked = true;
+                j.VoicesDone = false;
                 j.VoicesTier = w.Tier ?? "";
                 j.VoicesEpisode = w.Episode;
+            }
+            if (!string.IsNullOrEmpty(w.Studio))
+            {
+                int ep = w.Serial ? (w.Episode > 0 ? w.Episode : 1) : 0;
+                j.Wishes.TryAdd(Wish.Key(w.Studio, ep), new Wish { Studio = w.Studio, Tier = w.Tier ?? "", Episode = ep });
             }
             if (w.Serial)
                 j.Asked.Add(w.Episode > 0 ? w.Episode : 1);
@@ -250,14 +282,116 @@ public sealed class Planner
 
     void Kick(Job j)
     {
+        bool main, side;
         lock (j.Gate)
         {
-            if (j.Working)
-                return;
+            main = !j.Working;
+            side = !j.Side && j.Searched;
             j.Working = true;
+            j.Side |= side;
         }
-        _ = Task.Run(() => Work(j));
+        if (main)
+            _ = Task.Run(() => Work(j));
+        if (side)
+            _ = Task.Run(() => Beside(j));
     }
+
+    /// <summary>What must not wait for the quality menu: the voice a person listens to and the sound menu.</summary>
+    async Task Beside(Job j)
+    {
+        var ct = j.Cts.Token;
+        while (true)
+        {
+            Wish wish;
+            lock (j.Gate)
+            {
+                wish = j.Wishes.Values.FirstOrDefault(w => !w.Done);
+                if (ct.IsCancellationRequested || j.State is "empty" or "error" || (wish == null && (!j.VoicesAsked || j.VoicesDone)))
+                {
+                    j.Side = false;
+                    return;
+                }
+            }
+            try
+            {
+                if (wish != null)
+                    await Wished(j, wish, ct);
+                else
+                    await Voices(j, ct);
+            }
+            catch
+            {
+                // the card's own stream does not depend on it
+            }
+            lock (j.Gate)
+                if (wish != null)
+                    wish.Done = true;
+                else
+                    j.VoicesDone = true;
+        }
+    }
+
+    /// <summary>The releases with the wished voice: in the tier the person takes first, then the best ones.</summary>
+    async Task Wished(Job j, Wish wish, CancellationToken ct)
+    {
+        List<Candidate> order;
+        lock (j.Gate)
+        {
+            if (j.Streams.Any(s => s.State == "ok" && s.C.Speaks(wish.Studio) && (!j.Want.Serial || s.Has(j.Want.Season, wish.Episode))))
+                return;
+            var want = At(j, wish.Episode);
+            order = j.Ranked.Where(c => c.Speaks(wish.Studio) && c.R.Seeders > 0 && !j.Failed.Contains(c.R.Hash)
+                    && !j.Streams.Any(s => s.C == c && s.State != "check") && Ranker.Reject(c.R, c.F, want).Length == 0)
+                .OrderByDescending(c => c.Tier == wish.Tier).ThenByDescending(c => c.Score).Take(2).ToList();
+        }
+        if (ts.Available)
+            await Race(j, order, wish.Episode, ct, true);
+        else
+            Unchecked(j, order.Take(1));
+    }
+
+    /// <summary>The first of these that streams. The next one starts when the one before it is dead or silent for a while;
+    /// those still being checked then go on by themselves.</summary>
+    async Task<Stream> Race(Job j, List<Candidate> order, int ep, CancellationToken ct, bool extra = false)
+    {
+        var running = new List<Task<Stream>>();
+        for (int i = 0; i < order.Count || running.Count > 0;)
+        {
+            var last = i < order.Count ? order[i++] : null;
+            if (last != null)
+                running.Add(Check(j, last, ep, ct, extra, true));
+            var wait = i < order.Count ? Silent(j, last, ct) : null;
+            while (running.Count > 0)
+            {
+                var first = await Task.WhenAny(wait == null ? running : running.Append(wait));
+                if (first == wait)
+                    break;
+                running.Remove((Task<Stream>)first);
+                var s = await (Task<Stream>)first;
+                if (s.State == "ok")
+                    return s;
+                if (wait != null)
+                    break;
+            }
+        }
+        return null;
+    }
+
+    async Task Silent(Job j, Candidate c, CancellationToken ct)
+    {
+        Stream s;
+        lock (j.Gate)
+            s = j.Streams.Find(x => x.C.R.Hash == c.R.Hash);
+        await s.Began.Task.WaitAsync(ct);
+        await Task.Delay(TimeSpan.FromSeconds(opt.NextAfter), ct);
+    }
+
+    /// <summary>What the job looks for, at another episode.</summary>
+    static Want At(Job j, int episode) => new()
+    {
+        Title = j.Want.Title, OriginalTitle = j.Want.OriginalTitle, Year = j.Want.Year, Serial = j.Want.Serial,
+        Season = j.Want.Season, Episode = episode, Runtime = j.Want.Runtime, Voice = j.Want.Voice
+    };
 
     async Task Work(Job j)
     {
@@ -282,8 +416,6 @@ public sealed class Planner
                         step = "episode";
                     else if (j.LadderAsked && !j.LadderDone)
                         step = "ladder";
-                    else if (j.VoicesAsked && !j.VoicesDone)
-                        step = "voices";
                     else
                         step = null;
                     if (step == null)
@@ -294,11 +426,13 @@ public sealed class Planner
                 }
                 switch (step)
                 {
-                    case "search": await Search(j, ct); break;
+                    case "search":
+                        await Search(j, ct);
+                        Kick(j);
+                        break;
                     case "first": await First(j, ct); break;
                     case "episode": await Episode(j, ep, ct); break;
                     case "ladder": await Ladder(j, ct); break;
-                    case "voices": await Voices(j, ct); break;
                 }
             }
         }
@@ -376,24 +510,13 @@ public sealed class Planner
         int ep = j.Want.Serial ? (j.Want.Episode > 0 ? j.Want.Episode : 1) : 0;
         List<Candidate> order;
         lock (j.Gate)
-            order = j.Ranked.Where(c => !Checked(j, c)).Take(opt.FirstTries).ToList();
+            order = j.Ranked.Where(c => !Dead(j, c)).Take(opt.FirstTries).ToList();
         if (!ts.Available)
         {
             Unchecked(j, order.Take(1));
             order.Clear();
         }
-        Stream got = null;
-        foreach (var c in order)
-        {
-            lock (j.Gate)
-                j.Step = $"Проверяем {Ranker.Label(c.Tier, c.F)} · {Words.Seeders(c.R.Seeders)}";
-            var s = await Check(j, c, ep, ct);
-            if (s.State == "ok")
-            {
-                got = s;
-                break;
-            }
-        }
+        var got = await Race(j, order, ep, ct);
         lock (j.Gate)
         {
             j.FirstDone = true;
@@ -416,23 +539,14 @@ public sealed class Planner
     async Task Episode(Job j, int ep, CancellationToken ct)
     {
         List<Candidate> order;
-        var want = new Want
-        {
-            Title = j.Want.Title, OriginalTitle = j.Want.OriginalTitle, Year = j.Want.Year, Serial = true,
-            Season = j.Want.Season, Episode = ep, Runtime = j.Want.Runtime, Voice = j.Want.Voice
-        };
+        var want = At(j, ep);
         lock (j.Gate)
         {
             j.Tried.Add(ep);
             order = j.Ranked.Where(c => !Checked(j, c) && Ranker.Reject(c.R, c.F, want).Length == 0).Take(opt.FirstTries).ToList();
             j.Step = $"Ищем {ep} серию";
         }
-        foreach (var c in order)
-        {
-            var s = await Check(j, c, ep, ct);
-            if (s.State == "ok")
-                break;
-        }
+        await Race(j, order, ep, ct);
         lock (j.Gate)
             j.Step = "Готово";
     }
@@ -462,31 +576,25 @@ public sealed class Planner
             return;
         }
         int ep = j.Want.Serial ? (j.Want.Episode > 0 ? j.Want.Episode : 1) : 0;
-        // the chosen stream's own picture and sound first: the player shows them while the others are checked
-        if (opt.FFProbe && j.Pick != null && j.Pick.Media == null)
-            await Media(j, j.Pick, ep, ct);
-        foreach (var tier in ladder)
+        async Task Tier(List<Candidate> tier)
         {
-            if (ct.IsCancellationRequested)
-                return;
             lock (j.Gate)
-                if (j.Streams.Any(s => s.Usable && s.C.Tier == tier[0].Tier))
-                    continue;
+                if (j.Streams.Any(s => s.Usable && !s.Extra && s.C.Tier == tier[0].Tier))   // (one checked for its voice is not in the menu)
+                    return;
             foreach (var c in tier)
             {
-                if (Checked(j, c))
-                    continue;
                 lock (j.Gate)
-                    j.Step = $"Проверяем {Ranker.Label(c.Tier, c.F)}";
+                    if (Dead(j, c))
+                        continue;
                 var s = await Check(j, c, ep, ct);
-                if (s.Usable)
-                {
-                    if (opt.FFProbe)
-                        await Media(j, s, ep, ct);
-                    break;
-                }
+                if (!s.Usable)
+                    continue;
+                await Media(j, s, ep, ct);
+                return;
             }
         }
+        // the chosen stream's own picture and sound are read beside: the player shows them
+        await Task.WhenAll(ladder.Select(Tier).Append(j.Pick == null ? Task.CompletedTask : Media(j, j.Pick, ep, ct, true)));
         lock (j.Gate)
         {
             j.LadderDone = true;
@@ -499,13 +607,11 @@ public sealed class Planner
     async Task Voices(Job j, CancellationToken ct)
     {
         int ep = j.Want.Serial ? (j.VoicesEpisode > 0 ? j.VoicesEpisode : j.Want.Episode > 0 ? j.Want.Episode : 1) : 0;
-        var want = new Want
-        {
-            Title = j.Want.Title, OriginalTitle = j.Want.OriginalTitle, Year = j.Want.Year, Serial = j.Want.Serial,
-            Season = j.Want.Season, Episode = ep, Runtime = j.Want.Runtime, Voice = j.Want.Voice
-        };
+        var want = At(j, ep);
         var taken = new HashSet<Candidate>();
-        int good = 0;
+        int good;
+        lock (j.Gate)
+            good = j.Streams.Count(s => s.Extra && s.State == "ok" && s.Media != null && (!want.Serial || s.Has(want.Season, ep)));
         async Task Lane()
         {
             while (!ct.IsCancellationRequested)
@@ -516,7 +622,7 @@ public sealed class Planner
                     if (good >= opt.Voices || taken.Count >= opt.Voices * 2)
                         return;
                     string tier = !string.IsNullOrEmpty(j.VoicesTier) ? j.VoicesTier : j.Pick?.C.Tier ?? "";
-                    var known = j.Streams.Where(s => s.Usable).Select(s => s.C).Concat(taken.Where(t => !j.Streams.Any(s => s.C == t && !s.Usable && s.State != "check"))).ToList();
+                    var known = j.Streams.Where(s => s.State == "check" || (s.Usable && (!want.Serial || s.Has(want.Season, ep)))).Select(s => s.C).Concat(taken.Where(t => !j.Streams.Any(s => s.C == t && !s.Usable && s.State != "check"))).ToList();
                     c = Ranker.OtherVoice(j.Ranked.Where(x => !taken.Contains(x) && !Checked(j, x) && Ranker.Reject(x.R, x.F, want).Length == 0), known, tier);
                     if (c == null)
                         return;
@@ -531,21 +637,34 @@ public sealed class Planner
                         good++;
             }
         }
-        if (ts.Available && opt.FFProbe)
-            await Task.WhenAll(Lane(), Lane());
-        lock (j.Gate)
-            j.VoicesDone = true;
+        if (ts.Available)
+            await Task.WhenAll(Lane(), Lane(), Lane());
     }
 
     static bool Checked(Job j, Candidate c) => j.Streams.Any(s => s.C.R.Hash == c.R.Hash) || j.Failed.Contains(c.R.Hash);
 
+    static bool Dead(Job j, Candidate c) => j.Streams.Any(s => s.C.R.Hash == c.R.Hash && s.State is "dead" or "noep") || j.Failed.Contains(c.R.Hash);
+
     /// <summary>Adds the torrent to TorrServer, waits for its file list and someone to stream from.</summary>
-    async Task<Stream> Check(Job j, Candidate c, int ep, CancellationToken ct, bool extra = false)
+    async Task<Stream> Check(Job j, Candidate c, int ep, CancellationToken ct, bool extra = false, bool now = false)
     {
-        var s = new Stream { C = c, Hash = c.R.Hash, Extra = extra };
+        Stream s = null, same;
         lock (j.Gate)
-            j.Streams.Add(s);
-        await probes.WaitAsync(ct);
+        {
+            same = j.Streams.FirstOrDefault(x => x.C.R.Hash == c.R.Hash);
+            if (same == null)
+                j.Streams.Add(s = new Stream { C = c, Hash = c.R.Hash, Extra = extra });
+            else if (!extra)
+                same.Extra = false;
+        }
+        if (same != null)
+        {
+            await same.Ended.Task.WaitAsync(ct);
+            return same;
+        }
+        var gate = now ? urgent : probes;
+        await gate.WaitAsync(ct);
+        s.Began.TrySetResult();
         try
         {
             var sw = Stopwatch.StartNew();
@@ -600,7 +719,8 @@ public sealed class Planner
         }
         finally
         {
-            probes.Release();
+            gate.Release();
+            s.Ended.TrySetResult();
         }
     }
 
@@ -614,31 +734,43 @@ public sealed class Planner
         return s;
     }
 
-    async Task Media(Job j, Stream s, int ep, CancellationToken ct)
+    /// <summary>The file's tracks: the ones the search knows, else (own: in any case) ffprobe of the file itself.</summary>
+    async Task Media(Job j, Stream s, int ep, CancellationToken ct, bool own = false)
     {
+        if (s.Media == null && s.C.R.Tracks.Count > 0)
+            lock (j.Gate)
+                s.Media = new Media { Audio = s.C.R.Tracks };
+        if (!opt.FFProbe || !ts.Available || (s.Media != null && (!own || s.Own)))
+            return;
         int id = s.Film?.Id ?? Files.Find(s.Episodes, j.Want.Season, ep)?.Id ?? -1;
         if (id < 0)
             return;
+        await reads.WaitAsync(ct);
         try
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromSeconds(30));
+            cts.CancelAfter(TimeSpan.FromSeconds(20));   // (others wait for the place)
             var m = await ts.Probe(s.Hash, id, cts.Token);
             if (m != null)
                 lock (j.Gate)
+                {
                     s.Media = m;
+                    s.Own = true;
+                }
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             // no ffprobe: the menu keeps the title's words
         }
+        finally { reads.Release(); }
     }
 
     // ------------------------------------------------------------------ what the client gets
 
     /// <summary>What the client gets: the stream to play (the tier the person chose, when it streams), the quality
-    /// menu (one checked stream per tier), the step being done.</summary>
-    public View Snapshot(Job j, int episode, string tier = "")
+    /// menu (one checked stream per tier), the step being done. studio: the voice the person listens to, a stream that
+    /// has it comes before any other. have: the release that plays now, whoever chose it: its tracks are named too.</summary>
+    public View Snapshot(Job j, int episode, string tier = "", string studio = "", string have = "")
     {
         lock (j.Gate)
         {
@@ -646,30 +778,43 @@ public sealed class Planner
             var want = j.Want;
             int ep = want.Serial ? (episode > 0 ? episode : (want.Episode > 0 ? want.Episode : 1)) : 0;
             var has = new Func<Stream, bool>(s => s.Usable && (!want.Serial || s.Has(want.Season, ep)));
-            Stream pick = !string.IsNullOrEmpty(tier) ? j.Streams.Where(s => s.C.Tier == tier && has(s)).OrderBy(s => s.Extra).ThenByDescending(s => s.C.TierScore).FirstOrDefault() : null;
+            Stream pick = string.IsNullOrEmpty(studio) ? null : j.Streams.Where(s => s.C.Speaks(studio) && has(s))
+                .OrderByDescending(s => s.State == "ok").ThenByDescending(s => s.C.Tier == tier).ThenByDescending(s => s.C.Score).FirstOrDefault();
+            bool wished = pick == null && !string.IsNullOrEmpty(studio) && j.State is "probe" or "ready" && j.Wishes.TryGetValue(Wish.Key(studio, ep), out var wish) && !wish.Done
+                && j.Ranked.Any(c => c.Speaks(studio) && c.R.Seeders > 0 && Ranker.Reject(c.R, c.F, At(j, ep)).Length == 0);
+            if (pick == null && !string.IsNullOrEmpty(tier))
+                pick = j.Streams.Where(s => s.C.Tier == tier && has(s)).OrderBy(s => s.Extra).ThenByDescending(s => s.C.TierScore).FirstOrDefault();
             pick ??= j.Pick != null && has(j.Pick) ? j.Pick : j.Streams.Where(has).OrderBy(s => s.Extra).ThenByDescending(s => s.C.Score).FirstOrDefault();
 
             var ladder = new List<StreamView>();
             foreach (string t in Ranker.Tiers)
             {
                 var best = j.Streams.Where(s => s.C.Tier == t && has(s))
-                    .OrderByDescending(s => s == pick).ThenBy(s => s.Extra).ThenByDescending(s => s.C.TierScore).FirstOrDefault();
-                if (best != null && (!best.Extra || best == pick))
-                    ladder.Add(ViewOf(best, want, ep, best == pick));
+                    .OrderByDescending(s => s == pick).ThenByDescending(s => s.C.Speaks(studio)).ThenBy(s => s.Extra).ThenByDescending(s => s.C.TierScore).FirstOrDefault();
+                if (best != null && (!best.Extra || best == pick || best.C.Speaks(studio)))
+                    ladder.Add(ViewOf(best, want, ep, best == pick, studio));
             }
             // the sound menu: every other checked release whose tracks are known
             var voices = !j.VoicesAsked ? null : j.Streams
                 .Where(s => s.State == "ok" && s.Media != null && has(s) && !ladder.Any(x => x.hash == s.Hash))
-                .Select(s => ViewOf(s, want, ep, false)).ToList();
+                .Select(s => ViewOf(s, want, ep, false, studio)).ToList();
 
-            string state = j.State;
+            View Now(View v)
+            {
+                var c = string.IsNullOrEmpty(have) || v.ladder.Concat(v.voices ?? new()).Any(x => x.hash == have) ? null : j.Ranked.FirstOrDefault(c => c.R.Hash == have);
+                if (c != null)
+                    v.now = ViewOf(new Stream { C = c, Hash = have, State = "unchecked", Media = c.R.Tracks.Count > 0 ? new Media { Audio = c.R.Tracks } : null }, want, ep, false, studio);
+                return v;
+            }
+
+            string state = wished ? "probe" : j.State;
             if (state == "ready" && pick == null)
                 state = want.Serial && j.Working ? "probe" : "dead";
-            return new View
+            return Now(new View
             {
                 key = j.Key,
                 state = state,
-                step = state == "dead" && j.State == "ready" ? "Серии нет в найденных раздачах" : j.Step,
+                step = wished ? $"Ищем озвучку: {studio}" : state == "dead" && j.State == "ready" ? "Серии нет в найденных раздачах" : j.Step,
                 found = j.Found,
                 usable = j.Ranked.Count,
                 checking = j.Streams.Count(s => s.State == "check"),
@@ -677,22 +822,23 @@ public sealed class Planner
                 ready_ms = j.ReadyMs,
                 ladder_done = j.LadderDone,
                 voices_done = j.VoicesDone,
-                pick = pick == null ? null : ViewOf(pick, want, ep, true),
+                pick = pick == null ? null : ViewOf(pick, want, ep, true, studio),
                 ladder = ladder,
                 voices = voices
-            };
+            });
         }
     }
 
-    static StreamView ViewOf(Stream s, Want want, int ep, bool isPick)
+    static StreamView ViewOf(Stream s, Want want, int ep, bool isPick, string studio)
     {
         var c = s.C;
-        string voice = Ranker.VoiceName(c.R, c.F);
+        string voice = Ranker.VoiceName(c, studio);
         var v = new StreamView
         {
             tier = c.Tier,
             label = Ranker.Label(c.Tier, c.F),
             voice = voice,
+            studios = c.Voices,
             note = string.Join(" · ", new[] { voice, Ranker.SizeText(c.R.Size) }.Where(x => !string.IsNullOrEmpty(x))),
             state = s.State,
             hash = s.Hash,
@@ -717,7 +863,9 @@ public sealed class Planner
         if (s.Media != null)
         {
             v.video = new MediaView { codec = s.Media.Codec, w = s.Media.Width, h = s.Media.Height, hdr = s.Media.Hdr };
-            v.audio = s.Media.Audio.Select(a => new TrackView { lang = a.Lang, title = a.Title, codec = a.Codec, ch = a.Channels }).ToList();
+            // a release with one voice and one nameless Russian track: the track is that voice
+            string only = c.Voices.Count == 1 && s.Media.Audio.Count(a => a.Russian) == 1 ? c.Voices[0] : "";
+            v.audio = s.Media.Audio.Select(a => new TrackView { who = a.Russian ? Facts.WhoSpeaks(a.Title) is { Length: > 0 } who ? who : only : "", lang = a.Lang, title = a.Title, codec = a.Codec, ch = a.Channels }).ToList();
         }
         return v;
     }
@@ -740,6 +888,9 @@ public sealed class View
     public List<StreamView> ladder { get; set; }
     /// <summary>Asked for by the sound menu (null: not asked): checked releases that are not in the quality menu.</summary>
     public List<StreamView> voices { get; set; }
+    /// <summary>The release that plays (the client names it), when it is in neither list: not checked, its words and tracks
+    /// as the search knows them.</summary>
+    public StreamView now { get; set; }
 }
 
 public sealed class StreamView
@@ -748,6 +899,8 @@ public sealed class StreamView
     public string label { get; set; }
     public string note { get; set; }
     public string voice { get; set; }
+    /// <summary>All the release's voices, the most popular first.</summary>
+    public List<string> studios { get; set; }
     public string state { get; set; }
     public string hash { get; set; }
     public string magnet { get; set; }
@@ -783,6 +936,8 @@ public sealed class MediaView
 
 public sealed class TrackView
 {
+    /// <summary>Whose voice it is, written one way for all the releases («Сыендук», «Дубляж»); "": not known.</summary>
+    public string who { get; set; }
     public string lang { get; set; }
     public string title { get; set; }
     public string codec { get; set; }

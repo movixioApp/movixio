@@ -808,12 +808,14 @@ async function assets() {
       if (await fetchAsset(s.url, name)) {
         s.local = name;
         got++;
+        if (S.items.indexOf(it) < 0) void del('assets', name).catch(() => undefined); // deleted meanwhile
       } else {
         assetRetry.set(s.url, now + 10 * 60000);
       }
     }
   }
   if (got) {
+    dropUnusedImages(); // those of a download deleted meanwhile
     save();
     changed();
   }

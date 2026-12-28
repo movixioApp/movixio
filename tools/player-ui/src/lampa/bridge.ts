@@ -387,9 +387,10 @@ export function takeVoice(id: string) {
   try { W.mx_auto.takeVoice(id); } catch (e) { /* no auto-search */ }
 }
 
-/** What plays stays: another release on its way is not wanted any more. */
-export function stay() {
-  try { if (W.mx_auto && W.mx_auto.stay) W.mx_auto.stay(); } catch (e) { /* no auto-search */ }
+/** What plays stays: another release on its way is not wanted any more. track: the number of this file's track chosen by
+ *  hand, the title goes on in its voice. */
+export function stay(track?: number) {
+  try { if (W.mx_auto && W.mx_auto.stay) W.mx_auto.stay(track); } catch (e) { /* no auto-search */ }
 }
 
 /** The server is still checking releases in other qualities. */

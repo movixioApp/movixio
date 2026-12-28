@@ -140,8 +140,9 @@ export function trimCard(card: any): any {
   return out;
 }
 
+/** Lampa puts it into the page as HTML; the names in it come from releases. */
 export function noty(text: string) {
-  try { Lampa.Noty.show(text); } catch (e) { /* no Lampa UI */ }
+  try { Lampa.Noty.show(text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')); } catch (e) { /* no Lampa UI */ }
 }
 
 /** Downloads are for accounts: say so and open the login (users.js puts it on its header icon). */
