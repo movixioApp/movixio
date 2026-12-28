@@ -62,7 +62,8 @@ public partial class GStask
         }
 
         sb.AppendLine("WEBVTT");
-        sb.AppendLine($"X-TIMESTAMP-MAP=LOCAL:00:00:00.000,MPEGTS:{ClockTimeToMpegTs(fromNs)}");
+        // the parts of the picture and the sound carry the same delay (see GStask.TrackStart)
+        sb.AppendLine($"X-TIMESTAMP-MAP=LOCAL:00:00:00.000,MPEGTS:{ClockTimeToMpegTs(AddClockTime(fromNs, (ulong)Math.Max(0, trackDelayNs)))}");
         sb.AppendLine();
 
         if (!conf.subtitles)

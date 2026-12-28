@@ -576,6 +576,7 @@ public partial class GStask
                 RemoveVideoSegmentClipProbe();
                 RemoveSourceThrottleProbe();
                 RemoveVideoCapsFreezeProbe();
+                RemoveTrackStartProbes();
 
                 try
                 {

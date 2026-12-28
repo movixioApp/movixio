@@ -34,7 +34,9 @@ public static class GService
     // Дескрипторы переживают РЕСТАРТ Lampac (деплой/сбой): пишем в файл (дебаунс 2с), читаем при старте.
     // Без этого после рестарта все id неизвестны -> seg 404 -> плеер висит до клиентского пересоздания;
     // с файлом первый же seg-запрос пересобирает задачу на нужной позиции.
-    const string descriptorsFile = "cache/gst-descriptors.json";
+    // Новое имя (-2, -3…) — когда меняется нарезка на части: страница, открытая до обновления, просит старые номера,
+    // и её id должен получить 404 (плеер начнёт поток заново с того же места), а не чужой кусок фильма.
+    const string descriptorsFile = "cache/gst-descriptors-2.json";
     static int descriptorsSaveQueued;
 
     static GService() => LoadDescriptors();

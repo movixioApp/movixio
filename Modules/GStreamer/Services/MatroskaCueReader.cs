@@ -290,6 +290,10 @@ static class MatroskaCueReader
         return 0;
     }
 
+    // Key frames may stand a few frames apart (quick cuts, cartoons). hls.js steps over a part shorter than its search
+    // tolerance (0.25 s), which left a hole there: playback stopped, or the browser's decoder gave up.
+    const ulong MinPartNs = 1_000_000_000;
+
     static CueTimeline ParseCueTimeline(
         ReadOnlySpan<byte> data,
         Element cues,
@@ -332,14 +336,16 @@ static class MatroskaCueReader
         for (int i = 1; i < cueTimes.Count; i++)
         {
             ulong current = cueTimes[i];
-            if (current <= previous)
+            if (current < previous + MinPartNs)
                 continue;
 
             segments.Add(new CueSegment(previous, current));
             previous = current;
         }
 
-        if (durationNs > previous)
+        if (segments.Count > 0 && durationNs < previous + MinPartNs)
+            segments[^1] = new CueSegment(segments[^1].StartNs, durationNs);
+        else if (durationNs > previous)
             segments.Add(new CueSegment(previous, durationNs));
 
         return segments.Count > 0

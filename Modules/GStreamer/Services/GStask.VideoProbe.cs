@@ -241,7 +241,6 @@ public partial class GStask
     {
         Volatile.Write(ref positionSeekSeconds, clockTime);
         Volatile.Write(ref positionSeconds, clockTime);
-        mp4Reader.SetTimelineOffsetNs(clockTime);
     }
 
     static bool TryGetTimeSegment(

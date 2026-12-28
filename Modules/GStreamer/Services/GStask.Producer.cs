@@ -75,8 +75,9 @@ public partial class GStask
 
         if (fail == SeekFail.Task)
             Dispose();
-        else if (fail == SeekFail.Pipeline || IsDead)
-            DisposePipeline();
+
+        if (fail == SeekFail.Pipeline || IsDead)
+            DisposePipeline();   // also when the task was removed while its pipeline was still being made
 
         return fail == SeekFail.None;
     }
@@ -134,6 +135,7 @@ public partial class GStask
 
                 InstallSourceThrottleProbe();
                 InstallVideoCapsFreezeProbe();
+                InstallTrackStartProbes();
 
                 subsSinks.Clear();
 
@@ -143,6 +145,9 @@ public partial class GStask
                     if (subSink != null)
                         subsSinks[track.Index] = subSink;
                 }
+
+                if (IsDead)
+                    return SeekFail.Pipeline;
             }
 
             StateChangeReturn ret;
@@ -401,6 +406,7 @@ public partial class GStask
 
                 InstallSourceThrottleProbe();
                 InstallVideoCapsFreezeProbe();
+                InstallTrackStartProbes();
 
                 subsSinks.Clear();
 
@@ -410,6 +416,9 @@ public partial class GStask
                     if (subSink != null)
                         subsSinks[track.Index] = subSink;
                 }
+
+                if (IsDead)
+                    return false;
 
                 var ret = pipeline.SetState(State.Playing);
                 if (ret == StateChangeReturn.Failure)

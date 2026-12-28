@@ -168,7 +168,16 @@ public sealed class Mp4BoxReader : IDisposable
     uint _audioSampleDurationHint;
     uint _audioSampleDurationHintTimescale;
 
-    ulong _tfdtOffsetNs;
+    // where each track really begins (decode time in the file), see SetTrackStart
+    long _videoStartNs;
+    long _audioStartNs;
+    long _delayNs;
+    byte[] _silence;
+    ulong _audioLead;      // the silence put in front of the sound, see CoverLateAudio
+    long _audioLeadNs;
+    bool _audioLeadKnown;
+    int _cueNotes;
+    ulong _cueNotedEndNs;
     uint _sequence = 1;
 
     ulong _lastVideoEndTime;
@@ -305,7 +314,10 @@ public sealed class Mp4BoxReader : IDisposable
         _sourceFinalMoovDone = false;
         _videoTrack = default;
         _audioTrack = default;
-        _tfdtOffsetNs = offsetNs == ulong.MaxValue ? 0 : offsetNs;
+        _videoStartNs = _audioStartNs = offsetNs == ulong.MaxValue ? 0 : (long)offsetNs;
+        _audioLead = 0;
+        _audioLeadNs = 0;
+        _audioLeadKnown = false;
         _sequence = 1;
         _styp = null;
 
@@ -329,12 +341,22 @@ public sealed class Mp4BoxReader : IDisposable
         ResetBox();
     }
 
-    public void SetTimelineOffsetNs(ulong offsetNs)
+    /// <summary>
+    /// mp4mux counts each track from zero, from its own first sample. Here is what that zero is in the file: the decode
+    /// time of the first sample, which for video is earlier than its picture (and may be below zero). Taking the seek
+    /// position for both tracks put the picture up to 0.3 s behind the sound after a jump.
+    /// </summary>
+    public void SetTrackStart(bool video, long decodeTimeNs)
     {
-        _tfdtOffsetNs = offsetNs == ulong.MaxValue
-            ? 0
-            : offsetNs;
+        if (video)
+            _videoStartNs = decodeTimeNs;
+        else
+            _audioStartNs = decodeTimeNs;
     }
+
+    /// <summary>Added to both tracks, so that a file whose first decode time is below zero has none in its parts.</summary>
+    public void SetDelay(long delayNs)
+        => _delayNs = delayNs;
 
     public void SetTargetSegment(ulong startNs, ulong endNs, ulong toleranceNs)
     {
@@ -454,8 +476,17 @@ public sealed class Mp4BoxReader : IDisposable
         if (videoCount == 0 && audioCount == 0)
             return false;
 
-        if (videoCount > 0 && !_video[0].StartsWithSync)
+        if (_cueMode)
+        {
+            // the file ended right behind the border of this part: what is after it belongs to the next one
+            int cut = SelectCueVideoCount(final: true);
+            if (cut > 0)
+                videoCount = cut;
+        }
+        else if (videoCount > 0 && !_video[0].StartsWithSync)
+        {
             return false;
+        }
 
         // Для финального AV-хвоста также стараемся не уносить audio далеко за videoEnd.
         // Если после split остаётся audio-only tail, он очищается после выдачи последнего
@@ -869,6 +900,7 @@ public sealed class Mp4BoxReader : IDisposable
         }
 
         _initDone = true;
+        _silence = SilentAac(init.Span);
 
         try
         {
@@ -901,6 +933,9 @@ public sealed class Mp4BoxReader : IDisposable
         {
             throw new InvalidDataException($"Unable to parse source moof: {error}");
         }
+
+        if (fragment.TrackId == _audioTrack.Id)
+            fragment.DecodeTime = checked(fragment.DecodeTime + _audioLead);
 
         ResolvePreviousInferredDuration(fragment);
 
@@ -1111,6 +1146,9 @@ public sealed class Mp4BoxReader : IDisposable
         if (_video.Count == 0)
             return 0;
 
+        if (_cueMode)
+            return SelectCueVideoCount();
+
         if (!_video[0].StartsWithSync)
         {
             throw new InvalidDataException(
@@ -1118,9 +1156,6 @@ public sealed class Mp4BoxReader : IDisposable
                 $"{(double)_video[0].DecodeTime / _videoTrack.Timescale:F6}s."
             );
         }
-
-        if (_cueMode)
-            return SelectCueVideoCount();
 
         ulong target = ToUnits(_segmentSeconds, _videoTrack.Timescale);
         bool takeFirstSyncBoundary = false;
@@ -1206,64 +1241,100 @@ public sealed class Mp4BoxReader : IDisposable
         return 0;
     }
 
-    int SelectCueVideoCount()
+    // A border further than this behind the index is not waited for.
+    const long CueLateNs = 500_000_000;
+
+    /// <summary>
+    /// How many fragments make the part: up to the frame the index of the file names as the next part's first.
+    /// The parser does not always mark that frame as a key one, or its time differs by a frame or two; the part is then
+    /// cut at the nearest key frame behind it, or simply by time. It used to be an exception, and as every new try
+    /// started from the same place, the viewer got 502 for this part for ever.
+    /// </summary>
+    int SelectCueVideoCount(bool final = false)
     {
         if (!_hasTargetSegment || _video.Count < 2)
             return 0;
 
-        long firstPresentationTime = FirstPresentationTime(_video[0]);
-        ulong targetDurationNs = _targetSegmentEndNs - _targetSegmentStartNs;
+        TrustCue(_video[0], (long)_targetSegmentStartNs);
+
+        long endNs = (long)_targetSegmentEndNs;
+        long toleranceNs = (long)_targetToleranceNs;
+        int late = 0;
 
         for (int i = 1; i < _video.Count; i++)
         {
-            Fragment boundary = _video[i];
+            long behindNs = PresentationNs(_video[i]) - endNs;
 
-            if (!boundary.StartsWithSync)
+            if (behindNs < -toleranceNs)
                 continue;
 
-            long boundaryPresentationTime = FirstPresentationTime(boundary);
+            if (behindNs <= toleranceNs)
+                return NoteCue(i, _video[i].StartsWithSync);
 
-            if (boundaryPresentationTime <= firstPresentationTime)
-                throw new InvalidDataException("Cue presentation timeline is not increasing.");
+            if (_video[i].StartsWithSync)
+                return NoteCue(i, false);
 
-            ulong durationNs = ToNanoseconds(
-                checked((ulong)(boundaryPresentationTime - firstPresentationTime)),
-                _videoTrack.Timescale
-            );
+            if (late == 0)
+                late = i;
 
-            if (durationNs < targetDurationNs &&
-                targetDurationNs - durationNs > _targetToleranceNs)
-            {
-                continue;
-            }
-
-            if (durationNs > targetDurationNs &&
-                durationNs - targetDurationNs > _targetToleranceNs)
-            {
-                throw new InvalidDataException(
-                    $"Cue sync boundary duration is {durationNs}, " +
-                    $"expected {targetDurationNs}."
-                );
-            }
-
-            return i;
+            if (behindNs > CueLateNs)
+                return NoteCue(late, false);
         }
 
-        return 0;
+        return final ? late : 0;
     }
+
+    /// <summary>The index of the file says this frame is a key one: a player may start from it.</summary>
+    void TrustCue(Fragment fragment, long cueNs)
+    {
+        if (fragment.StartsWithSync ||
+            Math.Abs(PresentationNs(fragment) - cueNs) > (long)_targetToleranceNs)
+        {
+            return;
+        }
+
+        Run run = fragment.Runs[0];
+        run.Samples[0] = run.Samples[0] with { Flags = SyncSampleFlags };
+        run.StartsWithSync = true;
+        fragment.StartsWithSync = true;
+    }
+
+    /// <summary>A part whose border is not where the index says leaves the frames around it in the log, three times a task.</summary>
+    int NoteCue(int count, bool exact)
+    {
+        // the same border is looked for again while its sound is on the way
+        if (exact || _cueNotes > 2 || _cueNotedEndNs == _targetSegmentEndNs)
+            return count;
+
+        _cueNotes++;
+        _cueNotedEndNs = _targetSegmentEndNs;
+
+        var frames = new System.Text.StringBuilder();
+
+        for (int i = Math.Max(0, count - 3); i < Math.Min(_video.Count, count + 4); i++)
+        {
+            long ms = (PresentationNs(_video[i]) - (long)_targetSegmentEndNs) / 1_000_000;
+            frames.Append(i == count ? " | " : " ").Append(ms).Append(_video[i].StartsWithSync ? "K" : "");
+        }
+
+        Console.WriteLine(
+            $"GStreamer: part {_targetSegmentStartNs / 1_000_000}-{_targetSegmentEndNs / 1_000_000} ms " +
+            $"is cut off the index, frames from its end:{frames}"
+        );
+
+        return count;
+    }
+
+    long PresentationNs(Fragment fragment)
+        => checked(_videoStartNs + ToSignedNanoseconds(FirstPresentationTime(fragment), fragment.Timescale));
 
     static long FirstPresentationTime(Fragment fragment)
     {
         if (fragment.Runs.Count == 0 || fragment.Runs[0].Samples.Count == 0)
             throw new InvalidDataException("Video fragment has no first sample.");
 
-        Run run = fragment.Runs[0];
-        Sample sample = run.Samples[0];
-        long compositionOffset = run.Version == 1
-            ? unchecked((int)sample.CompositionOffset)
-            : sample.CompositionOffset;
-
-        return checked((long)fragment.DecodeTime + compositionOffset);
+        // signed in version 0 as well: mp4mux writes it so, and players read it so
+        return checked((long)fragment.DecodeTime + unchecked((int)fragment.Runs[0].Samples[0].CompositionOffset));
     }
 
     bool TryPrepareAudioForVideoEnd(ulong videoEnd, out int audioCount)
@@ -1273,10 +1344,18 @@ public sealed class Mp4BoxReader : IDisposable
         if (_audio.Count == 0)
             return false;
 
-        ulong targetAudioEnd = ConvertTimeCeiling(
-            videoEnd,
-            _videoTrack.Timescale,
-            _audioTrack.Timescale
+        CoverLateAudio();
+
+        // the same moment counted from the beginning of the sound
+        long audioStartNs = _audioStartNs - _audioLeadNs;
+        long targetNs = _cueMode
+            ? checked((long)_targetSegmentEndNs - audioStartNs)
+            : checked((long)ToNanoseconds(videoEnd, _videoTrack.Timescale) + _videoStartNs + _delayNs - audioStartNs);
+
+        // at least one frame of sound: a part without it cannot be made
+        ulong targetAudioEnd = Math.Max(
+            _audio[0].DecodeTime + 1,
+            targetNs <= 0 ? 0 : ConvertTimeCeiling((ulong)targetNs, (uint)GstSecond, _audioTrack.Timescale)
         );
 
         for (int i = 0; i < _audio.Count; i++)
@@ -1316,6 +1395,137 @@ public sealed class Mp4BoxReader : IDisposable
         // Дорожка аудио может закончиться до конца видео (обычно в самом конце файла).
         // Берём то, что есть: сегмент выпускается с доступной аудиодорожкой.
         return audioCount > 0;
+    }
+
+    // Sound further than this behind the picture leaves a hole that the player does not step over by itself.
+    const long LateAudioNs = 100_000_000;
+
+    /// <summary>
+    /// Sound that begins later than the picture (a commentary, a jump into a stretch without sound): the player shows
+    /// nothing where a track has no data, so frames of silence are put in front of it. One long frame would not do:
+    /// Chrome counts sound by its samples and would play the rest too early.
+    /// </summary>
+    void CoverLateAudio()
+    {
+        if (_audioLeadKnown || _video.Count == 0)
+            return;
+
+        _audioLeadKnown = true;
+
+        Fragment first = _audio[0];
+        // a frame of AAC is 1024 samples, or 2048; the length written by the mux is the way to the next frame, so it follows
+        // the rounded times of the file and covers the gaps in it: the shortest one tells
+        uint duration = uint.MaxValue;
+        foreach (Fragment fragment in _audio)
+            duration = Math.Min(duration, fragment.Runs[0].Samples[0].Duration);
+        duration = duration > 1536 ? 2048u : 1024u;
+
+        long lateNs = checked(_audioStartNs + ToSignedNanoseconds((long)first.DecodeTime, first.Timescale) - PresentationNs(_video[0]));
+
+        if (lateNs <= LateAudioNs || _silence == null)
+            return;
+
+        int count = checked((int)(ConvertTimeCeiling((ulong)lateNs, (uint)GstSecond, first.Timescale) / duration));
+        if (count == 0)
+            return;
+
+        var run = new Run(count) { StartsWithSync = true };
+        var silence = new Fragment
+        {
+            TrackId = first.TrackId,
+            Timescale = first.Timescale,
+            SampleDescriptionIndex = first.SampleDescriptionIndex,
+            SampleDescriptionIndexOverride = first.SampleDescriptionIndexOverride,
+            DecodeTime = first.DecodeTime,
+            StartsWithSync = true,
+            Payload = CreatePayloadStream(first.TrackId)
+        };
+
+        for (int i = 0; i < count; i++)
+        {
+            run.Samples.Add(new Sample(duration, (uint)_silence.Length, SyncSampleFlags, 0));
+            silence.Payload.Write(_silence);
+        }
+
+        silence.Payload.Position = 0;
+        run.DataSize = (ulong)silence.Payload.Length;
+        run.Duration = silence.Duration = (ulong)count * duration;
+        silence.Runs.Add(run);
+
+        foreach (Fragment fragment in _audio)
+            fragment.DecodeTime += silence.Duration;
+
+        _audio.Insert(0, silence);
+        _audioLead = silence.Duration;
+        _audioLeadNs = (long)ToNanoseconds(silence.Duration, first.Timescale);
+    }
+
+    /// <summary>A frame of silence for the AAC track of this init.mp4 (the mux gets no other sound); null if its layout is unusual.</summary>
+    static byte[] SilentAac(ReadOnlySpan<byte> init)
+    {
+        int esds = init.IndexOf("esds"u8);
+        if (esds < 0)
+            return null;
+
+        // ES descriptor > decoder config > AudioSpecificConfig
+        ReadOnlySpan<byte> data = init[(esds + 8)..];
+
+        foreach ((byte tag, int skip) in new (byte, int)[] { (3, 3), (4, 13), (5, 0) })
+        {
+            int at = 1;
+            if (data.Length < 32 || data[0] != tag)
+                return null;
+
+            while (at < 5 && (data[at] & 0x80) != 0)
+                at++;
+
+            data = data[(at + 1 + skip)..];
+        }
+
+        // 5 bits of the kind, 4 of the rate, 4 of the channels
+        if ((data[0] & 7) == 7 && (data[1] & 0x80) != 0)
+            return null;
+
+        // S - one channel, P - a pair, L - low frequencies
+        string elements = ((data[1] >> 3) & 15) switch
+        {
+            1 => "S",
+            2 => "P",
+            3 => "SP",
+            4 => "SPS",
+            5 => "SPP",
+            6 => "SPPL",
+            7 => "SPPPL",
+            _ => null
+        };
+
+        if (elements == null)
+            return null;
+
+        const string channel = "0110010000000000000000";   // gain, a long window without a single band, no tools
+        var bits = new System.Text.StringBuilder();
+        int singles = 0, pairs = 0;
+
+        foreach (char element in elements)
+        {
+            bits.Append(element switch
+            {
+                'S' => $"000{singles++:B4}{channel}",
+                'P' => $"001{pairs++:B4}0{channel}{channel}",
+                _ => $"0110000{channel}"
+            });
+        }
+
+        bits.Append("111");
+        var frame = new byte[(bits.Length + 7) / 8];
+
+        for (int i = 0; i < bits.Length; i++)
+        {
+            if (bits[i] == '1')
+                frame[i / 8] |= (byte)(0x80 >> (i % 8));
+        }
+
+        return frame;
     }
 
     static int CountSamplesCovering(Fragment fragment, ulong targetDecodeTime)
@@ -1430,7 +1640,7 @@ public sealed class Mp4BoxReader : IDisposable
                 globalSample = runEnd;
             }
 
-            if (result.Runs.Count == 0 || result.Duration == 0 || result.Payload.Length == 0)
+            if (result.Runs.Count == 0)
                 throw new InvalidDataException("Audio split produced an empty fragment.");
 
             result.StartsWithSync = result.Runs[0].StartsWithSync;
@@ -1487,7 +1697,7 @@ public sealed class Mp4BoxReader : IDisposable
             result.DataSize = checked(result.DataSize + sample.Size);
         }
 
-        if (result.Samples.Count == 0 || result.Duration == 0 || result.DataSize == 0)
+        if (result.Samples.Count == 0)
             throw new InvalidDataException("Empty trun slice.");
 
         result.StartsWithSync = IsSyncSample(result.Samples[0].Flags);
@@ -1600,7 +1810,9 @@ public sealed class Mp4BoxReader : IDisposable
         byte[] styp = _styp;
         RecyclableMemoryStream prefix = _prefix;
         uint sequence = _sequence++;
-        ulong tfdtOffsetNs = _tfdtOffsetNs;
+        long videoOffsetNs = checked(_videoStartNs + _delayNs);
+        long audioOffsetNs = checked(_audioStartNs - _audioLeadNs + _delayNs);
+        long offsetNs = hasVideo ? videoOffsetNs : audioOffsetNs;
 
         long segmentLength = checked(
             (long)(styp?.Length ?? 0) +
@@ -1637,7 +1849,7 @@ public sealed class Mp4BoxReader : IDisposable
                     videoCount,
                     moofSize,
                     mdatHeaderSize,
-                    tfdtOffsetNs
+                    videoOffsetNs
                 );
             }
 
@@ -1649,7 +1861,7 @@ public sealed class Mp4BoxReader : IDisposable
                     audioCount,
                     moofSize,
                     mdatHeaderSize,
-                    tfdtOffsetNs
+                    audioOffsetNs
                 );
             }
 
@@ -1670,8 +1882,8 @@ public sealed class Mp4BoxReader : IDisposable
         {
             _onSegment(new Segment(
                 segmentLength,
-                AddClockTime(_tfdtOffsetNs, ToNanoseconds(first.DecodeTime, first.Timescale)),
-                AddClockTime(_tfdtOffsetNs, ToNanoseconds(last.EndTime, last.Timescale)),
+                AddOffset(ToNanoseconds(first.DecodeTime, first.Timescale), offsetNs),
+                AddOffset(ToNanoseconds(last.EndTime, last.Timescale), offsetNs),
                 WriteSegment
             ));
 
@@ -1766,7 +1978,7 @@ public sealed class Mp4BoxReader : IDisposable
         int count,
         uint moofSize,
         int mdatHeaderSize,
-        ulong tfdtOffsetNs
+        long tfdtOffsetNs
     )
     {
         long size64 = GetTrafSize(fragments, count);
@@ -2122,10 +2334,10 @@ public sealed class Mp4BoxReader : IDisposable
             result.Runs.Add(run);
         }
 
-        if (result.Runs.Count == 0 || duration == 0)
+        if (result.Runs.Count == 0)
         {
             result.Dispose();
-            error = "trun/duration was not found";
+            error = "trun was not found";
             return false;
         }
 
@@ -2412,14 +2624,6 @@ public sealed class Mp4BoxReader : IDisposable
             return false;
         }
 
-        if (result.Duration == 0)
-        {
-            error =
-                $"trun duration is zero (sample_count={sampleCount}, " +
-                $"flags=0x{flags:X6})";
-            return false;
-        }
-
         if (result.DataSize == 0)
         {
             error =
@@ -2432,6 +2636,9 @@ public sealed class Mp4BoxReader : IDisposable
         run = result;
         return true;
     }
+
+    // what mp4mux writes for a key frame: it depends on no other one
+    const uint SyncSampleFlags = 0x02000000;
 
     static bool IsSyncSample(uint flags)
     {
@@ -2958,7 +3165,7 @@ public sealed class Mp4BoxReader : IDisposable
         return (ulong)result;
     }
 
-    static ulong AddTfdtOffset(ulong value, uint timescale, ulong offsetNs)
+    static ulong AddTfdtOffset(ulong value, uint timescale, long offsetNs)
     {
         if (offsetNs == 0)
             return value;
@@ -2966,13 +3173,23 @@ public sealed class Mp4BoxReader : IDisposable
         if (timescale == 0)
             throw new InvalidDataException("Invalid timescale.");
 
-        UInt128 units = ((UInt128)offsetNs * timescale + GstSecond / 2) / GstSecond;
+        UInt128 units = ((UInt128)Math.Abs(offsetNs) * timescale + GstSecond / 2) / GstSecond;
 
-        if (units > ulong.MaxValue)
+        if (units > long.MaxValue)
             throw new InvalidDataException("Invalid tfdt offset.");
 
-        return checked(value + (ulong)units);
+        return AddOffset(value, offsetNs < 0 ? -(long)units : (long)units);
     }
+
+    static ulong AddOffset(ulong value, long offset)
+        => offset >= 0
+            ? checked(value + (ulong)offset)
+            : value - Math.Min(value, (ulong)-offset);
+
+    static long ToSignedNanoseconds(long value, uint timescale)
+        => value < 0
+            ? -checked((long)ToNanoseconds((ulong)-value, timescale))
+            : checked((long)ToNanoseconds((ulong)value, timescale));
 
     static void WriteTfdt(Stream output, ulong decodeTime)
     {
@@ -3279,12 +3496,4 @@ public sealed class Mp4BoxReader : IDisposable
 
         return (ulong)result;
     }
-
-    static ulong AddClockTime(ulong left, ulong right)
-    {
-        return ulong.MaxValue - left < right
-            ? ulong.MaxValue
-            : left + right;
-    }
-
 }

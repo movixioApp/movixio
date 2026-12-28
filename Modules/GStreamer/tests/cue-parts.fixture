@@ -1,0 +1,141 @@
+// Where a part of an indexed file ends, and what time its tracks carry. The real Mp4BoxReader, no native GStreamer.
+using GStreamer;
+using System.Buffers.Binary;
+using System.Reflection;
+using System.Text;
+
+const uint Key = 0x02000000, Delta = 0x01010000;
+int failed = 0;
+
+// 40 ms a frame, parts of 400 ms: the index names frames 0, 10, 20
+Check("the frame of the index is a key one", () => Same(Parts(i => i % 10 == 0), "0-9 K, 10-19 K, 20-29 K"));
+Check("the parser did not mark it", () => Same(Parts(i => i == 0), "0-9 K, 10-19 K, 20-29 K"));
+Check("the key frame came two frames late", () => Same(Parts(i => i is 0 or 12 or 20, shift: 1), "0-11 K, 12-19 K, 20-29 K"));
+Check("no key frame near the border", () => Same(Parts(i => i == 0, shift: 1), "0-9 K, 10-19 -, 20-29 -"));
+
+Check("sound and picture keep one clock after a jump", () =>
+{
+    // the first picture is at 10.000 s and is decoded 80 ms earlier; the sound starts 5 ms after the picture
+    var part = Read(i => i == 0, 0, reader =>
+    {
+        reader.SetDelay(80_000_000);
+        reader.SetTrackStart(video: true, 9_920_000_000);
+        reader.SetTrackStart(video: false, 10_005_000_000);
+    }, 10_000, offset: 80)[0];
+    Same(string.Join(" ", part.Times), "10000 10085");
+});
+
+Check("sound that begins later is counted from the picture", () =>
+{
+    // the picture is at 0 s, five frames of sound at 1.000 s: silence takes the time before them
+    var parts = Read(i => i % 10 == 0, 0, reader => reader.SetTrackStart(video: false, 1_000_000_000), sound: 5);
+    Same(string.Join(", ", parts.Select(p => string.Join(" ", p.Times) + " +" + p.Sound)), "0 0 +400, 400 400 +400, 800 800 +400");
+});
+
+Console.WriteLine(failed == 0 ? "cue parts passed" : $"{failed} failed");
+return failed == 0 ? 0 : 1;
+
+string Parts(Func<int, bool> key, int shift = 0)
+    => string.Join(", ", Read(key, shift).Select(p => $"{p.First}-{p.Last} {(p.Key ? "K" : "-")}"));
+
+// shift: the times of the index lie this many milliseconds * 5 before the frames
+static List<Part> Read(Func<int, bool> key, int shift, Action<Mp4BoxReader>? start = null, int fromMs = 0, uint offset = 0, int sound = 30)
+{
+    var parts = new List<Part>();
+    ulong Border(int n) => (ulong)Math.Max(0, fromMs + n * 400 - (n == 0 ? 0 : shift * 5)) * 1_000_000;
+
+    using var reader = new Mp4BoxReader(_ => { }, segment =>
+    {
+        using var stream = new MemoryStream();
+        segment.WriteTo(stream);
+        parts.Add(Part.Of(stream.ToArray()));
+    }, 4, 0, true);
+
+    start?.Invoke(reader);
+    reader.SetTargetSegment(Border(0), Border(1), 1_000_000);
+    var process = typeof(Mp4BoxReader).GetMethod("Process", BindingFlags.Instance | BindingFlags.NonPublic)!.CreateDelegate<ProcessBytes>(reader);
+
+    var data = Init().AsEnumerable();
+    for (int i = 0; i < 30; i++)
+        data = data.Concat(i < sound ? Fragment(2, (uint)i * 1024, 1024, 0, Key, (byte)i) : []).Concat(Fragment(1, (uint)i * 40, 40, offset, key(i) ? Key : Delta, (byte)i));
+
+    byte[] bytes = data.ToArray();
+    for (int at = 0; at < bytes.Length;)
+    {
+        at += process(bytes.AsSpan(at), out bool done);
+        if (done) reader.SetTargetSegment(Border(parts.Count), Border(parts.Count + 1), 1_000_000);
+        while (reader.TryProcessDeferred()) reader.SetTargetSegment(Border(parts.Count), Border(parts.Count + 1), 1_000_000);
+    }
+    while (reader.TryBuildEndOfStreamRemainder()) reader.SetTargetSegment(Border(parts.Count), Border(parts.Count + 1), 1_000_000);
+    return parts;
+}
+
+void Check(string name, Action action)
+{
+    try { action(); Console.WriteLine("ok   " + name); }
+    catch (Exception e) { failed++; Console.WriteLine($"FAIL {name}: {e.Message}"); }
+}
+
+static void Same(string actual, string expected)
+{
+    if (actual != expected) throw new Exception($"got \"{actual}\", expected \"{expected}\"");
+}
+
+static byte[] Init()
+{
+    // milliseconds for the picture; for the sound a frame of 1024 samples lasts 40 ms
+    byte[] Track(uint id, string handler, uint timescale) => Box("trak", Box("tkhd", Words(0, 0, 0, id)),
+        Box("mdia", Box("mdhd", Words(0, 0, 0, timescale)), Box("hdlr", Words(0, 0), Encoding.ASCII.GetBytes(handler))));
+    // AAC, 48 kHz, stereo
+    byte[] esds = [0, 0, 0, 0, 3, 24, .. new byte[3], 4, 18, .. new byte[13], 5, 2, 0x11, 0x90];
+    return Box("moov", Track(1, "vide", 1000), Track(2, "soun", 25600), Box("udta", Box("esds", esds)), Box("mvex", Box("trex", Words(0, 1, 1, 0, 0, 0)), Box("trex", Words(0, 2, 1, 0, 0, 0))));
+}
+
+static byte[] Fragment(uint track, uint time, uint duration, uint offset, uint flags, byte payload)
+{
+    byte[] Moof(uint at) => Box("moof", Box("mfhd", Words(0, 1)), Box("traf", Box("tfhd", Words(0x020000, track)), Box("tfdt", Words(0, time)),
+        Box("trun", Words(0xF01, 1, at, duration, 1, flags, offset))));
+    return [.. Moof((uint)Moof(0).Length + 8), .. Box("mdat", [payload])];
+}
+
+static byte[] Words(params uint[] values)
+{
+    var bytes = new byte[values.Length * 4];
+    for (int i = 0; i < values.Length; i++) BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(i * 4), values[i]);
+    return bytes;
+}
+
+static byte[] Box(string type, params byte[][] data)
+{
+    var bytes = data.SelectMany(x => x).ToArray();
+    return [.. Words((uint)bytes.Length + 8), .. Encoding.ASCII.GetBytes(type), .. bytes];
+}
+
+delegate int ProcessBytes(ReadOnlySpan<byte> data, out bool completed);
+
+// the payload of each frame is its number
+record Part(int First, int Last, bool Key, long[] Times, long Sound)
+{
+    public static Part Of(byte[] part)
+    {
+        static IEnumerable<(string Type, byte[] Data)> Boxes(byte[] data)
+        {
+            for (int p = 0; p < data.Length;)
+            {
+                int size = (int)BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(p));
+                yield return (Encoding.ASCII.GetString(data, p + 4, 4), data[(p + 8)..(p + size)]);
+                p += size;
+            }
+        }
+
+        static uint At(byte[] data, int at) => BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(at));
+
+        var tracks = Boxes(Boxes(part).Single(b => b.Type == "moof").Data).Where(b => b.Type == "traf").Select(t => Boxes(t.Data).ToList()).ToList();
+        var mdat = Boxes(part).Single(b => b.Type == "mdat").Data;
+        var video = tracks[0].Where(b => b.Type == "trun").ToList();
+        int frames = video.Sum(t => (int)At(t.Data, 4));
+        bool key = (At(video[0].Data, 20) & 0x00010000) == 0;
+        long sound = tracks.Skip(1).SelectMany(t => t).Where(b => b.Type == "trun").Sum(b => Enumerable.Range(0, (int)At(b.Data, 4)).Sum(i => (long)At(b.Data, 12 + i * ((At(b.Data, 0) & 0x800) != 0 ? 16 : 12)))) * 10 / 256;
+        return new(mdat[0], mdat[frames - 1], key, tracks.Select((t, i) => At(t.Single(b => b.Type == "tfdt").Data, 8) * (i == 0 ? 1L : 10) / (i == 0 ? 1 : 256)).ToArray(), sound);
+    }
+}
