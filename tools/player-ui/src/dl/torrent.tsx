@@ -20,7 +20,7 @@ import {
   subscribe, useDl, type DlItem, type NewItem, type Quality,
 } from './native';
 import { ensureQuality, qualities, savedQuality } from './quality';
-import { canEncode, useDlMode } from './server';
+import { canEncode, dlMode, useDlMode } from './server';
 import { bindPress, Btn, IcoBack, IcoCheck, IcoDownload, openSheet, Ring, StateIcon } from './ui';
 import {
   askLogin, bytes, dateText, episodesText, estimate, groupOf, heightOf, isTv, keyOf, noty, qualityNote, qualityTitle,
@@ -120,10 +120,12 @@ function tsUrl(): string {
   try { return String(Lampa.Torserver.url() || '').replace(/\/+$/, ''); } catch (e) { return ''; }
 }
 
-/** The server fetches the file itself: only the TorrServer of this site (its /ts) is within its reach. */
+/** The server fetches the file itself: only the TorrServer of this site (its /ts) is within its reach. The app takes
+ *  a file as it is from any TorrServer. */
 export function tsHere(): boolean {
   const u = tsUrl();
   if (!u) return false;
+  if (directDownloads() && !canEncode()) return true;
   try { return new URL(u, location.href).host === location.host; } catch (e) { return false; }
 }
 
@@ -176,6 +178,23 @@ function fileUrl(t: Torrent, f: TFile): string {
   let uid: RegExpExecArray | null = null;
   try { uid = /[?&](uid=[^&#]+)/.exec(String(Lampa.Torserver.stream(f.path, t.hash, f.id) || '')); } catch (e) { /* open server */ }
   return streamUrl(t, f) + (uid ? '&' + uid[1] : '');
+}
+
+/** A TorrServer with a password: what Lampa itself tells it. */
+function tsAuth(): Record<string, string> | undefined {
+  try {
+    const st = Lampa.Storage;
+    const login = st.field('torrserver_auth') ? String(st.get('torrserver_login', '') || '') : '';
+    const pass = String((st.value ? st.value('torrserver_password') : st.get('torrserver_password', '')) || '');
+    return login ? { Authorization: 'Basic ' + btoa(unescape(encodeURIComponent(login + ':' + pass))) } : undefined;
+  } catch (e) {
+    return undefined;
+  }
+}
+
+/** The service behind /dl/ works only for accounts; where there is none, there is nobody to sign in to. */
+function mustSignIn(): boolean {
+  return !byFile() && dlMode() !== 'none' && !authToken();
 }
 
 function posterOf(card: any): string {
@@ -504,6 +523,7 @@ function buildItem(card: any, t: Torrent, f: TFile, quality: Quality, audio: num
     subtitles: subsFor(t, f, !tv),
     audio: track ? track.ord : undefined,
     direct: direct(quality) || undefined,
+    headers: direct(quality) ? tsAuth() : undefined,
     size: f.length || undefined,
   };
 }
@@ -534,14 +554,7 @@ export async function startDownload(card: any, t: Torrent, files: TFile[], quali
     else if (files[0]) saveFile(card, t, files[0]);
     return true;
   }
-  if (!authToken()) {
-    askLogin();
-    return false;
-  }
-  if (!tsHere()) {
-    noty(T('Скачать можно только раздачу с TorrServer этого сервера'));
-    return false;
-  }
+  if (!mayDownload()) return false;
   const first = files[0];
   if (!first) return false;
   const season = isEpisode(card, first) ? first.season : undefined;
@@ -1085,10 +1098,14 @@ function Flow({ card, start, close, online }: { card: any; start?: Release; clos
   );
 }
 
-/** Downloads are for accounts and from this site's TorrServer: said when it is not so. */
+/** Downloads are for accounts and from a TorrServer within reach: said when it is not so. */
 export function mayDownload(): boolean {
-  if (!byFile() && !authToken()) {
+  if (mustSignIn()) {
     askLogin();
+    return false;
+  }
+  if (!tsUrl()) {
+    noty(T('Чтобы скачивать, нужен TorrServer: укажите его адрес в настройках'));
     return false;
   }
   if (!tsHere()) {

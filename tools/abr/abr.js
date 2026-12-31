@@ -353,7 +353,7 @@
         prepare(data);
         data.url = data.abr.auto;
         try { Lampa.PlayerPanel.quality(data.quality, data.abr.auto); } catch (e) {}
-        Lampa.PlayerPanel.listener.send('quality', { name: AUTO, url: data.abr.auto });
+        Lampa.PlayerPanel.listener.send('quality', { name: AUTO, url: data.abr.auto, auto: true }); // nobody pressed it
     }
 
     /** gst.js: the browser cannot play this file (codec) -> play it transcoded instead of giving up. */

@@ -37,11 +37,11 @@ public class AutoSearchController : BaseController
     [HttpGet]
     [Route("autosearch/prepare")]
     public ActionResult Prepare(string id, string type, string title, string original_title, int year, int s, int e,
-        int runtime, string lang, string voice, string tier, string studio, string like, string have, string poster, int ladder, int voices)
+        int runtime, string eps, string lang, string voice, string tier, string studio, string like, string have, string poster, int ladder, int voices)
     {
         if (!ModInit.conf.enable || ModInit.planner == null)
             return Out(new { state = "off" });
-        var want = Requests.Want(id, type, title, original_title, year, s, e, runtime, lang, voice, tier, studio, like, out string error);
+        var want = Requests.Want(id, type, title, original_title, year, s, e, runtime, eps, lang, voice, tier, studio, like, out string error);
         if (want == null)
             return Out(new { state = "error", step = error });
         if (!Allowed(requestInfo?.IP ?? ""))

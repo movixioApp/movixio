@@ -137,7 +137,7 @@ public static class Rightsholders
         {
             string type = request.Query["type"] == "movie" ? "movie" : "tv";
             return !list.ids.Contains($"{type}/{request.Query["id"]}")
-                || Answer(e.httpContext, 200, "{\"state\":\"error\",\"step\":\"Заблокировано по просьбе правообладателя\"}");
+                || Answer(e.httpContext, 200, "{\"state\":\"error\",\"blocked\":true,\"step\":\"Заблокировано по просьбе правообладателя\"}");
         }
 
         if (path.StartsWith("/lite/", StringComparison.OrdinalIgnoreCase))

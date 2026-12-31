@@ -45,6 +45,7 @@
   var open = null;   // the open search: its sources, their results, the word as Lampa has it
   var found = [];    // what was opened from the search, the last on top
   var coming = null; // «back» is on its way from the top one
+  var backAt = 0;    // when it was opened again
 
   function root() {
     var el = Lampa.Search.render(true);
@@ -87,6 +88,11 @@
     found = found.filter(function (f) { return f.from && all.indexOf(f.from) >= 0; }).slice(-4);
     each(found, function (f) { f.copy = null; });
     found.push(k);
+    if (window.MxMove && window.MxMove.on()) { // a phone: the browser keeps the last screen by itself
+      // …and moves the pages after the finger in some: then the search is seen before it is there (again)
+      if ('hasUAVisualTransition' in PopStateEvent.prototype) k.copy = copyOf(box);
+      return;
+    }
     if (window.MxOpen && window.MxOpen.copies()) k.copy = copyOf(box); // (not in the light look, not without motion)
     if (!window.MxOpen || !window.MxOpen.going()) dissolve(k); // (a title on a TV has a way of its own)
   }
@@ -236,11 +242,45 @@
     return c;
   }
 
+  /** Is a picture on the screen still on its way in the search one has just come back to? */
+  function bare() {
+    return Date.now() - backAt < 2000 && [].some.call(root().querySelectorAll('.search__results .card, .mxu-tile'), function (card) {
+      var img = card.querySelector('img');
+      var r = card.getBoundingClientRect();
+      return !!img && r.width > 0 && r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth &&
+        (!img.complete || img.classList.contains('mxb-wait') || !img.src || /img_load\.svg/.test(img.src));
+    });
+  }
+
+  /** The copy the finger has brought goes when the pictures under it have come, or at the next touch. */
+  function uncover(el) {
+    var gone = safe(function () {
+      window.removeEventListener('touchstart', gone, true);
+      if (laid && laid.el === el) lift();
+    });
+    window.addEventListener('touchstart', gone, true);
+    (function step() {
+      if (!laid || laid.el !== el) return;
+      setTimeout(bare() ? step : gone, 60);
+    })();
+  }
+
   function again(k) {
     if (searching() || Lampa.Activity.active() !== k.under) return;
+    backAt = Date.now();
+    if (env.phone) window.MxBones.known();
+    var over = window.MxMove && window.MxMove.swiped && k.copy; // the finger has brought it: it stands there till it is whole
+    if (over) {
+      lift();
+      laid = { el: over };
+      lay(over);
+      over.style.zIndex = '50'; // the bar stays over it
+      mask(over, true);
+    }
     Lampa.Search.open({ input: k.text });
+    if (over) mask(over, false);
     var mine = open;
-    if (!mine || !searching()) return;
+    if (!mine || !searching()) return lift();
     var field = document.querySelector('.main-search .simple-keyboard-input');
     if (env.phone && field) { // the results are what one comes back for: no keyboard over them
       field.blur();
@@ -248,6 +288,13 @@
     }
     if (k.query && mine.sources.__mxbAgain) mine.sources.__mxbAgain(k.text, k.query, mine.results);
     if (k.tab && mine.results[k.tab]) mine.sources.enable(mine.results[k.tab]);
+    if (env.phone && !k.query) { // the genres, from where one of them was opened
+      if (env.genres) env.genres();
+      place(k);
+      if (over) uncover(over);
+      if (window.MxOpen) setTimeout(window.MxOpen.landed, 0); // (an old browser: its copy goes, tvopen.js toSearch)
+      return;
+    }
 
     var began = Date.now();
     var asked = false;
@@ -257,6 +304,7 @@
     var blank = function (on) { // «Начните вводить…» for a moment; of a scrolled page nothing is seen till it is in its place
       root().classList[on ? 'add' : 'remove']('mxb-again');
       root().classList[on && k.at[0] ? 'add' : 'remove']('is-away');
+      if (over && !on) uncover(over);
     };
     blank(!!k.query);
     var look = safe(function () {
@@ -553,5 +601,11 @@
     return found.some(function (f) { return f.from === object; });
   }
 
-  window.MxBack = { start: safe(start), leave: safe(leave), searched: searched, copied: copied, copy: safe(copy), lay: lay, mask: mask };
+  /** The pages over these go without «Back»: what they were opened from stays closed. */
+  function forget(kept) {
+    found = found.filter(function (f) { return f.from && kept.indexOf(f.from) >= 0; });
+    coming = null;
+  }
+
+  window.MxBack = { start: safe(start), forget: forget, bare: bare, leave: safe(leave), searched: searched, copied: copied, copy: safe(copy), lay: lay, mask: mask };
 })();

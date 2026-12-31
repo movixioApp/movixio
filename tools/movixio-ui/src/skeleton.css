@@ -54,6 +54,7 @@ body.mxb-on .activity:not(.activity--load) > .activity__body {
 .activity--active.activity--load + .mxb-layer {
   visibility: visible;
   opacity: 1;
+  z-index: 2; /* over its slide, empty yet, or no finger and no mouse reaches what can be pressed on it */
   transition: opacity 160ms ease-out;
 }
 
@@ -138,6 +139,118 @@ body.mxu .full-start__background.loaded {
 body.mxu.mxu-phone .full-start-new .mxu-ft-light.mxu-now,
 body.mxu.mxu-phone .full-start-new .full-start-new__img.mxu-now {
   transition: none;
+}
+
+/* ------------------------------------------------------------------ a phone goes from page to page (move.js)
+
+   The browser holds the last screen as a picture and shows the new one, alive, beside it. A page comes from the right as
+   a whole sheet over the old one, which sinks a little; «back» is the same in reverse. The pages of the tab bar do not
+   lie side by side: the old one is gone before the new one is seen. The tab bar itself stays where it is. */
+
+::view-transition {
+  background: #09080d;
+  pointer-events: none;
+}
+
+html.mxm::view-transition-group(root) {
+  animation: none;
+}
+
+html.mxm::view-transition-image-pair(root) {
+  isolation: auto;
+}
+
+html.mxm::view-transition-old(root),
+html.mxm::view-transition-new(root) {
+  mix-blend-mode: normal;
+  animation: none;
+}
+
+@keyframes mxm-come {
+  from {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+@keyframes mxm-sink {
+  to {
+    transform: translate3d(-24%, 0, 0);
+    opacity: 0.45;
+  }
+}
+
+@keyframes mxm-leave {
+  to {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+@keyframes mxm-rise {
+  from {
+    transform: translate3d(-24%, 0, 0);
+    opacity: 0.45;
+  }
+}
+
+html[data-mxm='push']::view-transition-old(root) {
+  animation: mxm-sink 330ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+html[data-mxm='push']::view-transition-new(root) {
+  z-index: 1;
+  box-shadow: -12px 0 36px rgba(0, 0, 0, 0.5);
+  animation: mxm-come 330ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+html[data-mxm='back']::view-transition-old(root) {
+  z-index: 1;
+  box-shadow: -12px 0 36px rgba(0, 0, 0, 0.5);
+  animation: mxm-leave 280ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+html[data-mxm='back']::view-transition-new(root) {
+  animation: mxm-rise 280ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+/* a page of the tab bar takes the other's place at once, whole: one seen through the other was a mess of words, and a
+   dark moment between them a blink. (No animation: the picture of the old one stays until the new one stands.) */
+
+html.mxm body.mxu.mxu-phone .navigation-bar .navigation-bar__body {
+  view-transition-name: mxm-bar;
+}
+
+html.mxm::view-transition-group(mxm-bar) {
+  z-index: 2;
+  border-radius: 26px;
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+  backdrop-filter: blur(24px) saturate(1.5);
+  animation: none;
+}
+
+html.mxm::view-transition-old(mxm-bar) {
+  display: none;
+}
+
+html.mxm::view-transition-new(mxm-bar) {
+  animation: none;
+}
+
+/* the page is whole when it comes: nothing of it fades or slides by itself meanwhile */
+html.mxm body.mxu.mxu-phone .activity,
+html.mxm body.mxu.mxu-phone .activity__body,
+html.mxm body.mxu.mxu-phone .activity__loader,
+html.mxm body.mxu.mxu-phone .mxb-layer,
+html.mxm body.mxu.mxu-phone .head::before,
+html.mxm body.mxu.mxu-phone .mxu-tab,
+html.mxm body.mxu.mxu-phone .mxd-tab,
+html.mxm body.mxu.mxu-phone .mxu-headname {
+  transition: none !important;
+}
+
+/* Lampa's settings came up from below over an empty screen: here they are a page of the tab bar */
+html.mxm-can body.mxu.mxu-phone .settings.animate .settings__content {
+  animation: none !important;
+  transform: none !important;
 }
 
 /* the plates: one plate under one mask, a soft sweep through all of them */
@@ -504,7 +617,7 @@ body.mxu .full-start__button.loading > svg {
 
 /* a dot that breathes: a source being searched, a plugin being checked, a file being put together */
 body.mxu .search-source--loading .search-source__count {
-  background-image: none;
+  background-image: none !important;
   animation: mxb-pulse 600ms ease-in-out infinite alternate;
 }
 

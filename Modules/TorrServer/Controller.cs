@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Newtonsoft.Json.Linq;
 using Shared;
 using Shared.Attributes;
 using Shared.Models.Base;
@@ -589,13 +590,30 @@ public class TorrServerController : BaseController
             }
             catch (OperationCanceledException) when (!HttpContext.RequestAborted.IsCancellationRequested)
             {
-                // no answer within the client's 30 seconds: the release has nobody to give it
+                // no answer within the client's 30 seconds: the release has nobody to give it, or its piece is large and slow
+                if (release != null && attempt == 0 && await Loads(release).ConfigureAwait(false))
+                    continue;
                 Response.StatusCode = StatusCodes.Status504GatewayTimeout;
                 return null;
             }
 
             await Task.Delay(TimeSpan.FromSeconds(2), HttpContext.RequestAborted).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>TorrServer is getting this release's bytes right now.</summary>
+    async Task<bool> Loads(string hash)
+    {
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
+            limit.CancelAfter(TimeSpan.FromSeconds(5));
+            using var ask = new StringContent($"{{\"action\":\"get\",\"hash\":\"{hash}\"}}", Encoding.UTF8, "application/json");
+            using var answer = await httpClient.PostAsync("/torrents", ask, limit.Token).ConfigureAwait(false);
+            return answer.IsSuccessStatusCode
+                && JObject.Parse(await answer.Content.ReadAsStringAsync(limit.Token).ConfigureAwait(false)).Value<double?>("download_speed") > 65536;
+        }
+        catch { return false; }
     }
     #endregion
 

@@ -129,6 +129,20 @@ A phone (Lampa's `true--mobile`, not a TV) gets the canvas's phone screens (`src
 with the canvas's root (profile, Lampa's other sections, the folders in groups), folders as cards with switches,
 pickers as bottom sheets, search with «Недавние», chips on the card page, and a hero on textless posters.
 
+A phone's pages change by the browser's own View Transitions (`src/move.js`, `window.MxMove`): the page one goes to
+slides over the old one, header and all, «Назад» is the same in reverse, the pages of the tab bar take each other's place
+at once. The old screen stays, as a picture, until the new page stands, so nothing is seen half drawn or one through
+another. Lampa's `Activity.push`, `backward` and `call` are wrapped (its history listener runs before any of ours), and a
+result of the search is pressed inside the change: Lampa answers a click 20 ms late, and the main page showed through.
+A tab whose page is open under others brings that page back as it was left (`tabBack`, for player-ui's bar
+`window.MxTabs`): Lampa built it anew on top of them. Where the browser itself moves the pages after the finger
+(`hasUAVisualTransition`), a copy of the search stands over the new one until that is whole (`back.js`, `uncover`).
+A browser without them (Safari before 18, a WebView before 111) keeps `tvopen.js` and `back.js`.
+The first screen of a title (`ghostTitle`) has the page's own measures and its real buttons: one pressed before the page
+is whole is carried out when it is (`ghostPress`). The search opens on its genres without the keyboard (`searchQuiet`): the
+field, or the tab once more, brings it. «Серии»: the first season's episodes are asked for together with the page, plates
+stand in their place, another season steps in for the old one (`peLoad`).
+
 A tablet gets the phone's screens laid out for a large window (`src/tablet.css`, `mxu-phone mxu-tablet`), upright and
 lying: the tab bar is a pill in the middle, the sections stand in the header, the hero and the title page have a wide
 picture with the words over it (lying: on the left), five to eight posters in a row, settings as a column, sheets and
@@ -217,7 +231,7 @@ A film on its way (Lampa's `.media-loading`: the preload of a torrent) says its 
 size of the screen it is on; its picture comes in the size of the window. A program's error (Lampa's `Noty` with a stack
 in it) goes to the console, not over the page (`quietErrors`); on a TV a message is a dark plate in the middle.
 
-Build: `node build.mjs` → `dist/movixio-ui.js` (`watch-core.js` + `logo.js` + `skeleton.js` + `ahead.js` + `back.js` + `movixio-ui.js` with
+Build: `node build.mjs` → `dist/movixio-ui.js` (`watch-core.js` + `logo.js` + `skeleton.js` + `ahead.js` + `back.js` + `tvrows.js` + `tvopen.js` + `move.js` + `tvrest.js` + `movixio-ui.js` with
 `movixio-ui.css`, `phone.css`, `tv.css`, `pc.css`, `desk.css`, `old.css`, `skeleton.css` and `bones.json` inlined + `watch.js`) and `dist/movixio-ui/` (fonts, wordmark, mark). No
 dependencies. The styles go in as pieces by the look they are for (the body class in their selectors: a phone, a TV, a
 computer, or everyone), and a device puts only its own on the page: half of them. The build stops when a piece is cut in

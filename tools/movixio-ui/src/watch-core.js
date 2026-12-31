@@ -5,7 +5,8 @@
  *   { v: 1, u: <ms, last change>, card: { id, type: 'tv'|'movie' },
  *     hash: <infohash>, link: <magnet / .torrent URL as the release list gave it, or ''>, rt: <release title>,
  *     i: <file id in the torrent>, files: [ { i, s, e, h } ]  — every video file in Lampa's order:
- *       i = file id, s/e = season/episode (0 when unknown), h = the timeline hash Lampa keeps the position under }
+ *       i = file id, s/e = season/episode (0 when unknown), t = the last episode of a file with several in it,
+ *       h = the timeline hash Lampa keeps the position under }
  * A record never holds `time` or `percent`: the server table it shares with the positions treats such rows as
  * positions (Modules/Sync/TimeCode restoreAll). ES5: TV browsers run it. */
 (function (root, factory) {
@@ -56,7 +57,9 @@
     for (var k = 0; k < (items || []).length && out.length < MAX_FILES; k++) {
       var it = items[k] || {};
       if (it.id === undefined || it.id === null) continue;
-      out.push({ i: num(it.id), s: num(it.season), e: num(it.episode), h: (it.timeline && it.timeline.hash) || it.hash || '' });
+      var f = { i: num(it.id), s: num(it.season), e: num(it.episode), h: (it.timeline && it.timeline.hash) || it.hash || '' };
+      if (num(it.episode_to) > f.e) f.t = num(it.episode_to);
+      out.push(f);
     }
     return out;
   }
@@ -79,6 +82,151 @@
       i: num(element.id),
       files: files
     };
+  }
+
+  // ------------------------------------------------------------------ several episodes in a file
+  //
+  // A cartoon's season in the catalogue is a list of stories of eleven minutes; a release has them the way they were on
+  // air, two (or three) to a file, numbered by the file. «Star vs.», season 3: 38 episodes, 21 files, file 11 is episodes
+  // 20 and 21. Lampa keeps a position under the file's number; the length it was saved with tells what the number means.
+  // runs = the season's lengths by the catalogue, minutes, in order (0: not known).
+
+  /** The usual length of a season of short episodes; 0: the episodes are not short, a file is one episode. */
+  function brief(runs) {
+    var known = [];
+    for (var k = 0; k < (runs || []).length; k++) if (runs[k] > 0) known.push(runs[k]);
+    if (known.length < 4) return 0;
+    known.sort(function (a, b) { return a - b; });
+    var m = known[Math.floor((known.length - 1) / 2)];
+    return m >= 3 && m <= 15 ? m : 0;
+  }
+
+  /** The season's episodes laid out in files of so many minutes: [[1, 2], [3, 4], [5, 5]…], or null when a file is one
+   *  episode. (The server does the same: Modules/AutoSearch/Engine/Pairs.cs.) */
+  function layout(runs, minutes) {
+    var m = brief(runs);
+    if (!m || !(minutes >= 1.6 * m) || minutes > 3.4 * m) return null;
+    var out = [];
+    var from = 1;
+    var sum = 0;
+    for (var k = 0; k < runs.length; k++) {
+      var r = runs[k] > 0 ? runs[k] : m;
+      if (sum && sum + r > 1.25 * minutes) {
+        out.push([from, k]);
+        from = k + 1;
+        sum = 0;
+      }
+      sum += r;
+      if (sum < 0.75 * minutes) continue;
+      out.push([from, k + 1]);
+      from = k + 2;
+      sum = 0;
+    }
+    if (sum) out.push([from, runs.length]);
+    return out.length < runs.length ? out : null;
+  }
+
+  /** How the person's release of this season is laid out, by the positions they have there. seen(n) → Lampa's position
+   *  under the number n, or null. → { min: the shortest length of such a file, seconds, files: layout() } or null. */
+  function pairs(runs, seen) {
+    var m = brief(runs);
+    if (!m) return null;
+    var min = 1.6 * m * 60;
+    var long = [];
+    var sure = false;
+    for (var n = 1; n <= runs.length; n++) {
+      var v = seen(n);
+      if (!v || !(v.duration >= min) || !(v.percent > 0 || v.time > 0)) continue;
+      long.push(v.duration / 60);
+      if (runs[n - 1] > 0 && runs[n - 1] <= 1.3 * m) sure = true; // an episode of eleven minutes did not last for twenty
+    }
+    if (!sure) return null;
+    long.sort(function (a, b) { return a - b; });
+    var files = layout(runs, long[Math.floor((long.length - 1) / 2)]);
+    return files ? { min: min, files: files } : null;
+  }
+
+  /** Which file of the layout has the episode: its number, 0 — none. */
+  function fileWith(files, e) {
+    for (var k = 0; k < files.length; k++) if (files[k][0] <= e && e <= files[k][1]) return k + 1;
+    return 0;
+  }
+
+  /** Where the episode is in a file of so many seconds: { from, to }, seconds. */
+  function share(runs, file, e, duration) {
+    var m = brief(runs) || 1;
+    var before = 0;
+    var all = 0;
+    var own = 0;
+    for (var k = file[0]; k <= file[1]; k++) {
+      var r = runs[k - 1] > 0 ? runs[k - 1] : m;
+      if (k < e) before += r;
+      if (k === e) own = r;
+      all += r;
+    }
+    return { from: duration * before / all, to: duration * (before + own) / all };
+  }
+
+  /** What was watched of an episode in a season that is watched by such files: Lampa's position for it, made of its
+   *  file's one (whole: the file's own { time, duration, percent }, a..b: its episodes). p = pairs(). */
+  function partView(runs, p, e, seen) {
+    var n = fileWith(p.files, e);
+    var file = n ? p.files[n - 1] : null;
+    var own = seen(e);
+    var v = n === e ? own : n ? seen(n) : null;
+    var out = {};
+    var k;
+    // the number under an episode of its own (a release of single episodes): the later of the two was watched last
+    if (own && n !== e && own.percent > 0 && own.duration < p.min && !(v && v.duration >= p.min && num(v.updated) > num(own.updated))) return own;
+    if (!v) return own;
+    for (k in v) out[k] = v[k];
+    if (n === e && v.duration < p.min && v.percent > 0) return v;
+    var is = v.duration >= p.min;
+    var percent = is ? v.percent || 0 : 0;
+    var total = 0;
+    for (k = file[0]; k <= file[1]; k++) total += (runs[k - 1] > 0 ? runs[k - 1] : brief(runs)) * 60;
+    var duration = is ? v.duration : total;
+    var time = is ? v.time || percent * duration / 100 : 0;
+    var at = share(runs, file, e, duration);
+    out.whole = { time: Math.round(time), duration: Math.round(duration), percent: percent };
+    out.a = file[0];
+    out.b = file[1];
+    out.duration = Math.round(at.to - at.from);
+    out.time = Math.round(Math.max(0, Math.min(time, at.to) - at.from));
+    out.percent = percent >= FINISHED ? percent : at.to > at.from ? Math.min(100, Math.floor(100 * out.time / out.duration)) : 0;
+    if (!is) out.updated = 0;
+    return out;
+  }
+
+  /** A record whose files have the release's own numbers (none is said to have several episodes). known(s) →
+   *  { runs, p: pairs() } of a season or null; view(h) → a position. → the record with s/e/t put right, or itself. */
+  function renumber(r, known, view) {
+    if (!valid(r)) return r;
+    var k;
+    for (k = 0; k < r.files.length; k++) if (r.files[k].t) return r;
+    k = at(r, r.i);
+    var now = k >= 0 && r.files[k].h ? view(r.files[k].h) : null;
+    var out = null;
+    for (k = 0; k < r.files.length; k++) {
+      var f = r.files[k];
+      var is = f.s && f.e ? known(f.s) : null;
+      if (!is || !is.p || !now || !(now.duration >= is.p.min) || f.e > is.p.files.length) continue;
+      out = out || clone(r);
+      var g = is.p.files[f.e - 1];
+      out.files[k].e = g[0];
+      if (g[1] > g[0]) out.files[k].t = g[1];
+    }
+    return out || r;
+  }
+
+  /** The record's file with this episode, or null. */
+  function fileOf(r, s, e) {
+    var hit = null;
+    for (var k = 0; k < r.files.length; k++) {
+      var f = r.files[k];
+      if ((f.s || 1) === s && f.e && f.e <= e && e <= (f.t || f.e)) hit = f;
+    }
+    return hit;
   }
 
   /** The person moved to another file of the same torrent (next episode, the episode list): the record follows. */
@@ -151,6 +299,7 @@
 
   function episodeText(file) {
     if (!file || !file.e) return '';
+    if (file.t > file.e) return T(file.s ? '{s} сезон, {a}–{b} серии' : '{a}–{b} серии', { s: file.s, a: file.e, b: file.t });
     return T(file.s ? '{s} сезон, {e} серия' : '{e} серия', { s: file.s, e: file.e });
   }
 
@@ -291,6 +440,14 @@
     isSerial: isSerial,
     compactFiles: compactFiles,
     fromStart: fromStart,
+    brief: brief,
+    layout: layout,
+    pairs: pairs,
+    fileWith: fileWith,
+    share: share,
+    partView: partView,
+    renumber: renumber,
+    fileOf: fileOf,
     moved: moved,
     merge: merge,
     target: target,

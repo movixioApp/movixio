@@ -13,7 +13,21 @@ const AUTO = /^(авто|auto)(?![a-zа-яё])/i;
 const isAuto = (s: string) => AUTO.test(s) || s === T('Авто');
 const isOriginal = (s: string) => /^оригинал/i.test(s) || s.indexOf(T('Оригинал')) === 0;
 /** What an entry says of itself; abr's «сжатие» is said by the section instead. */
-const noteOf = (it: MenuItem) => (/сжатие/i.test(it.note) || it.note === T('сжатие') ? '' : it.note);
+const noteOf = (it: MenuItem) => [sourceOf(it), /сжатие/i.test(it.note) || it.note === T('сжатие') ? '' : it.note].filter(Boolean).join(' · ');
+/** An online source by its name; '' for everything else. */
+const sourceOf = (it: MenuItem): string => (it.raw && it.raw.instance && it.raw.instance.mx_source) || '';
+
+/** «1440p, 1080p, 720p» under a source with several pictures. */
+function smaller(it: MenuItem): string {
+  const list: number[] = (it.raw && it.raw.instance && it.raw.instance.mx_sizes) || [];
+  return list.length > 1 ? list.slice(1).filter((p) => p >= 360).slice(0, 5).map((p) => p + 'p').join(', ') || list[1] + 'p' : '';
+}
+
+/** A picture in a source's own list. */
+export function pictureLabel(it: MenuItem): { title: string; note: string } {
+  const r = row(it).row;
+  return { title: r.title, note: r.note };
+}
 
 const GLYPHS = /^[\s☀-➿️‍]+|^[\uD83C-\uDBFF][\uDC00-\uDFFF]\s*/;
 
@@ -21,10 +35,17 @@ export interface QualityRow {
   item: MenuItem;
   title: string;
   note: string;
+  /** The smaller pictures of an online source: a press opens the list of all of them. */
+  more?: string;
 }
 
 export interface QualityView {
+  /** The online source that plays, by its name: `top` is its own qualities then, the releases stand by themselves. */
+  own: string;
   top: QualityRow[];
+  releases: QualityRow[];
+  /** The server's online sources next to what plays (Modules/AutoSearch). */
+  online: QualityRow[];
   compressed: QualityRow[];
 }
 
@@ -94,21 +115,31 @@ function row(it: MenuItem): { row: QualityRow; kind: 'auto' | 'source' | 'compre
       row: { item: it, title: res + 'p', note: [cls, own].filter(Boolean).join(' · ') },
     };
   }
-  return { kind: compressed ? 'compressed' : 'source', row: { item: it, title, note: noteOf(it) } };
+  const own = noteOf(it);
+  return { kind: compressed ? 'compressed' : 'source', row: { item: it, title, note: own.indexOf(title + ' · ') === 0 ? own.slice(title.length + 3) : own === title ? '' : own } };
 }
 
 export function qualityView(menu: Menu): QualityView {
   const auto: QualityRow[] = [];
   const source: QualityRow[] = [];
+  const online: QualityRow[] = [];
   const compressed: QualityRow[] = [];
+  const releases: QualityRow[] = [];
+  const of = (it: MenuItem) => (it.raw && it.raw.instance) || {};
+  const ours = menu.items.find((it) => sourceOf(it) && !of(it).mx_other);
+  const own = ours ? sourceOf(ours) : '';
   menu.items.forEach((it) => {
     if (it.separator) return;
     const r = row(it);
-    (r.kind === 'auto' ? auto : r.kind === 'source' ? source : compressed).push(r.row);
+    if (own && (of(it).mx_hash || of(it).mx_all)) { releases.push(r.row); return; }
+    // under the source's name a row says the picture alone
+    if (own && sourceOf(it) === own && !of(it).mx_other) r.row.note = r.kind === 'auto' ? r.row.note : badge(parseInt(r.row.title, 10) || 0);
+    if (it.raw && it.raw.instance && it.raw.instance.mx_other) online.push({ ...r.row, more: smaller(it) });
+    else (r.kind === 'auto' ? auto : r.kind === 'source' ? source : compressed).push(r.row);
   });
   // without a source list of its own the compressed copies are the list: no section needed
-  if (!source.length) return { top: [...auto, ...compressed], compressed: [] };
-  return { top: [...auto, ...source], compressed };
+  if (!source.length) return { own, top: [...auto, ...compressed], releases, online, compressed: [] };
+  return { own, top: [...auto, ...source], releases, online, compressed };
 }
 
 /** "Авто (1080p)" / "Оригинал" / "720p" for the settings row. */

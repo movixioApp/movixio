@@ -20,6 +20,10 @@ public sealed class EpisodeFile
     public int Id { get; set; }
     public int Season { get; set; }
     public int Episode { get; set; }
+    /// <summary>The last episode of a file that has several; 0: it has one.</summary>
+    public int To { get; set; }
+    /// <summary>The release's own number of the file when it is not TMDB's (Pairs); 0: the numbers are the same.</summary>
+    public int Own { get; set; }
     public string Path { get; set; } = "";
     public long Size { get; set; }
 }
@@ -36,7 +40,8 @@ public static class Files
 
     static readonly Regex Extra = new(@"(^|[\\/ ._\-\[(])(sample|trailers?|трейлер\w*|extras?|bonus|бонус\w*|featurettes?|behind[ ._-]the[ ._-]scenes|deleted[ ._-]scenes|доп[ ._]*материал\w*|интервью|interviews?)($|[\\/ ._\-\])])", O);
 
-    static readonly Regex SxE = new(@"(?<![a-z0-9])S(\d{1,2})[ ._-]?E(\d{1,3})(?!\d)", O);
+    // «S03E20-E21», «S03E20E21», «S03E20-21»: a file with two episodes
+    static readonly Regex SxE = new(@"(?<![a-z0-9])S(\d{1,2})[ ._-]?E(\d{1,3})(?!\d)(?:[ ._-]{0,3}E(\d{1,3})(?!\d)|-(\d{1,3})(?![\dpрi]))?", O);
     static readonly Regex NxM = new(@"(?<![\d])(\d{1,2})x(\d{2,3})(?![\d])", O);
     static readonly Regex EpWord = new(@"(?:сери[яи]|episode|эпизод)[ ._-]*(\d{1,3})(?!\d)|(?<!\d)(\d{1,3})[ ._-]*(?:сери[яи]|эпизод)", O);
     static readonly Regex Ep = new(@"(?<![a-z0-9])EP?[ ._-]?(\d{1,3})(?![\d])", O);
@@ -108,12 +113,14 @@ public static class Files
         foreach (var f in files.Where(f => IsVideo(f.Path) && !IsExtra(f.Path)))
         {
             string name = NameOf(f.Path);
-            int s = 0, e = 0;
+            int s = 0, e = 0, to = 0;
             Match m = SxE.Match(name);
             if (m.Success)
             {
                 s = Int(m.Groups[1]);
                 e = Int(m.Groups[2]);
+                var last = m.Groups[3].Success ? m.Groups[3] : m.Groups[4];
+                to = last.Success && Int(last) > e && Int(last) <= e + 3 ? Int(last) : 0;
             }
             else if ((m = NxM.Match(name)).Success)
             {
@@ -140,7 +147,7 @@ public static class Files
             }
             if (s == 0)
                 s = defaultSeason > 0 ? defaultSeason : 1;
-            list.Add(new EpisodeFile { Id = f.Id, Season = s, Episode = e, Path = f.Path, Size = f.Size });
+            list.Add(new EpisodeFile { Id = f.Id, Season = s, Episode = e, To = to, Path = f.Path, Size = f.Size });
         }
 
         // a season with no numbers at all: its files in name order are its episodes
@@ -161,7 +168,7 @@ public static class Files
     }
 
     public static EpisodeFile Find(IReadOnlyList<EpisodeFile> episodes, int season, int episode) =>
-        episodes?.FirstOrDefault(x => x.Season == (season > 0 ? season : 1) && x.Episode == episode);
+        episodes?.FirstOrDefault(x => x.Season == (season > 0 ? season : 1) && x.Episode <= episode && episode <= Math.Max(x.Episode, x.To));
 
     static int Int(Group g) => int.Parse(g.Value, CultureInfo.InvariantCulture);
 

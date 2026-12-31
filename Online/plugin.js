@@ -58,6 +58,85 @@
 
   var Network = Lampa.Reguest;
 
+  function addHabit(name) {
+    var habits = Lampa.Storage.get('online_balanser_habits', '{}');
+    for (var k in habits) {
+      habits[k] *= 0.85;
+      if (habits[k] < 0.05) delete habits[k];
+    }
+    habits[name] = (habits[name] || 0) + 1;
+    Lampa.Storage.set('online_balanser_habits', habits);
+  }
+
+  /** Недостающие imdb_id/kinopoisk_id — в карточку. done вызывается всегда. */
+  function externalids(network, movie, done) {
+    if (movie.imdb_id && movie.kinopoisk_id) return done();
+    var query = [];
+    query.push('id=' + encodeURIComponent(movie.id));
+    query.push('serial=' + (movie.name ? 1 : 0));
+    if (movie.imdb_id) query.push('imdb_id=' + (movie.imdb_id || ''));
+    if (movie.kinopoisk_id) query.push('kinopoisk_id=' + (movie.kinopoisk_id || ''));
+    network.timeout(REQUEST_TIMEOUT);
+    network.silent(
+      account(Defined.localhost + 'externalids?' + query.join('&')),
+      function (json) {
+        for (var name in json) {
+          movie[name] = json[name];
+        }
+        done();
+      },
+      function () {
+        done();
+      },
+      false,
+      {
+        headers: addHeaders()
+      }
+    );
+  }
+
+  /** Что источники получают о тайтле. object: {movie, search, clarification, similar} — активность страницы или её подобие. */
+  function requestParams(url, object) {
+    var query = [];
+    var card_source = object.movie.source || 'tmdb'; //Lampa.Storage.field('source')
+    query.push('id=' + encodeURIComponent(object.movie.id));
+
+    if (object.movie.imdb_id) query.push('imdb_id=' + (object.movie.imdb_id || ''));
+    if (object.movie.kinopoisk_id) query.push('kinopoisk_id=' + (object.movie.kinopoisk_id || ''));
+    if (object.movie.tmdb_id) query.push('tmdb_id=' + (object.movie.tmdb_id || ''));
+
+    if (object.movie.keywords && object.movie.keywords.results) {
+      for (var i = 0, a = object.movie.keywords.results; i < a.length; i++) {
+        if (a[i].name == 'anime') {
+          query.push('anime=1');
+          break;
+        }
+      }
+    }
+
+    query.push(
+      'title=' + encodeURIComponent(object.clarification ? object.search : object.movie.title || object.movie.name)
+    );
+    query.push('original_title=' + encodeURIComponent(object.movie.original_title || object.movie.original_name));
+    query.push('serial=' + (object.movie.name ? 1 : 0));
+    query.push('original_language=' + (object.movie.original_language || ''));
+    query.push('year=' + ((object.movie.release_date || object.movie.first_air_date || '0000') + '').slice(0, 4));
+    query.push('source=' + card_source);
+    query.push('clarification=' + (object.clarification ? 1 : 0));
+    query.push('similar=' + (object.similar ? true : false));
+    query.push(
+      'rchtype=' +
+      ((window.rch_nws && window.rch_nws[hostkey]
+        ? window.rch_nws[hostkey].type
+        : window.rch && window.rch[hostkey]
+          ? window.rch[hostkey].type
+          : '') || '')
+    );
+    if (Lampa.Storage.get('account_email', ''))
+      query.push('cub_id=' + Lampa.Utils.hash(Lampa.Storage.get('account_email', '')));
+    return url + (url.indexOf('?') >= 0 ? '&' : '?') + query.join('&');
+  }
+
   function unknownVoice() {
     return window.MxT ? window.MxT.T('Неизвестно') : 'Неизвестно';
   }
@@ -143,16 +222,6 @@
     function hasProgress(name) {
       var choice = comp.getChoice(name);
       return Lampa.Arrays.getKeys(choice.episodes_view || {}).length > 0;
-    }
-
-    function addHabit(name) {
-      var habits = Lampa.Storage.get('online_balanser_habits', '{}');
-      for (var k in habits) {
-        habits[k] *= 0.85;
-        if (habits[k] < 0.05) delete habits[k];
-      }
-      habits[name] = (habits[name] || 0) + 1;
-      Lampa.Storage.set('online_balanser_habits', habits);
     }
 
     function getHabits() {
@@ -377,32 +446,8 @@
       });
     };
     this.externalids = function () {
-      return new Promise(function (resolve, reject) {
-        if (!object.movie.imdb_id || !object.movie.kinopoisk_id) {
-          var query = [];
-          query.push('id=' + encodeURIComponent(object.movie.id));
-          query.push('serial=' + (object.movie.name ? 1 : 0));
-          if (object.movie.imdb_id) query.push('imdb_id=' + (object.movie.imdb_id || ''));
-          if (object.movie.kinopoisk_id) query.push('kinopoisk_id=' + (object.movie.kinopoisk_id || ''));
-          var url = Defined.localhost + 'externalids?' + query.join('&');
-          network.timeout(REQUEST_TIMEOUT);
-          network.silent(
-            account(url),
-            function (json) {
-              for (var name in json) {
-                object.movie[name] = json[name];
-              }
-              resolve();
-            },
-            function () {
-              resolve();
-            },
-            false,
-            {
-              headers: addHeaders()
-            }
-          );
-        } else resolve();
+      return new Promise(function (resolve) {
+        externalids(network, object.movie, resolve);
       });
     };
     // ── balanser ──
@@ -426,44 +471,7 @@
       Lampa.Activity.replace();
     };
     this.requestParams = function (url) {
-      var query = [];
-      var card_source = object.movie.source || 'tmdb'; //Lampa.Storage.field('source')
-      query.push('id=' + encodeURIComponent(object.movie.id));
-
-      if (object.movie.imdb_id) query.push('imdb_id=' + (object.movie.imdb_id || ''));
-      if (object.movie.kinopoisk_id) query.push('kinopoisk_id=' + (object.movie.kinopoisk_id || ''));
-      if (object.movie.tmdb_id) query.push('tmdb_id=' + (object.movie.tmdb_id || ''));
-
-      if (object.movie.keywords && object.movie.keywords.results) {
-        for (var i = 0, a = object.movie.keywords.results; i < a.length; i++) {
-          if (a[i].name == 'anime') {
-            query.push('anime=1');
-            break;
-          }
-        }
-      }
-
-      query.push(
-        'title=' + encodeURIComponent(object.clarification ? object.search : object.movie.title || object.movie.name)
-      );
-      query.push('original_title=' + encodeURIComponent(object.movie.original_title || object.movie.original_name));
-      query.push('serial=' + (object.movie.name ? 1 : 0));
-      query.push('original_language=' + (object.movie.original_language || ''));
-      query.push('year=' + ((object.movie.release_date || object.movie.first_air_date || '0000') + '').slice(0, 4));
-      query.push('source=' + card_source);
-      query.push('clarification=' + (object.clarification ? 1 : 0));
-      query.push('similar=' + (object.similar ? true : false));
-      query.push(
-        'rchtype=' +
-        ((window.rch_nws && window.rch_nws[hostkey]
-          ? window.rch_nws[hostkey].type
-          : window.rch && window.rch[hostkey]
-            ? window.rch[hostkey].type
-            : '') || '')
-      );
-      if (Lampa.Storage.get('account_email', ''))
-        query.push('cub_id=' + Lampa.Utils.hash(Lampa.Storage.get('account_email', '')));
-      return url + (url.indexOf('?') >= 0 ? '&' : '?') + query.join('&');
+      return requestParams(url, object);
     };
     // ── source & life events ──
     this.startSource = function (json) {
@@ -808,6 +816,18 @@
           return a.season - b.season || a.episode - b.episode;
         });
       }
+      // строки такими, какими их прислал источник: draw дополняет их под страницу
+      var rows = videos.map(function (v) {
+        return Lampa.Arrays.clone(v);
+      });
+      var pageOf = function (item) {
+        var i = videos.indexOf(item);
+        return function (data) {
+          var choice = _this5.getChoice();
+          var voices = choice.voice_name ? filter_find.voice : [];
+          return pageVideo({ source: balanser, name: sources[balanser] ? sources[balanser].name : balanser, url: source }, object, rows, i, voices, choice.voice_name, data);
+        };
+      };
       this.draw(videos, {
         onEnter: function onEnter(item, html) {
           _this5.getFileUrl(
@@ -823,6 +843,7 @@
                 first.hls_manifest_timeout = json_call.hls_manifest_timeout || json.hls_manifest_timeout;
                 first.subtitles = json.subtitles;
                 first.subtitles_call = json_call.subtitles_call || json.subtitles_call;
+                first.mx_page = pageOf(item);
                 if (json.vast && json.vast.url) {
                   first.vast_url = json.vast.url;
                   first.vast_msg = json.vast.msg;
@@ -835,6 +856,7 @@
                 if (item.season) {
                   videos.forEach(function (elem) {
                     var cell = _this5.toPlayElement(elem);
+                    cell.mx_page = pageOf(elem);
                     if (elem == item) cell.url = json.url;
                     else {
                       if (elem.method == 'call') {
@@ -843,28 +865,25 @@
                           delete cell.quality;
                         } else {
                           cell.url = function (call) {
-                            _this5.getFileUrl(
-                              elem,
-                              function (stream, stream_json) {
-                                if (stream.url) {
-                                  cell.url = stream.url;
-                                  cell.quality = stream_json.quality || elem.qualitys;
-                                  cell.segments = stream_json.segments || elem.segments;
-                                  cell.subtitles = stream.subtitles;
-                                  _this5.orUrlReserve(cell);
-                                  _this5.setDefaultQuality(cell);
-                                  elem.mark();
-                                } else {
-                                  cell.url = '';
-                                  Lampa.Noty.show(Lampa.Lang.translate('lampac_nolink'));
-                                }
-                                call();
-                              },
-                              function () {
-                                cell.url = '';
-                                call();
+                            _this5.getFileUrl(elem, function (stream, stream_json) {
+                              if (!stream.url) {
+                                // с пустым адресом плеер грузится вечно; ссылка остаётся функцией — серию можно включить снова
+                                Lampa.Noty.show(Lampa.Lang.translate('lampac_nolink'));
+                                return Lampa.Player.close();
                               }
-                            );
+                              var subs = stream_json.subtitles_call || stream.subtitles_call;
+                              cell.url = stream.url;
+                              cell.headers = stream_json.headers || stream.headers;
+                              cell.quality = stream_json.quality || elem.qualitys;
+                              cell.segments = stream_json.segments || elem.segments;
+                              cell.hls_manifest_timeout = stream_json.hls_manifest_timeout || stream.hls_manifest_timeout;
+                              cell.subtitles = stream.subtitles;
+                              _this5.orUrlReserve(cell);
+                              _this5.setDefaultQuality(cell);
+                              elem.mark();
+                              call();
+                              if (subs) _this5.loadSubtitles(subs);
+                            });
                           };
                         }
                       } else {
@@ -1881,6 +1900,966 @@
       if (filter && typeof filter.destroy === 'function') filter.destroy();
     };
   }
+
+  // ── источники без страницы: window.lampac_online ──
+  // Для автопоиска (Modules/AutoSearch): онлайн-видео в «Качестве» плеера и запасной путь, когда раздач не нашлось.
+  // Всё идёт на копии карточки; хранилища страницы (источник, озвучка, просмотренное) меняет только watched().
+
+  var ASK_TIMEOUT = 15000; // один запрос
+  var SOURCE_TIMEOUT = 40000; // источник целиком: список, озвучка, ссылка, проверка
+  var LIFE_TIMEOUT = 15000; // сколько сервер проверяет источники — как на странице
+  var LIST_OLD = 600000; // ссылки из списка живут недолго: старше — список спрашивается заново
+  var ASK_PACE = 110; // между запросами: чаще 10 раз в секунду сервер отвечает 429 (WAF)
+  var FIRST_WAIT = 4500; // прошлый источник тайтла ещё проверяется: сколько его ждать
+  var PLENTY = 3; // столько источников нашлось — тяжёлых и иноязычных уже не спрашивать
+  var SOURCES_SKIP = /^(pidtor|spider|animedia)/; // те же торренты; у AniMedia в списке нет года — не сверить, тот ли это тайтл
+  // после остальных: украинские и англоязычные
+  var SOURCES_UA = /^(ashdi|bamboo|eneyida|hdvb.?ua|kinoukr|tortuga|uafilm|uakino|animeon|moonanime|mikai)/;
+  var SOURCES_EN = /^(autoembed|hydraflix|movpi|playembed|rgshows|smashystream|twoembed|vidlink|vidsrc|videasy|kinoflix|geosaitebi|asiage)/;
+  var SOURCES_KA = /^(kinoflix|geosaitebi|asiage)/; // грузинские: сами не включаются, только по выбору в меню
+  // ссылку сервер достаёт страницей в браузере: долго и тяжело для него
+  var SOURCES_HEAVY = /^(phantom|pizdatoehd|redheadsound|kinobase|kinogo|zona|mirage|spectre|videoseed|fancdn|flixcdn)/;
+  // один найденный тайтл открывают сразу, не сверив название: у них просим список и сверяем сами (sameMovie)
+  var SOURCES_ANIME = /^(aniliberty|ailiberty|animedia|animebesst|animevost|dreamerscast|animego|moonanime)$/;
+  var SOURCES_UPLOADS = /^(vkmovie|rutubemovie)$/; // загрузки пользователей: строка — название ролика, а не озвучка
+  var VOICE_IN_TEXT = /^(phantom|aladin|redheadsound|alloha|mirage|spectre|kinopub)$/; // у фильмов в voice_name качество
+
+  function quiet(fn) {
+    return function () {
+      try {
+        return fn.apply(this, arguments);
+      } catch (e) {
+        console.log('Lampac', 'online', e && e.message);
+      }
+    };
+  }
+
+  var ask_at = 0;
+  var lost_at = 0; // когда запрос так и не дошёл до сервера
+
+  /** Ответ источника: текст или объект. null — ничего не дал: 503, 401, нет доступа, заблокировано. */
+  function askSource(job, url, done, again) {
+    var since = Date.now();
+    var sent = 0;
+    var tries = 0;
+    var ask = quiet(function () {
+      if (job.off) return;
+      sent = Date.now();
+      sendSource(job, url, done, again, function (status) {
+        // 429 — слишком часто, 502 и 504 — сервер перезапускается, 0 — телефон проснулся или сменил сеть
+        var down = status == 502 || status == 504;
+        if (status && status != 429 && !down) return false;
+        if (Date.now() - since > 8000 || (down && ++tries > 2)) {
+          if (Date.now() - sent < (down ? 8000 : ASK_TIMEOUT - 1000) && status != 429) lost_at = Date.now();
+          return false;
+        }
+        setTimeout(ask, 1100);
+        return true;
+      });
+    });
+    var wait = ask_at - since;
+    ask_at = Math.max(ask_at, since) + ASK_PACE;
+    if (wait > 0) setTimeout(ask, wait);
+    else ask();
+  }
+
+  /** later(код ошибки): true — спросит ещё раз чуть позже, источник пока не считается пустым. */
+  function sendSource(job, url, done, again, later) {
+    var net = new Network();
+    net.timeout(ASK_TIMEOUT);
+    net['native'](
+      account(url),
+      quiet(function (res) {
+        if (job.off) return;
+        var json = res;
+        if (typeof res == 'string' && /^\s*\{/.test(res)) json = Lampa.Arrays.decodeJson(res, null);
+        if (json && json.rch) {
+          // у rchRun нет ни ошибки, ни срока: не ответит — источник закроет его собственный таймер (find)
+          if (again) return done(null);
+          return rchRun(json, quiet(function () {
+            askSource(job, url, done, true);
+          }));
+        }
+        done(json && (json.accsdb || json.blocked || json.auth === false) ? null : json);
+      }),
+      quiet(function (x) {
+        if (job.off || later((x && x.status) || 0)) return;
+        done(null);
+      }),
+      false,
+      { dataType: 'text', headers: addHeaders() }
+    );
+  }
+
+  /** Имена от источника попадают в меню Lampa, а оно собирает строки как HTML. */
+  function noTags(text) {
+    return String(text || '').replace(/[<>]/g, '').trim();
+  }
+
+  /** Строки ответа, как их читает страница (parseJsonDate). Документ отдельный: картинки из него не грузятся. */
+  function sourceRows(html) {
+    var doc = document.implementation.createHTMLDocument('');
+    doc.body.innerHTML = html;
+    var read = function (selector) {
+      return Array.prototype.map.call(doc.querySelectorAll(selector), function (el) {
+        var data = Lampa.Arrays.decodeJson(el.getAttribute('data-json'), {});
+        data.text = noTags(el.textContent);
+        if (data.voice_name) data.voice_name = noTags(data.voice_name);
+        if (data.translate) data.translate = noTags(data.translate);
+        data.season = parseInt(el.getAttribute('s')) || data.s || 0;
+        data.episode = parseInt(el.getAttribute('e')) || data.e || 0;
+        data.active = el.classList.contains('active');
+        return data;
+      });
+    };
+    return { items: read('.videos__item'), voices: read('.videos__button') };
+  }
+
+  function sameName(a, b) {
+    var plain = function (s) {
+      return String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-яіїєґ0-9]+/g, '');
+    };
+    return !!plain(a) && plain(a) == plain(b);
+  }
+
+  /** Озвучка та же. Rezka подписывает одну и ту же двояко: «Украинский дубляж» и «Украинский дубляж (Украинский)». */
+  function sameVoice(a, b) {
+    var plain = function (name) {
+      name = String(name || '').toLowerCase();
+      var m = /^(.+) \((.+)\)$/.exec(name);
+      return m && m[1].indexOf(m[2].trim()) >= 0 ? m[1] : name;
+    };
+    return plain(a) == plain(b);
+  }
+
+  /** Список похожих названий: выбрать некому, поэтому только точное совпадение названия и года. */
+  function sameMovie(item, movie) {
+    var year = parseInt(((movie.release_date || movie.first_air_date || '') + '').slice(0, 4)) || 0;
+    var theirs = parseInt(((item.year || item.start_date || '') + '').slice(0, 4)) || 0;
+    if (!year || theirs != year) return false;
+    var ours = [movie.title, movie.name, movie.original_title, movie.original_name];
+    return (item.title || item.text || '').split(/ [\/|] /).some(function (name) {
+      return ours.some(function (our) {
+        return sameName(name, our);
+      });
+    });
+  }
+
+  /** В строке источника есть эта серия (в одном видео их бывает две: pairUp). */
+  function hasEpisode(v, ep) {
+    return v.episode <= ep.e && ep.e <= (v.episode_to || v.episode);
+  }
+
+  /** Мультсериалы: в TMDB серия — одна история на 11 минут, у источника видео — две таких, под своим номером. Сколько у
+   *  источника видео в сезоне, столько их и выходит, если сложить истории по две (movixio-ui, src/pairs.js): номера
+   *  строк становятся номерами TMDB, свой остаётся в episode_own. */
+  function pairUp(videos, movie, ep) {
+    var core = window.MxWatchCore;
+    var runs = ep && core && window.MxPairs && window.MxPairs.runs(movie.id, ep.s);
+    if (!runs) return;
+    var last = 0;
+    videos.forEach(function (v) { last = Math.max(last, v.episode); });
+    var by = [2, 3].map(function (n) { return core.layout(runs, n * core.brief(runs)); }).filter(function (x) {
+      return x && x.length == last;
+    })[0];
+    if (by) videos.forEach(function (v) {
+      var at = by[v.episode - 1];
+      v.episode_own = v.episode;
+      v.episode = at[0];
+      if (at[1] > at[0]) v.episode_to = at[1];
+    });
+  }
+
+  /**
+   * От первого ответа источника до видео: сезон, озвучка. done({ items, voices, on, at }) или done(null).
+   * ep: { s, e } у сериала. voice(names, active): номер нужной озвучки.
+   */
+  function walkSource(job, object, url, ep, voice, done, state) {
+    var st = state || { depth: 0, chosen: false, on: -1, kept: null };
+    askSource(job, url, function (res) {
+      var page = typeof res == 'string' ? sourceRows(res) : { items: [], voices: [] };
+      var videos = page.items.filter(function (v) {
+        return (v.method == 'play' || v.method == 'call') && v.url &&
+          // сезон не назван: это первый, если только не пришли по ссылке нужного
+          (!ep || (v.episode > 0 && (v.season ? v.season == ep.s : ep.s == 1 || st.season)));
+      });
+      // спрашивали фильм, а это серии одноимённого сериала
+      if (!ep && videos.some(function (v) { return v.episode > 1; })) return done(null);
+      pairUp(videos, object.movie, ep);
+      var go = function (link) {
+        st.depth++;
+        walkSource(job, object, link, ep, voice, done, st);
+      };
+      if (videos.length) {
+        var has = !ep || videos.some(function (v) {
+          return hasEpisode(v, ep);
+        });
+        var on = -1;
+        page.voices.forEach(function (v, i) {
+          if (v.active) on = i;
+        });
+        if (on < 0) on = st.on;
+        if (has) st.kept = { items: videos, voices: page.voices, on: Math.max(on, 0), at: Date.now() };
+        if (!st.chosen && page.voices.length > 1) {
+          st.chosen = true;
+          var want = voice(page.voices.map(function (v) {
+            return v.text;
+          }), on);
+          // в этой озвучке серии ещё нет: одна попытка с другой
+          if (!has && (want < 0 || want == on)) want = on == 0 ? 1 : 0;
+          if (want >= 0 && want != on && page.voices[want] && page.voices[want].url) {
+            st.on = want;
+            return go(page.voices[want].url);
+          }
+        }
+        return done(st.kept);
+      }
+      var links = page.items.filter(function (v) {
+        return v.method == 'link' && v.url;
+      });
+      var similar = links.filter(function (v) {
+        return v.similar;
+      });
+      var next = null;
+      if (similar.length) {
+        next = similar.filter(function (v) {
+          return sameMovie(v, object.movie);
+        })[0];
+      } else if (!ep) next = links.length == 1 && !(links[0].id > 0) ? links[0] : null; // с номером — сезон сериала
+      else {
+        next = links.filter(function (v) {
+          return v.id == ep.s;
+        })[0] || links.filter(function (v) {
+          return parseInt((v.text.match(/\d+/) || [])[0]) == ep.s;
+        })[0] || (links.length == 1 && ep.s == 1 && !/\d/.test(links[0].text) ? links[0] : null);
+      }
+      if (!next || st.depth > 4) return done(st.kept);
+      if (ep && !similar.length) st.season = true;
+      go(next.url);
+    });
+  }
+
+  var ONLY_QUALITY = /^(\d{3,4}\s*p?|auto|авто|по умолчанию)?$/i; // в этих строках озвучка не названа
+
+  /** Из загрузок — только сам фильм: до года в названии ролика стоит его название и ничего больше. */
+  function ownUploads(items, movie) {
+    var year = String(movie.release_date || movie.first_air_date || '').slice(0, 4);
+    return items.filter(function (v) {
+      var text = v.translate || v.text || '';
+      var at = year ? text.lastIndexOf(year) : -1;
+      return at > 0 && sameMovie({ title: text.slice(0, at), year: year }, movie);
+    });
+  }
+
+  /** Озвучки источника: [{ id, source, name, voice, item, items, url, at, src }], первая — выбранная. */
+  function sourceVoices(src, found, ep, voice) {
+    var make = function (name, item, url) {
+      return {
+        id: src.source + ':' + name.toLowerCase(), source: src.source, name: src.name, voice: name, src: src,
+        item: item, items: ep && item ? found.items : null, url: url || '', at: found.at, stream: null, opened: 0
+      };
+    };
+    if (ep) {
+      var item = found.items.filter(function (v) {
+        return hasEpisode(v, ep);
+      })[0];
+      if (!found.voices.length) return [make('', item)];
+      var on = found.voices[found.on] ? found.on : 0;
+      var all = found.voices.map(function (v, i) {
+        return make(v.text, i == on ? item : null, v.url);
+      });
+      return all.splice(on, 1).concat(all);
+    }
+    var items = SOURCES_UPLOADS.test(src.source) && !found.chosen ? ownUploads(found.items, src.object.movie) : found.items;
+    if (!items.length) return [];
+    var nameOf = function (v) {
+      var text = v.translate || v.text;
+      if (ONLY_QUALITY.test(text)) text = '';
+      return VOICE_IN_TEXT.test(src.source) ? text || v.voice_name || '' : v.voice_name || text;
+    };
+    var nameless = items.every(function (v) {
+      return !nameOf(v);
+    });
+    if (nameless && items.length > 1) {
+      // «1080p», «720p» отдельными строками — это одно видео
+      var one = Lampa.Arrays.clone(items[0]);
+      if (items.every(function (v) { return v.method == 'play' && !v.quality; })) {
+        one.quality = {};
+        items.forEach(function (v) {
+          one.quality[v.text] = v.url;
+        });
+      }
+      items = [one];
+    }
+    var active = found.voices[found.on] ? found.voices[found.on].text : '';
+    var names = items.map(function (v) {
+      return nameOf(v) || active;
+    });
+    var pick = names.length > 1 ? Math.max(voice(names, -1), 0) : 0;
+    var made = [];
+    items.forEach(function (v, i) {
+      if (i == pick || !names.slice(0, i).concat(names[pick]).some(function (n) { return n == names[i]; })) made.push({ first: i == pick, v: make(names[i], v) });
+    });
+    made.sort(function (a, b) {
+      return b.first - a.first;
+    });
+    return made.map(function (m) {
+      return m.v;
+    });
+  }
+
+  /**
+   * Видео включили на странице источника — то же, что находит findOnline, чтобы плеер вёл себя так же: качества
+   * источника, другие источники и раздачи в «Качестве», следующая серия, замена пропавшего (Modules/AutoSearch).
+   * rows: строки страницы, i: включённая, data: что играет. Возвращает { card, ep, v } или null.
+   */
+  function pageVideo(from, object, rows, i, voices, voice, data) {
+    var movie = object.movie;
+    var row = rows[i];
+    var serial = !!(movie.name || movie.number_of_seasons);
+    if (!row || serial != row.episode > 0) return null;
+    var ep = serial ? { s: row.season || 1, e: row.episode, to: 0 } : null;
+    var items = rows.map(function (r) {
+      var copy = Lampa.Arrays.clone(r);
+      ['text', 'translate', 'voice_name'].forEach(function (k) {
+        if (copy[k]) copy[k] = noTags(copy[k]);
+      });
+      return copy;
+    });
+    pairUp(items, movie, ep);
+    if (ep) {
+      ep.e = items[i].episode;
+      ep.to = items[i].episode_to || 0;
+    }
+    var on = -1;
+    var names = voices.map(function (v, n) {
+      if (v.title == voice) on = n;
+      return { text: noTags(v.title), url: v.url };
+    });
+    var src = {
+      source: from.source, name: String(from.name || from.source).split(/ [-~] /)[0].trim(), url: from.url, height: 0, order: 0, show: true,
+      object: { movie: movie, search: object.search, clarification: object.clarification, similar: SOURCES_ANIME.test(from.source) || object.similar }
+    };
+    var upload = !ep && SOURCES_UPLOADS.test(from.source); // другие ролики — не озвучки этого
+    var list = sourceVoices(src, { items: upload ? [items[i]] : items, voices: on < 0 ? [] : names, on: Math.max(on, 0), at: Date.now(), chosen: true }, ep, function () {
+      return i;
+    });
+    var v = list[0];
+    if (!v || !v.item) return null;
+    list.forEach(function (x) {
+      x.others = list;
+      x.rank = 1;
+      x.by_hand = SOURCES_KA.test(from.source);
+    });
+    var stream = v.stream = {
+      url: typeof data.url == 'string' ? data.url : '', reserve: data.url_reserve || '', height: 0, sec: 0, quality: null, headers: data.headers || null,
+      subtitles: Lampa.Arrays.isArray(data.subtitles) ? data.subtitles : [], segments: data.segments,
+      hls_manifest_timeout: data.hls_manifest_timeout || 0, vast: null
+    };
+    // «1080p», «720p» отдельными строками sourceVoices сложил в одно видео
+    // (tools/abr называет ссылки источника по-своему, свои у него остаются)
+    var maps = [data.abr && data.abr.origQuality, data.quality, v.item.quality];
+    maps.forEach(function (map) {
+      if (stream.quality || !map || typeof map != 'object') return;
+      for (var name in map) if (parseInt(name) > 0 && typeof map[name] == 'string') {
+        stream.quality = stream.quality || {};
+        stream.quality[noTags(name)] = map[name].split(' or ')[0].trim();
+      }
+    });
+    v.opened = Date.now();
+    return { card: movie, ep: ep, v: v };
+  }
+
+  /** Уровни потока, который играет приложение: само оно их не называет. done() — они в v.stream.quality, сам поток
+   *  («Авто») — в v.stream.auto. */
+  function streamLevels(v, done) {
+    var st = v.stream;
+    var app = window.lampac_native_video;
+    if (!/\.m3u8/i.test(st.url) || Lampa.Arrays.getKeys(st.quality || {}).length > 1 || !(app && app.handles && app.handles(st.url, {}))) return;
+    var job = { off: false };
+    var take = function (levels) {
+      if (Lampa.Arrays.getKeys(levels || {}).length < 2) return;
+      st.quality = levels;
+      st.auto = st.url;
+      done();
+    };
+    if (ownLink(st.url)) return readLink(job, st.url, false, function (text, at) {
+      if (text) take(readStream(text, at || st.url).levels);
+    });
+    peekLink(job, st.url, st.headers, function (height, sec, levels) {
+      take(levels);
+    });
+  }
+
+  function ownLink(url) {
+    var a = document.createElement('a');
+    a.href = url;
+    return a.protocol + '//' + a.host == location.protocol + '//' + location.host;
+  }
+
+  /** Адрес играет не браузер (приложение, внешний плеер): чужой сервер не обязан отвечать странице. */
+  function playsOutside(url) {
+    var player = Lampa.Storage.field('player');
+    if (player && player != 'inner' && player != 'lampa' && player != 'ios') return true;
+    var app = window.lampac_native_video;
+    return !!(app && app.handles && app.handles(url, {}));
+  }
+
+  /** Начало ответа: done(текст, адрес после переходов), null — не отдаёт. bytes: хватит первых байтов (по одному на
+   *  знак), остальное не качать. */
+  function readLink(job, url, bytes, done, again) {
+    var x = new XMLHttpRequest();
+    var over = false;
+    var end = quiet(function (text) {
+      if (over) return;
+      over = true;
+      if (!job.off) done(text, x.responseURL || url);
+    });
+    x.open('GET', url, true);
+    x.timeout = ASK_TIMEOUT;
+    if (bytes) {
+      if (x.overrideMimeType) x.overrideMimeType('text/plain; charset=x-user-defined');
+      // чужому серверу Range не шлём: лишний заголовок — лишний вопрос о правах доступа
+      if (ownLink(url)) x.setRequestHeader('Range', 'bytes=0-65535');
+      x.onprogress = function (e) {
+        if ((x.status != 200 && x.status != 206) || !(e.loaded > 0)) return;
+        var text = String(x.responseText || '').slice(0, 200);
+        end(/text\/html|application\/json/i.test(x.getResponseHeader('content-type') || '') || /^\s*(<|\{)/.test(text) ? null : text);
+        x.abort();
+      };
+    }
+    x.onload = function () {
+      if (x.status == 429 && !(again > 2)) return void setTimeout(quiet(function () { // слишком часто — ещё не «не играет»
+        if (!job.off) readLink(job, url, bytes, done, (again || 0) + 1);
+      }), 1100);
+      end(x.status == 200 || x.status == 206 ? x.responseText || (bytes ? null : '') : null);
+    };
+    x.onerror = x.ontimeout = function () {
+      if (navigator.onLine === false) lost_at = Date.now(); // пропала сеть, а не видео
+      end(null);
+    };
+    x.send();
+  }
+
+  /** 1920×800 — это 1080p в широком кадре. */
+  function frameHeight(w, h) {
+    var size = Math.max(h, Math.round((w * 9) / 16));
+    return size >= 2000 ? 2160 : size >= 1300 ? 1440 : size >= 1000 ? 1080 : size >= 650 ? 720 : size >= 540 ? 576 : size >= 420 ? 480 : size >= 300 ? 360 : size >= 200 ? 240 : size > 0 ? 144 : 0;
+  }
+
+  /** Что говорит список потока: { top: высота кадра, sec: длина, next: адрес вложенного списка или первого куска,
+   *  levels: { '1080p': адрес } — уровни, которые можно играть по одному, heights: высоты всех }. */
+  function readStream(text, from) {
+    var out = { master: /#EXT-X-STREAM-INF/.test(text), top: 0, sec: 0, next: '', levels: {}, heights: [] };
+    var full = function (line) {
+      try {
+        return new URL(line.trim(), new URL(from, location.href).href).href;
+      } catch (e) {
+        return '?'; // старый телевизор: адрес не собрать
+      }
+    };
+    text.replace(/RESOLUTION=(\d+)x(\d+)/gi, function (all, w, h) {
+      var height = frameHeight(+w, +h);
+      out.top = Math.max(out.top, height);
+      if (height && out.heights.indexOf(height) < 0) out.heights.push(height);
+    });
+    // без конца списка (эфир) длины ещё нет
+    if (/#EXT-X-ENDLIST|PLAYLIST-TYPE:\s*VOD/.test(text)) text.replace(/#EXTINF:\s*([\d.]+)/g, function (all, s) {
+      out.sec += +s || 0;
+    });
+    var line = text.split(/\r?\n/).filter(function (l) {
+      return l.trim() && l.charAt(0) != '#';
+    })[0];
+    if (line) out.next = full(line);
+    // звук или субтитры отдельными списками: уровень без них неполный
+    if (!out.master || /#EXT-X-MEDIA:.*URI=/.test(text)) return out;
+    var best = {};
+    var rows = text.split(/\r?\n/);
+    rows.forEach(function (row, i) {
+      var size = /^#EXT-X-STREAM-INF.*RESOLUTION=(\d+)x(\d+)/i.exec(row);
+      var name = size && frameHeight(+size[1], +size[2]) + 'p';
+      var link = size && rows[i + 1] ? full(rows[i + 1]) : '';
+      // из двух уровней одной высоты — тот, что играет везде, потом тот, что лучше
+      var rate = (+(/[:,]BANDWIDTH=(\d+)/.exec(row) || [])[1] || 1) + (/hvc1|hev1|dvh|av01/i.test(row) ? 0 : 1e10);
+      if (!/^http/.test(link) || rate <= (best[name] || 0)) return;
+      best[name] = rate;
+      out.levels[name] = /\.m3u8/i.test(link) ? link : link + '#.m3u8'; // по концу адреса плеер узнаёт поток
+    });
+    return out;
+  }
+
+  /** Длина MP4 по его началу (mvhd); 0 — её там нет: оглавление в конце файла. */
+  function mp4Length(text) {
+    var at = text.indexOf('mvhd') + 4;
+    if (at < 4) return 0;
+    var number = function (from) {
+      var n = 0;
+      for (var i = 0; i < 4; i++) n = n * 256 + (text.charCodeAt(at + from + i) & 255);
+      return n;
+    };
+    var wide = (text.charCodeAt(at) & 255) == 1;
+    var scale = number(wide ? 20 : 12);
+    var sec = scale ? (wide ? number(24) * 4294967296 + number(28) : number(16)) / scale : 0;
+    return sec < 86400 ? sec : 0;
+  }
+
+  /** Поток, который играет приложение: его список читает оно же — страница чужой сервер не прочтёт. Видео не
+   *  проверяется, но известны его длина и картинка. done(высота, длина, уровни). */
+  function peekLink(job, url, headers, done, depth) {
+    if (!window.AndroidJS || !/\.m3u8/i.test(url)) return done(0, 0);
+    var net = new Network();
+    var none = quiet(function () {
+      if (!job.off) done(0, 0);
+    });
+    net.timeout(8000);
+    net['native'](url.replace(/#.*$/, ''), quiet(function (text) {
+      if (job.off) return;
+      if (!/^\uFEFF?\s*#EXTM3U/.test(text || '')) return none();
+      var list = readStream(text, url);
+      if (!list.master || !/^http/.test(list.next) || depth) return done(list.top, list.sec);
+      peekLink(job, /\.m3u8/i.test(list.next) ? list.next : list.next + '#.m3u8', headers, function (top, sec) {
+        done(list.top || top, sec, list.levels);
+      }, 1);
+    }), none, false, { dataType: 'text', headers: headers || {} });
+  }
+
+  /** Уровень потока включает страница (hls.js), а не сам браузер. */
+  function levelsHere() {
+    var hls = window.Hls;
+    if (!(hls && hls.isSupported && hls.isSupported())) return false;
+    return Lampa.Storage.field('player_hls_method') == 'hlsjs' || Lampa.Platform.chromeVersion() > 120 || !document.createElement('video').canPlayType('application/vnd.apple.mpegurl');
+  }
+
+  /** Видео по ссылке действительно отдаётся: список потока, вложенный список, первый кусок.
+   *  done(да/нет, высота кадра, длина в секундах, уровни, высоты уровней), 0 — не известно. */
+  function checkLink(job, url, done, depth) {
+    if (/\.mpd/i.test(url)) {
+      return readLink(job, url, false, function (text) {
+        var top = 0;
+        text = String(text || '');
+        text.replace(/\swidth="(\d+)"[^>]*?\sheight="(\d+)"/g, function (all, w, h) {
+          top = Math.max(top, frameHeight(+w, +h));
+        });
+        var t = /mediaPresentationDuration="P(?:\d+D)?T(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?"/.exec(text) || [];
+        done(/<MPD/.test(text), top, (+t[1] || 0) * 3600 + (+t[2] || 0) * 60 + (+t[3] || 0));
+      });
+    }
+    if (!/\.m3u8/i.test(url)) {
+      return readLink(job, url, true, function (text) {
+        done(!!text, 0, mp4Length(text || ''));
+      });
+    }
+    readLink(job, url, false, function (text, from) {
+      if (!text || !/^\s*#EXTM3U/.test(text.replace(/^\uFEFF/, ''))) return done(false, 0, 0);
+      var list = readStream(text, from || url);
+      if (!list.next || (depth || 0) > 2) return done(false, 0, 0);
+      if (list.next == '?') return done(true, list.top, list.sec); // список есть — этого хватит
+      if (list.master) {
+        return checkLink(job, /\.m3u8/i.test(list.next) ? list.next : list.next + '#.m3u8', function (ok, height, sec) {
+          done(ok, list.top || height, sec, list.levels, list.heights);
+        }, (depth || 0) + 1);
+      }
+      readLink(job, list.next, true, function (piece) {
+        done(!!piece, list.top, list.sec);
+      });
+    });
+  }
+
+  /** Качество для старта: лучшее, но не выше limit (0 — любое). */
+  function bestQuality(map, limit) {
+    var keys = Lampa.Arrays.getKeys(map).filter(function (q) {
+      return parseInt(q) > 0;
+    }).sort(function (a, b) {
+      return parseInt(b) - parseInt(a);
+    });
+    return keys.filter(function (q) {
+      return !limit || parseInt(q) <= limit;
+    })[0] || keys[keys.length - 1] || '';
+  }
+
+  /** Ссылка озвучки v, проверенная: v.stream = { url, reserve, height, sec (длина, 0 — не известна), quality, headers,
+   *  subtitles, levels (высоты, между которыми в самом потоке можно выбирать), … }. done(да/нет).
+   *  exact: озвучку выбрали рукой — нет в ней этой серии, значит нет; иначе подойдёт и другая. */
+  function openVoice(job, v, ep, limit, done, exact) {
+    var build = function (json, item) {
+      var stream = {
+        url: '', reserve: '', height: 0, sec: 0, quality: null,
+        headers: json.headers || item.headers || null,
+        subtitles: Lampa.Arrays.isArray(json.subtitles) ? json.subtitles : [],
+        segments: json.segments || item.segments,
+        hls_manifest_timeout: json.hls_manifest_timeout || item.hls_manifest_timeout || 0,
+        vast: json.vast && json.vast.url ? json.vast : null
+      };
+      var map = json.quality && typeof json.quality == 'object' ? json.quality : item.quality && typeof item.quality == 'object' ? item.quality : {};
+      var q = bestQuality(map, limit);
+      var link = String((q && map[q]) || json.url).split(' or ');
+      stream.url = link[0].trim();
+      stream.reserve = (link[1] || '').trim();
+      stream.height = parseInt(q) || 0;
+      if (q) {
+        stream.quality = {};
+        for (var name in map) if (parseInt(name) > 0 && typeof map[name] == 'string') stream.quality[noTags(name)] = map[name].split(' or ')[0].trim();
+      }
+      stream.subtitles.forEach(function (s) {
+        if (s && s.label) s.label = noTags(s.label);
+      });
+      var ready = function (height, sec, levels, heights) {
+        var app = window.lampac_native_video;
+        var names = Lampa.Arrays.getKeys;
+        var one = names(stream.quality || {}).length < 2;
+        var native = !!(app && app.handles && app.handles(stream.url, {}));
+        if (one && !native && heights && heights.length > 1 && (names(levels || {}).length > 1 || levelsHere())) stream.levels = heights;
+        if (names(levels || {}).length > 1 && one && native) {
+          // плеер приложения начинает поток с мелкого уровня (первые 20–25 с мутные): играет сразу нужный, остальные —
+          // в «Качестве»
+          var level = bestQuality(levels, limit);
+          stream.quality = levels;
+          stream.url = levels[level];
+          stream.height = parseInt(level);
+        }
+        stream.height = stream.height || height || v.src.height;
+        stream.sec = Math.round(sec || 0);
+        var subs = json.subtitles_call || item.subtitles_call;
+        var end = function () {
+          v.stream = stream;
+          v.opened = Date.now();
+          done(true);
+        };
+        if (!subs) return end();
+        askSource(job, subs, function (list) {
+          if (typeof list == 'string') list = Lampa.Arrays.decodeJson(list, []);
+          if (Lampa.Arrays.isArray(list)) stream.subtitles = list.map(function (s) {
+            if (s && s.label) s.label = noTags(s.label);
+            return s;
+          });
+          end();
+        });
+      };
+      if (!/^https?:/.test(stream.url)) return done(false);
+      if (!ownLink(stream.url)) {
+        if (playsOutside(stream.url)) return peekLink(job, stream.url, stream.headers, ready);
+        // заголовки браузер не пошлёт, без них чужой сервер видео не отдаст
+        if (stream.headers) return done(false);
+      }
+      checkLink(job, stream.url, function (ok, height, sec, levels, heights) {
+        if (ok) return ready(height, sec, levels, heights);
+        // первая ссылка молчит — играет запасная, как на странице
+        if (!stream.reserve || (stream.headers && !ownLink(stream.reserve))) return done(false);
+        stream.url = stream.reserve;
+        stream.reserve = '';
+        checkLink(job, stream.url, function (ok, height, sec, levels, heights) {
+          if (!ok) return done(false);
+          ready(height, sec, levels, heights);
+        });
+      });
+    };
+    var go = function (item) {
+      if (item.method == 'play') return build(item, item);
+      askSource(job, item.url, function (json) {
+        if (!json || typeof json != 'object' || !json.url) return done(false);
+        build(json, item);
+      });
+    };
+    if (v.item && Date.now() - v.at < LIST_OLD) return go(v.item);
+    // эту озвучку (серию) ещё не спрашивали, или ссылки успели устареть
+    var same = function (names, on) {
+      for (var i = 0; i < names.length; i++) if (sameVoice(names[i], v.voice)) return i;
+      return on;
+    };
+    walkSource(job, v.src.object, v.url || requestParams(v.src.url, v.src.object), ep, same, function (found) {
+      var now = found && sourceVoices(v.src, found, ep, same)[0];
+      if (!now || !now.item || (exact && !sameVoice(now.voice, v.voice))) return done(false);
+      // заиграла другая: в списке озвучек они меняются местами
+      (v.others || []).forEach(function (x) {
+        if (x === v || x.id != now.id) return;
+        x.id = v.id;
+        x.voice = v.voice;
+        x.url = v.url;
+        x.item = x.items = x.stream = null;
+        v.url = now.url || v.url;
+      });
+      v.id = now.id;
+      v.voice = now.voice;
+      v.item = now.item;
+      v.items = now.items;
+      v.at = now.at;
+      go(v.item);
+    });
+  }
+
+  /**
+   * Рабочие онлайн-источники тайтла: у каждого подобрана озвучка, ссылка проверена.
+   * opt: { enough: сколько найти (good(v): какие считать), max: сколько источников спросить, limit: не выше этого качества,
+   *        first: с какого начать, lost: он как раз и пропал — не ждать его,
+   *        have: столько хороших уже нашлось раньше, asked: уже спрошенные (пополняется), voice(names, active, saved): номер озвучки,
+   *        told(v): нашёлся ещё один, done(again): больше не будет, again — не до всех
+   *        дошли, стоит спросить ещё раз }. enough и max можно менять на ходу.
+   * v — озвучка (sourceVoices) со stream, others: все озвучки того же источника, один список на всех.
+   */
+  function findOnline(card, ep, opt) {
+    var job = { off: false };
+    var movie = {};
+    for (var k in card) movie[k] = card[k];
+    var words = Lampa.Storage.get('clarification_search', '{}')[Lampa.Utils.hash(movie.number_of_seasons ? movie.original_name : movie.original_title)];
+    var object = { movie: movie, search: words, clarification: !!words, similar: false };
+    var strict = { movie: movie, search: words, clarification: !!words, similar: true };
+    var pending = [];
+    var first = opt.first || Lampa.Storage.cache('online_last_balanser', 3000, {})[card.id] || '';
+    if (SOURCES_SKIP.test(first)) first = '';
+    var habits = Lampa.Storage.get('online_balanser_habits', '{}');
+    var ukrainian = Lampa.Storage.get('language', 'ru') == 'uk';
+    var since = Date.now();
+    var began = 0;
+    var sources = [];
+    var asked = opt.asked || {};
+    var open = {};
+    var missed = [];
+    var good = 0;
+    var running = 0;
+    var tried = 0;
+    var head = false;
+    var all = false;
+    var timer = 0;
+
+    var end = function (lost) {
+      if (job.off) return;
+      job.off = true;
+      clearTimeout(timer);
+      for (var s in open) missed.push(s);
+      missed.forEach(function (s) { // не дождались: в следующий раз спросить заново
+        delete asked[s];
+      });
+      opt.done(!!lost || lost_at >= since);
+    };
+    var full = function () {
+      return good >= opt.enough || tried >= opt.max;
+    };
+    var rank = function (s) {
+      return s.source == first ? 0 : SOURCES_EN.test(s.source) ? 3 : SOURCES_UA.test(s.source) && !ukrainian ? 2 : 1;
+    };
+    var small = function (s) { // по пометке источника: сначала те, где картинка нужная
+      return !s.height || s.height >= (opt.limit || 1080) ? 0 : s.height >= 720 ? 1 : 2;
+    };
+    var heavy = function (s) {
+      return SOURCES_HEAVY.test(s.source) ? 1 : 0;
+    };
+    var spare = function (s) { // без него уже есть из чего выбрать
+      return s.source != first && good + (opt.have || 0) >= PLENTY && (heavy(s) || SOURCES_EN.test(s.source));
+    };
+    var next = quiet(function () {
+      while (!job.off && running < 2 && !full()) {
+        // откуда смотрели в прошлый раз — оттуда и продолжить: сервер его ещё проверяет
+        if (!all && opt.enough == 1 && !opt.lost && !asked[first] && pending.indexOf(first) >= 0 && Date.now() - began < FIRST_WAIT) break;
+        var free = sources.filter(function (s) {
+          return !asked[s.source] && !spare(s) && !(opt.enough == 1 && s.source != first && SOURCES_KA.test(s.source));
+        }).sort(function (a, b) {
+          return rank(a) - rank(b) || small(a) - small(b) || heavy(a) - heavy(b) || (habits[b.source] || 0) - (habits[a.source] || 0) || a.order - b.order;
+        });
+        // пока сервер проверяет: недолго ждём тех, кто важнее, а последних не берём вовсе
+        if (!free.length || (!all && (rank(free[0]) > 1 || (rank(free[0]) == 1 && !head && Date.now() - began < 1500)))) break;
+        askOne(free[0]);
+      }
+      if (!running && (all || full())) end();
+    });
+    var askOne = function (src) {
+      var over = false;
+      var stop = 0;
+      var from = Date.now();
+      var close = quiet(function (v) {
+        if (over || job.off) return;
+        over = true;
+        clearTimeout(stop);
+        delete open[src.source];
+        running--;
+        if (!v && lost_at >= from) missed.push(src.source);
+        if (v) {
+          if (!opt.good || opt.good(v)) good++;
+          opt.told(v);
+          if (good >= opt.enough) return end();
+        }
+        next();
+      });
+      asked[src.source] = open[src.source] = true;
+      running++;
+      tried++;
+      stop = setTimeout(close, SOURCE_TIMEOUT);
+      var saved = (Lampa.Storage.cache('online_choice_' + src.source, 3000, {})[card.id] || {}).voice_name || '';
+      var voice = function (names, active) {
+        return opt.voice(names, active, saved);
+      };
+      walkSource(job, src.object, requestParams(src.url, src.object), ep, voice, function (found) {
+        var voices = found ? sourceVoices(src, found, ep, voice) : [];
+        var v = voices[0];
+        if (!v) return close(null);
+        voices.forEach(function (x) {
+          x.others = voices;
+          x.rank = rank(src);
+          x.by_hand = SOURCES_KA.test(src.source); // сам не включается
+        });
+        openVoice(job, v, ep, opt.limit, function (ok) {
+          close(ok ? v : null);
+        });
+      });
+    };
+    var take = function (online) {
+      sources = online.map(function (j, i) {
+        var source = (j.balanser || j.name.split(' ')[0]).toLowerCase();
+        return {
+          source: source,
+          name: j.name.split(/ [-~] /)[0].trim(),
+          height: parseInt((j.name.match(/ [-~] (\d{3,4})p/) || [])[1]) || 0,
+          url: j.url, order: typeof j.index == 'number' ? j.index : i, show: j.show !== false,
+          object: SOURCES_ANIME.test(source) ? strict : object
+        };
+      }).filter(function (s) {
+        return s.show && !SOURCES_SKIP.test(s.source);
+      });
+      next();
+    };
+    var life = quiet(function (memkey, seen) {
+      if (job.off) return;
+      var net = new Network();
+      net.timeout(5000);
+      var again = function (n) {
+        if (Date.now() - began > LIFE_TIMEOUT) {
+          all = true;
+          return next();
+        }
+        timer = setTimeout(function () {
+          life(memkey, n);
+        }, 700);
+      };
+      net.silent(
+        account(requestParams(Defined.localhost + 'lifeevents?memkey=' + memkey, object) + '&seen=' + seen),
+        quiet(function (json) {
+          if (job.off) return;
+          if (!json || json.accsdb || !json.online) {
+            all = true;
+            return next();
+          }
+          head = !!json.head;
+          pending = (json.pending || []).map(function (s) {
+            return String(s).toLowerCase();
+          });
+          if (json.ready && json.tasks) all = true;
+          take(json.online);
+          if (!all && !job.off) again(json.online.length);
+        }),
+        quiet(function () {
+          if (job.off) return;
+          lost_at = Date.now();
+          again(seen);
+        }),
+        false,
+        { headers: addHeaders() }
+      );
+    });
+    externalids(new Network(), movie, quiet(function () {
+      if (job.off) return;
+      askSource(job, requestParams(Defined.localhost + 'lite/events?life=true', object), function (json) {
+        if (typeof json == 'string') json = Lampa.Arrays.decodeJson(json, null);
+        if (!json) return end();
+        began = Date.now();
+        if (json.life) {
+          if (json.title) {
+            if (movie.name) movie.name = json.title;
+            if (movie.title) movie.title = json.title;
+          }
+          return life(json.memkey, 0);
+        }
+        all = true;
+        take(Lampa.Arrays.isArray(json) ? json : []);
+      });
+    }));
+    return {
+      stop: function () {
+        for (var s in open) missed.push(s);
+        missed.forEach(function (s) {
+          delete asked[s];
+        });
+        job.off = true;
+        clearTimeout(timer);
+      }
+    };
+  }
+
+  /** Видео включили: страница онлайна помнит источник, озвучку и серию так, будто его выбрали на ней. */
+  function watchedOnline(card, v, ep, chosen) {
+    var title = card.original_title || card.original_name || '';
+    var id = Lampa.Utils.hash(ep ? [ep.s, ep.s > 10 ? ':' : '', ep.e, title, v.voice].join('') : title + v.voice);
+    var viewed = Lampa.Storage.cache('online_view', 5000, []);
+    if (viewed.indexOf(id) == -1) {
+      viewed.push(id);
+      Lampa.Storage.set('online_view', viewed);
+    }
+    var name = 'online_choice_' + v.source;
+    var choices = Lampa.Storage.cache(name, 3000, {});
+    var choice = choices[card.id] || {};
+    Lampa.Arrays.extend(choice, { season: 0, voice: 0, voice_name: '', voice_id: 0, episodes_view: {}, movie_view: '' });
+    if (ep) {
+      choice.voice_name = v.voice;
+      choice.voice_url = v.url;
+      choice.episodes_view[ep.s] = ep.e;
+    } else choice.movie_view = id;
+    choices[card.id] = choice;
+    Lampa.Storage.set(name, choices);
+    var last = Lampa.Storage.cache('online_watched_last', 5000, {});
+    last[Lampa.Utils.hash(title)] = {
+      balanser: v.source, balanser_name: v.name, voice_id: 0, voice_name: v.voice.slice(0, 30),
+      season: ep ? ep.s : undefined, episode: ep ? ep.e : undefined
+    };
+    Lampa.Storage.set('online_watched_last', last);
+    var sources = Lampa.Storage.cache('online_last_balanser', 3000, {});
+    if (chosen && sources[card.id] !== v.source) addHabit(v.source);
+    sources[card.id] = v.source;
+    Lampa.Storage.set('online_last_balanser', sources);
+  }
+
+  function openOnline(v, ep, limit, done, exact) {
+    var job = { off: false };
+    var stop = setTimeout(function () {
+      end(false);
+    }, SOURCE_TIMEOUT);
+    var end = function (ok) {
+      if (job.off) return;
+      job.off = true;
+      clearTimeout(stop);
+      done(ok);
+    };
+    openVoice(job, v, ep, limit, end, exact);
+    return {
+      stop: function () {
+        job.off = true;
+        clearTimeout(stop);
+      }
+    };
+  }
+
+  /** Та же озвучка того же источника для другой серии; остальные его озвучки — с ней. */
+  function otherEpisode(v, was, ep) {
+    var list = v.others && v.others.indexOf(v) >= 0 ? v.others : [v];
+    var copies = list.map(function (x) {
+      var copy = {};
+      for (var k in x) copy[k] = x[k];
+      copy.stream = null;
+      copy.opened = 0;
+      if (was && was.s == ep.s) {
+        copy.item = (x.items || []).filter(function (y) {
+          return hasEpisode(y, ep);
+        })[0] || null;
+      } else {
+        copy.item = copy.items = null;
+        copy.url = ''; // ссылка озвучки — на прошлый сезон
+      }
+      return copy;
+    });
+    copies.forEach(function (x) {
+      x.others = copies;
+    });
+    return copies[list.indexOf(v)];
+  }
+
+  window.lampac_online = { find: findOnline, open: openOnline, episode: otherEpisode, watched: watchedOnline, levels: streamLevels, frame: frameHeight };
 
   function addSourceSearch(spiderName, spiderUri) {
     var network = new Lampa.Reguest();

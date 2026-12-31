@@ -81,7 +81,7 @@
   function local(card) {
     var key = core.cardKey(card);
     var r = key ? readAll()[key] : null;
-    return core.valid(r) ? r : null;
+    return core.valid(r) ? core.renumber(r, function (s) { return window.MxPairs.of(card, s); }, view) : null;
   }
 
   function keep(r, toServer) {
@@ -184,6 +184,7 @@
         changed = true;
       }
       if (changed) Lampa.Storage.set(name, all, true);
+      window.MxPairs.fresh();
     } catch (e) { /* the positions stay as they are */ }
     return changed;
   }
@@ -230,6 +231,28 @@
     if (!hash) hash = (src.match(/[?&]link=([0-9a-fA-F]{40})/) || [])[1] || '';
     if (id === undefined || id === null) id = (src.match(/[?&]index=(\d+)/) || [])[1];
     return { hash: hash, id: id };
+  }
+
+  /** Before a start: the files with several episodes get the catalogue's numbers and names. A link this device kept
+   *  («Продолжить») has the ones the release gives them. */
+  function onPlayerCreate(e) {
+    var data = e && e.data;
+    var card = data && (data.card || activeCard());
+    var r = card && card.id && core.isSerial(card) ? local(card) : null;
+    if (!r || streamIds(data).hash.toLowerCase() !== r.hash) return;
+    each([data].concat(data.playlist || []), function (x) {
+      if (!x || x.episode_to || x.episode_own) return;
+      var id = Number(streamIds(x).id);
+      each(r.files, function (f) {
+        // a file with one episode among those with two: its number is another one all the same
+        if (f.i !== id || (!f.t && f.e === Number(x.episode))) return;
+        x.episode_own = x.episode;
+        x.season = f.s;
+        x.episode = f.e;
+        if (f.t) x.episode_to = f.t;
+        x.title = ''; // the name of another episode: the player asks the catalogue
+      });
+    });
   }
 
   /** The next episode (or one from the list) starts: the record follows. */
@@ -323,6 +346,15 @@
     play.classList.remove('selector');
     play.classList.remove('focus');
     if (fresh) refocus(mine);
+  }
+
+  /** The buttons a page of this title will have, for its first screen drawn from the card (movixio-ui.js ghostTitle). */
+  function first(card) {
+    var r = local(card);
+    var t = targetOf(card);
+    var l = t ? core.label(t, r ? r.rt : '') : null;
+    var auto = window.mx_auto;
+    return { resume: l ? btnHtml(l) : '', other: !!l || !auto || typeof auto.on !== 'function' || auto.on() ? SOURCES_ICON : '' };
   }
 
   /** «Другие источники» next to «Смотреть», from the first moment of the page: Lampa's own window with the releases, the
@@ -443,6 +475,7 @@
     if (!card || !card.id) return false;
     // a second press while it opens
     if (going || Date.now() < busyUntil || playing() || (cover() && cover().on())) return true;
+    if (!want && goOnline(card, miss)) return true;
     var t = want || targetOf(card);
     if (!t && !miss) return false;
     var movie = {}; // a copy: the row's own card is what Lampa keeps in the bookmarks
@@ -467,12 +500,27 @@
     return true;
   }
 
+  /** Watched online the last time: auto-search knows the source and shows its window. Another device may have gone further,
+   *  so its place is asked for first; a release played there since then is gone on with as usual. */
+  function goOnline(card, miss) {
+    var auto = window.mx_auto;
+    if (!auto || !auto.resumes || !auto.resumes(card)) return false;
+    return auto.resume(card, function (next) {
+      if (Date.now() - (asked[core.cardKey(card)] || 0) < 30000) return next();
+      pull(card, next);
+      setTimeout(next, 700);
+    }, function () {
+      return go(card, null, miss);
+    });
+  }
+
   function launch(me, want, miss) {
     var card = me.card;
     var r = local(card);
     var t = want || targetOf(card);
     var res = window.lampac_resume;
     if (t) showCover(me, t);
+    if (t && r) window.MxPairs.expect(card, t.file, t.file.h, t.e); // one of the episodes in the file was pressed
     if (t && res && res.play(card, r ? { link: r.hash, index: t.file.i, files: r.files } : null, me.back)) {
       covered = false; // the player's from here on (gst.js says what the server does, the start takes it away)
       return;
@@ -512,7 +560,7 @@
     }
     busyUntil = Date.now() + 4000;
     var token = Date.now() + Math.random();
-    pick = { token: token, card: card.id, hash: r.hash, fileId: t.file.i, s: t.file.s, e: t.file.e, until: Date.now() + PICK_TTL };
+    pick = { token: token, card: card.id, movie: card, hash: r.hash, fileId: t.file.i, s: t.file.s, e: t.file.e, until: Date.now() + PICK_TTL };
     var link = r.link || core.magnet(r.hash);
     pendingRelease = { card: card.id, title: r.rt, link: link, at: Date.now() };
     var release = { title: r.rt || card.title || card.name || '', Title: r.rt || '', MagnetUri: /^magnet:/i.test(link) ? link : '', Link: /^magnet:/i.test(link) ? '' : link, poster: card.img || '' };
@@ -607,8 +655,10 @@
       if (observer) observer.disconnect();
       if (modal) modal.classList.remove('mxw-modal');
       if (pick && pick.token === token && !document.querySelector('.modal .torrent-files')) {
+        var p = pick;
         uncover();
         done();
+        instead(p, false);
       }
       return true;
     });
@@ -680,10 +730,19 @@
         if (open) Lampa.Noty.show(T('Нужной серии в раздаче нет — выберите в списке'));
         return;
       }
+      var p = pick;
       done();
       behind = true;
+      if (window.mx_auto && window.mx_auto.atOnce) window.mx_auto.atOnce(want);
       $(item).trigger('hover:enter');
+      instead(p, true);
     }), 0);
+  }
+
+  /** The release did not open, or its file is pressed and may give nothing: auto-search puts the next one in its place. */
+  function instead(p, pressed) {
+    var a = window.mx_auto;
+    if (a && a.instead) a.instead(p.movie, p.e ? { s: Number(p.s) || 1, e: Number(p.e) } : null, p.hash, pressed);
   }
 
   var behind = false; // the file list under the player was opened and pressed by us: nobody saw it
@@ -750,13 +809,9 @@
   function episode(card, s, e) {
     var r = card && card.id ? local(card) : null;
     if (!r || !core.valid(r)) return false;
-    var file = null;
-    for (var k = 0; k < r.files.length; k++) {
-      var f = r.files[k];
-      if (f.e === e && (f.s || 1) === s) file = f;
-    }
+    var file = core.fileOf(r, s, e);
     if (!file) return false;
-    return go(card, { file: file, mode: 'start', left: 0 });
+    return go(card, { file: file, mode: 'start', left: 0, e: e });
   }
 
   function onPlayerDestroy() {
@@ -775,21 +830,69 @@
     return false;
   }
 
+  // ------------------------------------------------------------------ the app was taken from memory
+
+  var NOW = 'mx_play_now'; // the title in the player: a phone takes a sleeping app from memory, with the player open
+
+  function nowPlaying(data) {
+    var card = (data && data.card) || activeCard();
+    var r = card && card.id ? local(card) : null;
+    // only what «Продолжить» can go on with
+    if (!card || !card.id || !data || !(data.mx_online || (r && String(streamIds(data).hash).toLowerCase() === r.hash))) return nowClosed();
+    var c = {};
+    for (var k in card) if (card[k] !== null && typeof card[k] !== 'object') c[k] = card[k];
+    try {
+      localStorage.setItem(NOW, JSON.stringify(c));
+    } catch (e) { /* full: it opens on its first screen, as before */ }
+  }
+
+  function nowClosed() {
+    try {
+      localStorage.removeItem(NOW);
+    } catch (e) { /* no storage */ }
+  }
+
+  /** The app says that the system had closed it with the player open (window.MovixioVideo.revived): the same file goes on
+   *  from the same second, as with «Продолжить». */
+  function revive() {
+    var app = window.MovixioVideo;
+    var card = null;
+    try {
+      card = app && typeof app.revived === 'function' && app.revived() ? JSON.parse(localStorage.getItem(NOW) || 'null') : null;
+    } catch (e) { /* no record */ }
+    nowClosed();
+    if (!card || !card.id) return;
+    // Lampa's first page closes the player when it has loaded: past it (10 s at most)
+    var since = Date.now();
+    (function check() {
+      var page = document.querySelector('.activity--active');
+      if ((!page || page.classList.contains('activity--load')) && Date.now() - since < 10000) return setTimeout(check, 100);
+      setTimeout(function () {
+        go(card);
+      }, 200);
+    })();
+  }
+
   function init() {
+    window.MxPairs.init();
     window.lampac_resume_auto = resumeAuto;
     Lampa.Listener.follow('torrent', safe(onTorrent));
     Lampa.Listener.follow('torrent_file', safe(onFile));
     Lampa.Listener.follow('torrent_file', safe(onFileList));
     Lampa.Listener.follow('full', safe(onFull));
     if (Lampa.Player && Lampa.Player.listener) {
+      Lampa.Player.listener.follow('create', safe(onPlayerCreate));
       Lampa.Player.listener.follow('start', safe(onPlayerStart));
       Lampa.Player.listener.follow('destroy', safe(onPlayerDestroy));
       Lampa.Player.listener.follow('close', safe(onPlayerClose));
       window.addEventListener('mx-opening-cancel', safe(onOpeningCancel));
+      Lampa.Player.listener.follow('start', safe(nowPlaying));
+      Lampa.Player.listener.follow('destroy', safe(nowClosed));
+      safe(revive)();
     }
   }
 
-  window.mx_watch = { get: local, forget: forget, start: go, go: go, target: targetOf, episode: episode, render: render, pull: pull, keep: keep, mark: mark };
+  window.mx_watch = { get: local, forget: forget, start: go, go: go, target: targetOf, episode: episode, first: first, render: render, pull: pull, keep: keep, mark: mark };
 
   if (window.appready) safe(init)();
   else {

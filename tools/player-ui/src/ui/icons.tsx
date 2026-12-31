@@ -49,6 +49,86 @@ export function Run({ forward }: { forward: boolean }) {
 }
 export const Forward10 = () => <Jump forward />;
 
+// ---- a touch screen: the same signs, heavier (styles.css also thickens every stroked one of the phone's rows)
+
+/** The ring of a ten-second jump; its number is the button's own (App.tsx JumpBtn): it comes and goes by itself. */
+export const Ring = ({ forward }: { forward: boolean }) => (
+  <Svg>
+    <g transform={forward ? undefined : 'matrix(-1 0 0 1 24 0)'}>
+      <path d="M10.6 4.5a8.4 8.4 0 1 0 8.2 3" {...stroke} strokeWidth={2.7} />
+      <path d="M11.4 1.9v5.2l4.4-2.6z" fill="currentColor" stroke="currentColor" strokeWidth={1.7} strokeLinejoin="round" />
+    </g>
+  </Svg>
+);
+
+export const PauseBold = () => (
+  <Svg>
+    <rect x="4.8" y="4" width="5.4" height="16" rx="1.5" fill="currentColor" />
+    <rect x="13.8" y="4" width="5.4" height="16" rx="1.5" fill="currentColor" />
+  </Svg>
+);
+
+export const PlayBold = () => (
+  <Svg><path d="M6.2 4.5c0-1.4 1.5-2.2 2.7-1.5l11.4 7.4c1.1.7 1.1 2.4 0 3.1L8.9 21c-1.2.7-2.7-.1-2.7-1.5v-15z" fill="currentColor" /></Svg>
+);
+
+/** A line of text cut out of a solid sign. */
+const cut = (x: number, y: number, w: number) => `M${x + 1} ${y}h${w - 2}a1 1 0 0 1 0 2h${2 - w}a1 1 0 0 1 0-2z`;
+
+export const AudioSubsBold = () => (
+  <Svg>
+    <path
+      fill="currentColor"
+      fillRule="evenodd"
+      d={'M6.4 3h11.2a4 4 0 0 1 4 4v7.6a4 4 0 0 1-4 4h-4.9l-4.1 3.1c-.9.6-2 0-2-1v-2.1h-.2a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4z'
+        + cut(6.3, 7.9, 4.2) + cut(12.4, 7.9, 5.3) + cut(6.3, 11.9, 6.6) + cut(14.8, 11.9, 2.9)}
+    />
+  </Svg>
+);
+
+export const EpisodesBold = () => (
+  <Svg>
+    <path
+      fill="currentColor"
+      fillRule="evenodd"
+      d="M5.2 3h9.6a3 3 0 0 1 3 3v5.8a3 3 0 0 1-3 3H5.2a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM8.5 6.7v4.4c0 .5.5.8.9.5l3.4-2.2c.4-.3.4-.8 0-1L9.4 6.2c-.4-.3-.9 0-.9.5z"
+    />
+    <path d="M21.2 8.2v6.4a4 4 0 0 1-4 4H7.4" {...stroke} strokeWidth={2.4} />
+  </Svg>
+);
+
+/** The whole frame or a filled screen: chevrons apart = fill it, together = back. */
+export const FitBold = ({ filled }: { filled: boolean }) => (
+  <Svg>
+    <rect x="2.8" y="4.6" width="18.4" height="14.8" rx="3" {...stroke} strokeWidth={2.4} />
+    <path d={filled ? 'm8.9 8 3.1 2.4L15.1 8M8.9 16l3.1-2.4 3.1 2.4' : 'M8.9 10.4 12 8l3.1 2.4M8.9 13.6 12 16l3.1-2.4'} {...stroke} strokeWidth={2.2} />
+  </Svg>
+);
+
+export const PipBold = () => (
+  <Svg>
+    <rect x="2.8" y="4.6" width="18.4" height="14.8" rx="3" {...stroke} strokeWidth={2.4} />
+    <rect x="11.2" y="11" width="6.8" height="5.2" rx="1.3" fill="currentColor" />
+  </Svg>
+);
+
+/** Two rings as in Together below, what they share is solid: the play mark would be a dot at this weight. */
+export const TogetherBold = () => (
+  <Svg className="lpx-ico--together">
+    <circle className="lpx-tg-a" cx="8.4" cy="12" r="6.6" {...stroke} strokeWidth={2.4} />
+    <circle className="lpx-tg-b" cx="15.6" cy="12" r="6.6" {...stroke} strokeWidth={2.4} />
+    <path d="M12 7.2a6.6 6.6 0 0 1 0 9.6 6.6 6.6 0 0 1 0-9.6z" fill="currentColor" />
+  </Svg>
+);
+
+export const MoreBold = () => (
+  <Svg>
+    <circle cx="4.9" cy="12" r="2.2" fill="currentColor" />
+    <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+    <circle cx="19.1" cy="12" r="2.2" fill="currentColor" />
+  </Svg>
+);
+
 export function Volume({ level, muted }: { level: number; muted: boolean }) {
   const off = muted || level === 0;
   return (
@@ -158,18 +238,6 @@ export const Size = () => (
   <Svg>
     <rect x="3" y="5" width="18" height="14" rx="2.6" {...stroke} strokeWidth={1.8} />
     <path d="M7 12.5V9.4h3.1M17 11.5v3.1h-3.1" {...stroke} strokeWidth={1.8} />
-  </Svg>
-);
-
-/** Phone toggle: arrows apart = fill the screen, arrows together = back to the whole frame. */
-export const Fit = ({ filled }: { filled: boolean }) => (
-  <Svg>
-    <rect x="3" y="5" width="18" height="14" rx="2.6" {...stroke} strokeWidth={1.8} />
-    {filled ? (
-      <path d="M12 7.8v3m-2 -1.9 2 2 2-2M12 16.2v-3m-2 1.9 2-2 2 2" {...stroke} strokeWidth={1.7} />
-    ) : (
-      <path d="M12 8.2v7.6M10 10.1l2-2 2 2M10 13.9l2 2 2-2" {...stroke} strokeWidth={1.7} />
-    )}
   </Svg>
 );
 

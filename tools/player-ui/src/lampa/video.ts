@@ -5,6 +5,8 @@
 // AC3/E-AC3/DTS/TrueHD sound, every track of an MKV) and gives the small window (picture-in-picture).
 
 import { intl, T } from '../i18n';
+import { partOf, type Light, type Part } from './bars';
+import { voiceAt } from './voice';
 
 declare const Lampa: any;
 
@@ -22,10 +24,19 @@ interface Api {
   rate(id: number, r: number): void;
   volume(id: number, v: number): void;
   fit(id: number, mode: string): void;
+  /** how bright the rows and columns of the picture on the screen are: a 'peek' event (bars.ts) */
+  peek?(id: number): void;
+  /** the share of the frame that is picture, the rest being bars of the file */
+  part?(id: number, w: number, h: number, smooth: boolean): void;
   audio(id: number, g: number, i: number): void;
   text(id: number, g: number, i: number): void;
   close(id: number): void;
   pip(): boolean;
+  /** another link of what plays, loaded beside it; open() with take: its id puts it in the place of what plays (1.0.8 on) */
+  spare?(json: string): void;
+  unspare?(id: number): void;
+  /** what plays, for the lock screen's card (1.0.6 on) */
+  about?(json: string): void;
 }
 
 export interface Caps {
@@ -37,6 +48,8 @@ export interface Caps {
   pip: boolean;
   /** the app plays its own downloads (/__mx/file/...) too: MKV, every sound (1.0.5 on) */
   local?: boolean;
+  /** the app keeps the next episode ready beside the playing one (1.0.8 / 1.0.9 on) */
+  next?: boolean;
 }
 
 /** Status the app sends: position, length, buffered end (seconds), paused, live, picture size. */
@@ -75,8 +88,12 @@ function engineOn(): boolean {
  */
 const failed: Record<string, 'now' | 'never'> = {};
 
-/** ExoPlayer's 2000…2999: the data did not come, or came broken; the file itself may be fine. */
-const badData = (code: number) => code >= 2000 && code < 3000;
+/** A torrent's file: its bytes come from people, so what can't be read may be the piece that came, not the file. */
+const torrent = (s: string) => /\/ts\/|[?&]link=[0-9a-f]{40}/i.test(s);
+
+/** ExoPlayer's 2000…2999: the data did not come, or came broken; the file itself may be fine. 3000…3999: what came is
+ *  no video it knows; of a torrent that says as little about the file. */
+const badData = (code: number, src: string) => code >= 2000 && code < (torrent(src) ? 4000 : 3000);
 
 /** The app plays this link (not the browser). */
 export function handles(src: unknown, data?: any): boolean {
@@ -193,6 +210,9 @@ function make(): any {
   let startAt = -1;
   /** the app has been asked for this link a second time */
   let again = false;
+  /** a video that was ready beside the old one: Lampa's own load() of it, and its play() of a paused one, are over already */
+  let given = '';
+  let hush = false;
   let commandAt = 0;
   let progressAt = 0;
   let audio: any[] = [];
@@ -282,10 +302,18 @@ function make(): any {
 
   el.load = () => {
     if (!src) return;
+    if (given && given === src) { given = ''; return; }
+    begin(++seq, startAt > 0 ? startAt : 0);
+    a.open(JSON.stringify({ ...asked(src), id, fit, part: partOf(src), start: Math.max(0, startAt), volume: muted ? 0 : vol, rate, play: !paused }));
+    startAt = -1;
+    fire('loadstart');
+  };
+
+  function begin(n: number, from: number) {
     if (current && current !== el && current.__mxClose) current.__mxClose();
     current = el;
-    id = ++seq;
-    t = startAt > 0 ? startAt : 0;
+    id = n;
+    t = from;
     at = 0;
     dur = NaN;
     buf = 0;
@@ -301,23 +329,32 @@ function make(): any {
     text = [];
     keys = '';
     setNativeClass(true);
-    let lang = 'ru';
-    try { lang = String(Lampa.Storage.get('language', 'ru') || 'ru'); } catch (e) { /* default */ }
-    // what the browser would send (the page as Referer), and a source's own headers, as the app gives an outside player
-    let headers: any = null;
-    try {
-      const d = Lampa.Player.playdata();
-      if (d && d.headers && typeof d.headers === 'object') headers = d.headers;
-    } catch (e) { /* no play data */ }
-    a.open(JSON.stringify({
-      id, url: src, fit, lang, start: Math.max(0, startAt), volume: muted ? 0 : vol, rate, play: !paused,
-      ref: location.origin + '/', headers,
-    }));
-    startAt = -1;
-    fire('loadstart');
+  }
+
+  /** The app has it ready beside the old one: it takes that one's place, playing (or paused) as that one was. */
+  el.__mxTake = (n: number, url: string, data: any, was: Kept) => {
+    src = given = url;
+    vol = was.volume;
+    muted = was.muted;
+    rate = was.rate;
+    paused = hush = was.paused;
+    begin(n, Number(data && data.t) || 0);
+    a.open(JSON.stringify({ ...asked(src), id, take: id, fit, part: partOf(src, Number(data && data.w), Number(data && data.h)), start: t, volume: muted ? 0 : vol, rate, play: !paused }));
+    status(data);
+    loaded = true;
+    ready = 4;
+  };
+
+  /** Lampa has bound itself to it: the video tells what it is, as one that has just loaded. */
+  el.__mxTold = (data: any) => {
+    el.__mx('ready', data);
+    el.__mx('canplay');
+    if (!paused) el.__mx('playing');
+    if (hush) setTimeout(() => { hush = false; }, 300); // Lampa's load() and play() come 100 ms after its url()
   };
 
   el.play = () => {
+    if (hush) return new Promise(() => { /* never: it stays paused */ });
     commandAt = now();
     if (ended) { ended = false; seek(0); }
     if (paused) {
@@ -344,6 +381,10 @@ function make(): any {
     fit = String(type || 'default');
     if (ok()) a.fit(id, fit);
   };
+
+  let looked: ((l: Light) => void) | null = null;
+  el.__mxPart = (p: Part, smooth: boolean) => { if (ok() && a.part) a.part(id, p.w, p.h, smooth); };
+  el.__mxPeek = (done: (l: Light) => void) => { looked = done; if (ok() && a.peek) a.peek(id); };
 
   el.speed = (r: number) => setRate(Number(r) || 1);
   el.resize = () => { /* the app sizes the picture itself */ };
@@ -434,16 +475,25 @@ function make(): any {
   function setTracks(l: TrackList | undefined) {
     if (!l) return false;
     hdr = l.hdr || '';
-    const k = l.audio.map((x) => 'a' + x.g + ':' + x.i).concat(l.text.map((x) => 't' + x.g + ':' + x.i)).join(',');
-    if (k === keys) {
+    const name = (x: TrackInfo) => x.g + ':' + x.i + ':' + x.lang + ':' + x.label;
+    const k = 'a' + l.audio.map(name).join() + 't' + l.text.map(name).join();
+    const same = k === keys;
+    if (same) {
       l.audio.forEach((x, n) => { if (audio[n]) audio[n].__mx = x; });
       l.text.forEach((x, n) => { if (text[n]) text[n].__mx = x; });
-      return false;
+    } else {
+      keys = k;
+      audio = l.audio.map(audioTrack);
+      text = l.text.map(textTrack);
     }
-    keys = k;
-    audio = l.audio.map(audioTrack);
-    text = l.text.map(textTrack);
-    return true;
+    // before the first sound: the voice chosen for this title, not the one the file starts with. Every list until then:
+    // when the episode changes, the app's first word may still be the last one's tracks
+    if (!same || !loaded) {
+      const n = voiceAt(l.audio.map((x) => ({ lang: x.lang, title: x.label })), l.audio.findIndex((x) => x.on));
+      if (audio[n] && !audio[n].enabled && l.audio[n].ok) audio[n].enabled = true;
+      audio.forEach((x) => { x.selected = !!x.__mx.on; });
+    }
+    return !same;
   }
 
   // ---------------------------------------------------------------- the app's events
@@ -546,6 +596,11 @@ function make(): any {
           } catch (e) { /* no listener */ }
         }
         break;
+      case 'peek': {
+        const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+        if (looked && data && data.rows) looked({ rows: bytes(data.rows), cols: bytes(data.cols) });
+        break;
+      }
       case 'cues':
         if (!el.customSubs) showCue(String((data && data.text) || ''));
         break;
@@ -553,7 +608,7 @@ function make(): any {
         const code = Number(data && data.code) || 0;
         const before = !(data && data.ready) && !loaded;
         try { console.log('Player', 'native error', code, data && data.name, data && data.message); } catch (e) { /* no console */ }
-        if (before && src && badData(code) && !again) {
+        if (before && src && badData(code, src) && !again) {
           // a torrent's server can give a wrong piece once: the same file opens a moment later. The browser is no
           // match for the app here (no AC3 or DTS, one track of an MKV), so the app is asked again first
           again = true;
@@ -566,8 +621,8 @@ function make(): any {
           return;
         }
         if (before && src && !failed[src]) {
-          failed[src] = badData(code) ? 'now' : 'never';
           const url = src;
+          const why = badData(code, url) ? 'now' : 'never';
           el.__mxClose();
           const browser = () => {
             try {
@@ -575,12 +630,23 @@ function make(): any {
               Lampa.PlayerVideo.url(url);
             } catch (e) { /* player gone */ }
           };
-          setTimeout(() => {
-            // an MKV: the server turns its sound into one the browser knows, with every track in the menu (gst.js)
-            let taken = false;
-            try { taken = !!(W.lampac_gst && W.lampac_gst.rescue && W.lampac_gst.rescue(Lampa.Player.playdata(), browser)); } catch (e) { /* no server stream */ }
-            if (!taken) browser();
-          }, 0);
+          const other = () => {
+            failed[url] = why;
+            setTimeout(() => {
+              // an MKV: the server turns its sound into one the browser knows, with every track in the menu (gst.js)
+              let taken = false;
+              try { taken = !!(W.lampac_gst && W.lampac_gst.rescue && W.lampac_gst.rescue(Lampa.Player.playdata(), browser)); } catch (e) { /* no server stream */ }
+              if (!taken) browser();
+            }, 0);
+          };
+          // a torrent: auto-search brings the release back or takes the next one, in this open player. The browser
+          // could only show what the app can't, and it can less: it is for when no other release is found
+          try {
+            if (torrent(url) && W.mx_auto && W.mx_auto.rescue && W.mx_auto.rescue({
+              at: t > 0 ? t : 0, cold: true, data: Lampa.Player.playdata(), broken: why === 'now' && code >= 3000, unplayable: why === 'never', giveup: other,
+            })) return;
+          } catch (e) { /* no auto-search */ }
+          other();
           return;
         }
         // as a <video> reports it: 2 network, 3 decoding, 4 format not supported
@@ -597,10 +663,104 @@ function make(): any {
   return el;
 }
 
+/** What the app is told of a link, whoever opens it. */
+function asked(url: string, own?: any) {
+  let lang = 'ru';
+  try { lang = String(Lampa.Storage.get('language', 'ru') || 'ru'); } catch (e) { /* default */ }
+  // what the browser would send (the page as Referer), and a source's own headers, as the app gives an outside player
+  let headers: any = own || null;
+  try {
+    const d = Lampa.Player.playdata();
+    if (!headers && d && d.headers && typeof d.headers === 'object') headers = d.headers;
+  } catch (e) { /* no play data */ }
+  return { url, lang, ref: location.origin + '/', headers };
+}
+
+// ------------------------------------------------------------------ another link beside what plays (handover.ts)
+
+export interface Kept { volume: number; muted: boolean; rate: number; paused: boolean }
+
+export interface Spare {
+  /** Nobody needs it any more. */
+  stop(): void;
+  /** The element Lampa has just made for this link gets the ready video. */
+  take(el: any, was: Kept): void;
+  /** And tells Lampa what it is. */
+  told(el: any): void;
+}
+
+let beside: { id: number; hear(state: string, data: any): void } | null = null;
+
+/** The app's own video that plays now, when the app can load another beside it. */
+export function nativeKept(): any {
+  const a = api();
+  const v = current;
+  if (!a || !a.spare || !v || !v.__mxId()) return null;
+  try { if (Lampa.PlayerVideo.video() !== v) return null; } catch (e) { return null; }
+  return v.readyState >= 2 && !v.error && !v.ended ? v : null;
+}
+
+/** The app can keep the next episode ready, at a second of its own (Movixio Плеер 1.0.8, Movixio 1.0.9 on). */
+export function nativeAhead(): boolean {
+  const c = nativeCaps();
+  return !!(c && c.next);
+}
+
+/** next: not another link of what plays but the next episode: the second it begins at, how much of it to keep, s. */
+export function nativeSpare(url: string, headers: any, answer: (r: 'ready' | 'no' | 'bad' | 'gone') => void, next?: { at: number; store: number }): Spare {
+  const a = api()!;
+  const id = ++seq;
+  let data: any = null;
+  const me = beside = {
+    id,
+    hear(state: string, d: any) {
+      if (state === 'tracks') {
+        // the voice chosen for this title, before anything is heard of it
+        const l: TrackInfo[] = (d && d.audio) || [];
+        const n = voiceAt(l.map((x) => ({ lang: x.lang, title: x.label })), l.findIndex((x) => x.on));
+        if (l[n] && !l[n].on && l[n].ok) a.audio(id, l[n].g, l[n].i);
+        return;
+      }
+      data = d;
+      if (state !== 'ready') { if (beside === me) beside = null; }
+      answer(state as any);
+    },
+  };
+  a.spare!(JSON.stringify({ ...asked(url, headers), id, ...(next ? { next: true, at: Math.max(0, next.at), store: next.store } : {}) }));
+  const off = () => { if (beside === me) beside = null; };
+  return {
+    stop() { off(); a.unspare!(id); },
+    take(el, was) { off(); el.__mxTake(id, url, data, was); },
+    told(el) { el.__mxTold(data); },
+  };
+}
+
+let said = '';
+/** What plays, for the phone's lock screen (the app plays on with the screen off): told again only when it changes. */
+export function nativeAbout(s: { open: boolean; title: string; info: string; name: string; poster: string; canNext: boolean }) {
+  const a = api();
+  if (!s.open) said = ''; // the app forgets it with the player
+  if (!a || !a.about || !s.open) return;
+  let art = s.poster;
+  try { if (art) art = new URL(art, location.href).href; } catch (e) { art = ''; }
+  const json = JSON.stringify({ title: s.title, sub: [s.info, s.name].filter(Boolean).join(' · '), art, next: s.canNext });
+  if (json === said) return;
+  said = json;
+  try { a.about(json); } catch (e) { /* an older app */ }
+}
+
+/** Buttons of the lock screen's card that are the page's to answer. */
+let onCommand: (name: string) => void = () => { /* no player UI yet */ };
+export function onNativeCommand(f: (name: string) => void) { onCommand = f; }
+
 /** The app's events: window.__mxv(id, type, data). */
 function receive(id: number, type: string, data: any) {
   if (type === 'pip') {
     document.documentElement.classList.toggle('mx-pip', !!(data && data.on));
+    return;
+  }
+  if (type === 'spare') {
+    if (beside && beside.id === id) beside.hear(String(data && data.state), data);
     return;
   }
   const v = current;
@@ -608,7 +768,21 @@ function receive(id: number, type: string, data: any) {
   // events of a video already let go are dropped
   try { if (Lampa.PlayerVideo.video() !== v) return; } catch (e) { return; }
   if (v.__mxId() !== id) return;
+  if (type === 'cmd') { onCommand(String((data && data.name) || '')); return; }
   v.__mx(type, data);
+}
+
+/** The app sizes its own picture: what of the frame is picture. false: a video of the browser. */
+export function nativePart(v: any, p: Part, smooth: boolean): boolean {
+  if (!v || !v.__mxPart) return false;
+  v.__mxPart(p, smooth);
+  return true;
+}
+
+export function nativePeek(v: any, done: (l: Light) => void): boolean {
+  if (!v || !v.__mxPeek) return false;
+  v.__mxPeek(done);
+  return true;
 }
 
 /** The small window: the app's own for both engines (the WebView has none). */

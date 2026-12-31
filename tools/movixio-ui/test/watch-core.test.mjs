@@ -229,3 +229,64 @@ test('nextEpisode: the last episode finished → nothing left (null)', () => {
   const v = { '2x4': { percent: 99, updated: 9 } };
   assert.equal(core.nextEpisode(SEASONS, byEp(v)), null);
 });
+
+// several episodes in a file: «Star vs. the Forces of Evil», season 3 by TMDB (38 stories), the release has 21 files
+const RUNS = Array.from({ length: 38 }, (_, k) => ([7, 24, 37, 38].includes(k + 1) ? 22 : 11));
+const none = (n) => ({ hash: 'h' + n, percent: 0, time: 0, duration: 0, updated: 0 });
+const seenFiles = (n) => (n <= 18 ? { hash: 'h' + n, percent: 97, time: 1290, duration: 1330, updated: 100 + n }
+  : n === 19 ? { hash: 'h19', percent: 13, time: 173, duration: 1330, updated: 200 } : none(n));
+const partsOf = (seen) => {
+  const p = core.pairs(RUNS, seen);
+  return p && RUNS.map((_, k) => core.partView(RUNS, p, k + 1, seen));
+};
+
+test('files with two episodes: the layout of the season', () => {
+  const files = core.layout(RUNS, 22.2);
+  assert.equal(files.length, 21);
+  assert.deepEqual([files[3], files[10], files[17], files[20]], [[7, 7], [20, 21], [33, 34], [38, 38]]);
+  assert.equal(core.layout(RUNS, 11), null);
+  assert.equal(core.layout(Array(12).fill(24), 48), null); // long episodes: a file is one
+});
+
+test('files with two episodes: 18 files watched and the 19th begun are episodes 1–34 and a part of 35', () => {
+  const v = partsOf(seenFiles);
+  assert.deepEqual(v.map((x) => x.percent), [...Array(34).fill(97), 26, 0, 0, 0]);
+  assert.equal(v[19].hash, 'h11'); // a mark set by hand goes to the file
+  assert.deepEqual(v[19].whole, { time: 1290, duration: 1330, percent: 97 });
+  assert.deepEqual(core.nextEpisode([{ s: 3, count: 38 }], (s, e) => v[e - 1]), { s: 3, e: 35, mode: 'continue' });
+});
+
+test('files with two episodes: past the middle the first is watched and the second goes on', () => {
+  const v = partsOf((n) => (n === 11 ? { hash: 'h11', percent: 75, time: 1000, duration: 1330, updated: 5 } : none(n)));
+  assert.equal(v[19].percent, 100);
+  assert.equal(v[20].percent, 50);
+  assert.deepEqual(core.nextEpisode([{ s: 3, count: 38 }], (s, e) => v[e - 1]), { s: 3, e: 21, mode: 'continue' });
+});
+
+test('files with two episodes: a release of single ones leaves everything as it is', () => {
+  const single = (n) => (n <= 5 ? { hash: 'h' + n, percent: 97, time: 640, duration: 660, updated: n } : none(n));
+  assert.equal(core.pairs(RUNS, single), null);
+  assert.equal(core.pairs(RUNS, (n) => (n === 7 ? { percent: 97, time: 1280, duration: 1320, updated: 1 } : none(n))), null); // a long story by itself says nothing
+  // one watched on its own after the files: the later of the two counts
+  const v = partsOf((n) => (n === 36 ? { hash: 'h36', percent: 100, time: 0, duration: 0, updated: 300 } : seenFiles(n)));
+  assert.equal(v[35].percent, 100);
+  assert.equal(v[34].percent, 26);
+});
+
+test('files with two episodes: where in the file an episode is', () => {
+  assert.deepEqual(core.share(RUNS, [20, 21], 21, 1330), { from: 665, to: 1330 });
+  assert.deepEqual(core.share(RUNS, [20, 21], 20, 1330), { from: 0, to: 665 });
+});
+
+test('files with two episodes: an old record gets the catalogue numbers, a new one keeps them', () => {
+  const files = Array.from({ length: 21 }, (_, k) => ({ i: k + 1, s: 3, e: k + 1, h: 'h' + (k + 1) }));
+  const r = { v: 1, u: 1, card: { id: 61923, type: 'tv' }, hash: 'a'.repeat(40), link: '', rt: '', i: 19, files };
+  const known = (s) => (s === 3 ? { runs: RUNS, p: core.pairs(RUNS, seenFiles) } : null);
+  const view = (h) => seenFiles(+h.slice(1));
+  const now = core.renumber(r, known, view);
+  assert.deepEqual(now.files[10], { i: 11, s: 3, e: 20, h: 'h11', t: 21 });
+  assert.deepEqual(core.renumber(now, known, view), now);
+  assert.equal(core.episodeText(now.files[18]), '3 сезон, 35–36 серии');
+  assert.equal(core.fileOf(now, 3, 36).i, 19);
+  assert.deepEqual(core.renumber({ ...r, i: 20 }, known, () => ({ percent: 10, time: 60, duration: 660 })).files[10], files[10]); // a release of single episodes
+});

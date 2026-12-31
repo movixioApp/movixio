@@ -11,9 +11,12 @@
 //   /test/log                       what the engine was asked and did
 //   /test/video.js                  e2e/video.js (the test video maker the browser test runs in the page)
 //   /test/player-ui.js              tools/player-ui/dist/player-ui.js (`npm run build` there first)
+//   /test/gst.js                    Modules/GStreamer/plugins/gst.js
+//   /test/online.js                 Online/plugin.js, without the server's remote-client helper
+//   /test/movixio-ui.js             tools/movixio-ui/dist (`node build.mjs` there first), its other files under /test/movixio-ui/
 //   /test/config                    { shots, only }: the folder the browser test keeps its screenshots in, from the
-//                                   AUTOSEARCH_SHOTS environment variable ("" = none); AUTOSEARCH_ONLY=voices or
-//                                   again (18, 19) runs that part alone
+//                                   AUTOSEARCH_SHOTS environment variable ("" = none); AUTOSEARCH_ONLY=voices,
+//                                   main (up to 17), again (18, 19), silent (20-23), online (O), better (Q) or pairs (P) runs that part alone
 using AutoSearch.Engine;
 using System;
 using System.Collections.Concurrent;
@@ -37,6 +40,8 @@ static class Serve
         public string Color;
         public List<TFile> Files = new();
         public Media Media;
+        public int[] Seconds;        // its files' lengths, when they are not all the same
+        public int MetaMs;           // its files come this much later than the others'
     }
 
     sealed class World
@@ -91,6 +96,14 @@ static class Serve
         string path = ctx.Request.Url.AbsolutePath;
         try
         {
+            if (path.StartsWith("/test/movixio-ui"))
+            {
+                string dist = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(plugin), "..", "..", "tools", "movixio-ui", "dist"));
+                string file = Path.GetFullPath(Path.Combine(dist, path["/test/".Length..]));
+                bool there = file.StartsWith(dist + Path.DirectorySeparatorChar) && File.Exists(file);
+                Send(ctx, there ? 200 : 404, there ? File.ReadAllText(file) : "", (file.EndsWith(".css") ? "text/css" : "application/javascript") + "; charset=utf-8");
+                return;
+            }
             switch (path)
             {
                 case "/autosearch.js":
@@ -99,6 +112,14 @@ static class Serve
                 case "/timecode.js":
                     string timecode = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(plugin), "..", "Sync", "TimeCode", "plugin.js"));
                     Send(ctx, 200, File.ReadAllText(timecode).Replace("{localhost}", baseUrl).Replace("{token}", ""), "application/javascript; charset=utf-8");
+                    return;
+                case "/test/gst.js":
+                    string gst = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(plugin), "..", "GStreamer", "plugins", "gst.js"));
+                    Send(ctx, 200, File.ReadAllText(gst).Replace("{localhost}", baseUrl).Replace("{token}", ""), "application/javascript; charset=utf-8");
+                    return;
+                case "/test/online.js":
+                    string online = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(plugin), "..", "..", "Online", "plugin.js"));
+                    Send(ctx, 200, File.ReadAllText(online).Replace("{rch_websoket}", "var hostkey = ''; function rchRun() {}").Replace("{localhost}", baseUrl).Replace("{token}", ""), "application/javascript; charset=utf-8");
                     return;
                 case "/test/reset":
                     Reset(Int(q["search_ms"], 1500), Int(q["meta_ms"], 1200));
@@ -141,9 +162,9 @@ static class Serve
             {
                 case "/autosearch/prepare":
                 {
-                    w.Log.Enqueue($"prepare id={q["id"]} type={q["type"]} s={q["s"]} e={q["e"]} tier={q["tier"]} voice={q["voice"]} studio={q["studio"]} like={q["like"]} ladder={q["ladder"]} voices={q["voices"]}");
+                    w.Log.Enqueue($"prepare id={q["id"]} type={q["type"]} s={q["s"]} e={q["e"]} tier={q["tier"]} eps={q["eps"]} voice={q["voice"]} studio={q["studio"]} like={q["like"]} ladder={q["ladder"]} voices={q["voices"]}");
                     var want = Requests.Want(q["id"], q["type"], q["title"], q["original_title"], Int(q["year"]), Int(q["s"]), Int(q["e"]),
-                        Int(q["runtime"]), q["lang"], q["voice"], q["tier"], q["studio"], q["like"], out string error);
+                        Int(q["runtime"]), q["eps"], q["lang"], q["voice"], q["tier"], q["studio"], q["like"], out string error);
                     if (want == null)
                     {
                         Send(ctx, 200, Requests.Write(new { state = "error", step = error }));
@@ -245,6 +266,15 @@ static class Serve
             return it;
         }
 
+        static Item Minute(Item it, int metaMs)
+        {
+            it.Media.Duration = 75;
+            it.MetaMs = metaMs;
+            it.Files[1].Size = 1024 * 1024;
+            it.Files[0].Size = it.R.Size - it.Files[1].Size;
+            return it;
+        }
+
         static Item Pack(string card, int season, int n, string title, double gb, int seeds, string label, string color, string stem, int eps, int w, int h, string codec, string hdr = "")
         {
             string hash = Hash(n);
@@ -271,6 +301,15 @@ static class Serve
             return it;
         }
 
+        static Item Doubled(int n, int files, int seconds, string label, string color, double gb, int seeds, int w, int h)
+        {
+            var it = Pack("Double Helping", 1, n, $"Двойная порция / Double Helping [S01] (2023) WEB-DL {h}p | D | 1-{files} из {files}", gb, seeds, label, color, $"Double.Helping.S01.{h}p.WEB-DL", files, w, h, "h264");
+            it.Media.Duration = seconds;
+            if (files == 8)
+                it.Seconds = new[] { 180, 180, 180, 180, 360, 180, 180, 360 };
+            return it;
+        }
+
         public static List<Item> Build() => new()
         {
             // a film: the 1080p release is the first stream, 2160p HDR and 720p come into the quality menu
@@ -289,6 +328,14 @@ static class Serve
             Pack("Quiet Harbor", 1, 0x33, "Тихая гавань / Quiet Harbor [S01] (2023) WEBRip 720p | P | 1-6 из 6", 4.0, 300, "S1 · 720p", "#047857", "Quiet.Harbor.S01.720p.WEBRip", 6, 1280, 720, "h264"),
             Pack("Quiet Harbor", 2, 0x34, "Тихая гавань / Quiet Harbor [S02] (2025) WEB-DL 1080p | P | 1-6 из 6", 9.5, 180, "S2 · 1080p", "#1d4ed8", "Quiet.Harbor.S02.1080p.WEB-DL", 6, 1920, 1080, "h264"),
             Pack("Quiet Harbor", 2, 0x35, "Тихая гавань / Quiet Harbor [S02] (2025) WEBRip 720p | P | 1-6 из 6", 4.2, 260, "S2 · 720p", "#047857", "Quiet.Harbor.S02.720p.WEBRip", 6, 1280, 720, "h264"),
+            // a film whose 1080p release answers late, and one that has only 720p; they last as long as their test videos
+            Minute(Film("Low Tide", 0x51, "Отлив / Low Tide (2024) WEB-DL 1080p | D", 0.15, 300, "1080p · Дубляж", "#1d4ed8", "Low.Tide.2024.1080p.WEB-DL", 1920, 800, "h264"), 7000),
+            Minute(Film("Low Tide", 0x52, "Отлив / Low Tide (2024) WEB-DLRip 720p | D", 0.11, 200, "720p · Дубляж", "#047857", "Low.Tide.2024.720p.WEB-DLRip", 1280, 536, "h264"), 0),
+            Minute(Film("High Tide", 0x53, "Прилив / High Tide (2024) WEB-DLRip 720p | D", 0.11, 200, "720p · Дубляж", "#047857", "High.Tide.2024.720p.WEB-DLRip", 1280, 536, "h264"), 0),
+            // a cartoon: TMDB has 8 stories of three minutes (the fifth and the last are six), a release has 5 files of six
+            // minutes; another one has every story in its own file
+            Doubled(0x61, 5, 360, "S1 · 1080p, по две", "#1d4ed8", 0.9, 300, 1920, 1080),
+            Doubled(0x62, 8, 180, "S1 · 720p, по одной", "#047857", 0.5, 200, 1280, 720),
             // «Пустой рейс / Empty Run» has no releases at all
             // a series with one release per voice, and a TorrServer that can't read tracks (no ffprobe beside it)
             Voiced(1, 0x41, "ПО (Сыендук)", 300, "S1 · Сыендук", "#1d4ed8", 1080, ""),
@@ -323,7 +370,7 @@ static class Serve
 
         public Task<TsInfo> Get(string hash, CancellationToken ct)
         {
-            if (!byHash.TryGetValue(hash, out var it) || !added.TryGetValue(hash, out var at) || (DateTime.UtcNow - at).TotalMilliseconds < MetaMs)
+            if (!byHash.TryGetValue(hash, out var it) || !added.TryGetValue(hash, out var at) || (DateTime.UtcNow - at).TotalMilliseconds < MetaMs + it.MetaMs)
                 return Task.FromResult(new TsInfo());
             return Task.FromResult(new TsInfo { Files = it.Files, ActivePeers = 8, TotalPeers = 20, Seeders = 6, Speed = 4_000_000 });
         }
@@ -331,7 +378,10 @@ static class Serve
         public Task<Media> Probe(string hash, int fileId, CancellationToken ct)
         {
             Log?.Enqueue($"ts probe {hash} {fileId}");
-            return Task.FromResult(byHash.TryGetValue(hash, out var it) ? it.Media : null);
+            if (!byHash.TryGetValue(hash, out var it) || it.Seconds == null)
+                return Task.FromResult(it?.Media);
+            var m = it.Media;
+            return Task.FromResult(new Media { Codec = m.Codec, Width = m.Width, Height = m.Height, Hdr = m.Hdr, Duration = it.Seconds[fileId - 1], Audio = m.Audio });
         }
     }
 }

@@ -47,8 +47,10 @@
       this.network = new Lampa.Reguest();
       this._playHash = null;
       this._lastSave = 0;
-      this._lastGood = null; // last position read from a LIVE timeupdate — committed on destroy (the DOM
-                             // <video> is already torn down by the time the 'destroy' event fires)
+      this._live = null; // the last position a LIVE timeupdate told: { hash, time, duration, dirty } — dirty: Lampa's
+                         // timeline does not have it yet (by 'destroy' the <video> is torn down and tells nothing)
+      this._sent = ''; // what the server was told last
+      this._lost = false; // the last save did not reach it
       this._lastLaunch = { id: null, t: 0 }; // debounce auto-resume so closing the player doesn't re-launch
       this._currentCard = null; // the card currently open (set on 'full' complite) — for stream capture
       this._playCard = null; // the title resume() plays without its page
@@ -92,6 +94,8 @@
               var mv = (pd.card && pd.card.id && pd.card) || _this._currentCard || ((Lampa.Storage.get('activity', {}) || {}).movie) || {};
               if (!mv.id) return;
               if (_this._playCard && _this._playCard.id !== mv.id) _this._playCard = null; // another title since
+              // started without the title's page («Продолжить» on a row): the positions are this title's all the same
+              if (pd.card && pd.card.id && _this.cardNow().id !== pd.card.id) _this._playCard = pd.card;
 
               // Prefer the play data's native hash (correct series episode); fall back to a card+episode hash
               // so a torrent — whose play data carries no timeline at 'create' — still gets a stable, per-
@@ -132,7 +136,7 @@
                       var il = iu && (String(iu).match(/[?&]link=([^&]+)/) || [])[1];
                       if (iu && String(iu).indexOf('/ts/') !== -1 && (!link || il === link)) {
                         if (it.episode || it.season) enriched = true;
-                        chain.push({ title: it.title, url: iu, season: it.season, episode: it.episode, subtitle: it.subtitle, thumbnail: it.thumbnail });
+                        chain.push({ title: it.title, url: iu, season: it.season, episode: it.episode, episode_to: it.episode_to, episode_own: it.episode_own, subtitle: it.subtitle, thumbnail: it.thumbnail });
                       }
                     }
                     // Don't downgrade an already-enriched stored chain with a non-enriched one.
@@ -175,6 +179,7 @@
         if (Lampa.PlayerVideo && Lampa.PlayerVideo.listener) {
           Lampa.PlayerVideo.listener.follow('timeupdate', function(e) {
             var now = Date.now();
+            _this.note(e && e.current, e && e.duration);
             if (now - _this._lastSave >= 5000) {
               // Advance the throttle ONLY when a save actually persisted, so a skipped save (no video yet /
               // anti-blip) doesn't burn the 5s window. Pass the LIVE event position (e.current/e.duration) so
@@ -182,17 +187,30 @@
               if (_this.saveCurrent(e && e.current, e && e.duration)) _this._lastSave = now;
             }
           });
+          // paused: who goes on at another device a moment later, or switches this one off, finds this very second
+          Lampa.PlayerVideo.listener.follow('pause', function() { _this.flush(); });
         }
+        // The app put away, the tab closed, the phone locked: nothing may come after it, so it is saved at once
+        document.addEventListener('visibilitychange', function() { if (document.visibilityState === 'hidden') _this.flush(true); });
+        window.addEventListener('pagehide', function() { _this.flush(true); });
+        // the network is back: what it did not let through (a downloaded film watched on the road)
+        window.addEventListener('online', function() { if (Object.keys(_this.unsent()).length) _this.restoreAll(); });
+
+        // Whoever writes this position (Lampa itself does as it closes, and «watched» when the person went on from the
+        // credits) knows it better than the last timeupdate.
+        Lampa.Timeline.listener.follow('update', function(e) {
+          if (_this._live && e && e.data && String(e.data.hash) === String(_this._live.hash)) _this._live.dirty = false;
+        });
 
         // On player close: commit the LAST live position. Lampa's destroy tears down the <video> (src=""/
         // load(), detached) BEFORE firing 'destroy', so a fresh DOM read here saves nothing — that lost the
         // final seconds and any watch shorter than one 5s tick. Commit the stashed live position instead.
         if (Lampa.Player && Lampa.Player.listener) {
           Lampa.Player.listener.follow('destroy', function() {
-            _this.commitLastGood();
-            _this.finishIfWatched();
+            _this.settle();
+            if (!_this.finishIfWatched()) _this.flush();
             _this._playHash = null;
-            _this._lastGood = null;
+            _this._live = null;
             // Lampa fires this between two episodes too: the title goes only when the player is really closed
             var was = _this._playCard;
             if (was) setTimeout(function() {
@@ -328,7 +346,7 @@
         // A chain item as the player expects it: with its season and episode. Chains built from TorrServer's file
         // list (and ones stored before this) had only "Сезон 1 · Серия 19" as a title, so the player could not ask
         // TMDB for the episodes' pictures and names, or split them into seasons.
-        var item = { title: p.title, url: p.url, season: p.season, episode: p.episode, subtitle: p.subtitle, thumbnail: p.thumbnail };
+        var item = { title: p.title, url: p.url, season: p.season, episode: p.episode, episode_to: p.episode_to, episode_own: p.episode_own, subtitle: p.subtitle, thumbnail: p.thumbnail };
         if (!item.episode) {
           // a raw path is encoded first: the parser decodes, and a bare "%" in a name would throw
           var se = this.parseEpisode(p.path ? '/' + String(p.path).split('/').map(encodeURIComponent).join('/') : p.url);
@@ -406,7 +424,8 @@
       }
     }, {
       key: "url",
-      value: function url(method, skipCard) {
+      value: function url(method, card_id) {
+        // card_id: the title's key; false — the whole account's
         var url = this.localhost + 'timecode/' + method;
 
         // Send the single identity in exactly ONE slot (token — the server keys on it first). Rebuilt
@@ -417,18 +436,20 @@
         var profile_id = Lampa.Storage.get('lampac_profile_id', '');
         if (profile_id !== '') url = Lampa.Utils.addUrlComponent(url, 'profile_id=' + profile_id);
 
-        if (!skipCard) {
-          var card = this.cardNow();
-          var card_id = (card.id || 0) + '_' + (card.name ? 'tv' : 'movie');
-          url = Lampa.Utils.addUrlComponent(url, 'card_id=' + encodeURIComponent(card_id));
-        }
+        if (card_id !== false) url = Lampa.Utils.addUrlComponent(url, 'card_id=' + encodeURIComponent(card_id || this.cardKey()));
         return url;
+      }
+    }, {
+      key: "cardKey",
+      value: function cardKey() {
+        var card = this.cardNow();
+        return (card.id || 0) + '_' + (card.name ? 'tv' : 'movie');
       }
     }, {
       key: "restoreAll",
       value: function restoreAll() {
         var _this = this;
-        var url = this.url('all', true); // no card_id -> all positions of the account
+        var url = this.url('all', false); // all positions of the account
         this.network.silent(url, function(result) {
           if (!result || result.accsdb) return;
 
@@ -443,9 +464,9 @@
               // Skip empty/zero rows so a time:0 server row can never wipe a real local position.
               if (!(time.time > 0) && !(time.percent > 0)) continue;
               var cur = viewed[i];
-              // Keep the FURTHEST progress: never let a stale server value overwrite a fresher local one
-              // (also protects the item being watched right now from being rewound).
-              if (cur && (cur.time || 0) >= (time.time || 0)) continue;
+              // The NEWEST wins, so a step back made on another device counts too, and an old row can't move this one's
+              // place (also what is being watched right now). Rows without a stamp (an old version's): the further one.
+              if (cur && (cur.updated && time.updated ? cur.updated >= time.updated : (cur.time || 0) >= (time.time || 0))) continue;
               viewed[i] = time;
               changed = true;
             } catch (e) {}
@@ -455,9 +476,39 @@
 
           if (changed) {
             Lampa.Storage.set(name, viewed, true);
+            // On a device that had none yet Lampa holds an empty list of its own: it would start the film from the
+            // beginning and write that list over this one.
+            try { Lampa.Timeline.read(true); } catch (e) {}
             Lampa.Listener.send('lampac', { name: 'timecode_restored', value: Object.keys(viewed).length });
           }
+          _this.resend(result);
         });
+      }
+    }, {
+      key: "unsent",
+      value: function unsent() {
+        // hash -> { c: the title's key, u: when, d: the row } — positions the server has not got
+        return Lampa.Storage.cache('lampac_timecode_unsent', 50, {});
+      }
+    }, {
+      key: "resend",
+      value: function resend(server) {
+        // Another device may have gone on with the title since: then its row stays.
+        var _this = this, left = this.unsent(), n = 0;
+        Object.keys(left).forEach(function(h) {
+          var was = 0;
+          try { was = JSON.parse(server[h]).updated || 0; } catch (e) {}
+          if (was >= left[h].u) { _this.keepUnsent(h, null); return; }
+          setTimeout(function() { _this.post(left[h].c, h, left[h].u, left[h].d); }, 200 * n++); // the server takes 10 a second
+        });
+      }
+    }, {
+      key: "keepUnsent",
+      value: function keepUnsent(hash, row) {
+        var left = this.unsent();
+        if (!row && !left[hash]) return;
+        if (row) left[hash] = row; else delete left[hash];
+        Lampa.Storage.set('lampac_timecode_unsent', left, true);
       }
     }, {
       key: "add",
@@ -502,43 +553,78 @@
         road.percent = Math.round(time / duration * 100);
         try { Lampa.Timeline.update(road); } catch (e) {} // native: updates file_view[hash] + the row
 
-        // Stash the last KNOWN-GOOD live position so the 'destroy' handler can persist it after the <video>
-        // element has already been torn down.
-        this._lastGood = { hash: hash, time: time, duration: duration, percent: road.percent };
-
         this._commit(hash, road);
         return true;
       }
     }, {
-      key: "commitLastGood",
-      value: function commitLastGood() {
-        // Persist the last live position captured during playback — the destroy-time DOM is already gone, so
-        // this is what actually saves the final seconds and short watches.
-        var lg = this._lastGood;
-        if (!lg || !lg.hash || !(lg.time > 0)) return;
-        var road = Lampa.Timeline.view(lg.hash) || {};
-        if ((road.time || 0) >= lg.time) return; // a fresher position is already stored
-        road.hash = lg.hash;
-        road.time = lg.time;
-        road.duration = lg.duration;
-        road.percent = lg.percent;
+      key: "note",
+      value: function note(time, duration) {
+        // Every tick of the video, for the moments after which nothing comes. The same guard as saveCurrent's.
+        var hash = this._playHash;
+        if (!hash || !(time > 0) || !(duration > 0)) return;
+        if (time < 8 && (Lampa.Timeline.view(hash) || {}).time > 30) return;
+        this._live = { hash: hash, time: time, duration: duration, dirty: true };
+      }
+    }, {
+      key: "settle",
+      value: function settle() {
+        // The last live second goes into Lampa's timeline, unless it is there.
+        var l = this._live;
+        if (!l || !l.dirty) return;
+        var road = Lampa.Timeline.view(l.hash) || {};
+        road.hash = l.hash;
+        road.time = l.time;
+        road.duration = l.duration;
+        road.percent = Math.round(l.time / l.duration * 100);
         try { Lampa.Timeline.update(road); } catch (e) {}
-        this._commit(lg.hash, road);
+      }
+    }, {
+      key: "flush",
+      value: function flush(leaving) {
+        // The exact second to the server now, not at the next tick of five seconds.
+        if (!this._live) return;
+        this.settle();
+        this._commit(this._live.hash, Lampa.Timeline.view(this._live.hash), leaving);
       }
     }, {
       key: "_commit",
-      value: function _commit(hash, road) {
+      value: function _commit(hash, road, leaving) {
         if (!hash) return;
         road = road || {};
         // Pure SAVE. Skip empty/zero positions so we never pollute the server with time:0 rows.
         if (!(road.time > 0) && !(road.percent > 0)) return;
 
-        var url = this.url('add'); // fresh each time -> same identity as restore
+        var what = [hash, Math.round(road.time), road.percent].join(' ');
+        if (what === this._sent && !this._lost) return; // paused, then closed
+        this._sent = what;
+
         console.log('LAMPAC', 'timecode save', 'hash=' + hash, 'time=' + road.time, 'ident=' + this.ident());
-        this.network.silent(url, false, false, {
-          id: hash,
-          data: JSON.stringify(road)
-        });
+        road.updated = Date.now(); // Lampa counts an episode's in whole minutes: the newest wins, on every device
+        this.post(this.cardKey(), hash, road.updated, JSON.stringify(road), leaving);
+      }
+    }, {
+      key: "post",
+      value: function post(card, hash, updated, data, leaving) {
+        var _this = this;
+        var url = this.url('add', card); // fresh each time -> same identity as restore
+        if (leaving && navigator.sendBeacon && navigator.onLine !== false) {
+          // the page may be gone before an ordinary request leaves
+          try {
+            var form = new URLSearchParams();
+            form.append('id', hash);
+            form.append('data', data);
+            if (navigator.sendBeacon(url, form)) return;
+          } catch (e) {}
+        }
+        this.network.silent(url, function() {
+          _this.keepUnsent(hash, null);
+          if (!_this._lost) return;
+          _this._lost = false;
+          if (Object.keys(_this.unsent()).length) _this.restoreAll(); // the others that waited
+        }, function() {
+          _this._lost = true;
+          _this.keepUnsent(hash, { c: card, u: updated, d: data });
+        }, { id: hash, data: data });
       }
     }, {
       key: "autoResume",
@@ -713,13 +799,14 @@
         // Only on player close: drop a fully-watched single MOVIE from the row. NEVER for serials, NEVER for a
         // card that has a captured multi-episode chain, and NEVER on a single >=90% sample alone (a wrong
         // hls/gst duration can fake that mid-watch). Require a REAL near-the-end finish. When in doubt, keep.
-        if (!this._playHash) return;
+        // -> true: dropped.
+        if (!this._playHash) return false;
         var road = Lampa.Timeline.view(this._playHash);
-        if (!road) return;
+        if (!road) return false;
 
         var dur = road.duration || 0, tm = road.time || 0;
         var nearEnd = dur > 180 && (dur - tm) < 90 && (road.percent || 0) >= 90;
-        if (!nearEnd) return;
+        if (!nearEnd) return false;
 
         var card = this.cardNow();
 
@@ -751,6 +838,7 @@
             }
           } catch (e) {}
         }
+        return isMovie;
       }
     }, {
       key: "remove",
@@ -764,6 +852,7 @@
             Lampa.Storage.set(name, viewed, true);
           }
         } catch (e) {}
+        this.keepUnsent(hash, null);
         this.network.silent(this.url('remove'), false, false, { id: hash });
       }
     }]);
@@ -798,6 +887,8 @@
 // so on the remote it's one press = skip — no navigating to it. The timings come from our server
 // (/introdb/segments): it merges TheIntroDB, SkipDB, IntroDB and AniSkip and keeps them in its database.
 // Films too (no season/episode). end_sec null = the segment runs to the end of the video.
+// Who pressed it once in a series gets the same part of the next episodes skipped by itself, SKIP_AFTER seconds after
+// it began (the button counts them), until they choose to watch it.
 (function() {
   'use strict';
   if (window.lampac_introskip_plugin) return;
@@ -821,7 +912,10 @@
   var wrap = null, visible = false, lastCtrl = null;
   var curType = null;       // segment type the button is currently showing for
   var curSeg = null;        // its {start_sec,end_sec}
-  var dismissedType = null; // segment type the user dismissed — don't re-show it this window
+  var doneSeg = null;       // the segment that was skipped or is being watched: no button until it is left
+  var series = '';          // the playing series, for what is remembered of it ('' for a film)
+  var count = null;         // the countdown on the button: {from, last} seconds of the video
+  var SKIP_AFTER = 5;
 
   // Segment types (TheIntroDB canonical: intro / recap / credits / preview), display order, button label,
   // marker color, the name on the timeline. An older server answered `outro` for the credits — still read.
@@ -834,6 +928,21 @@
 
   // Per-type mode: 'button' (show the skip button, default) | 'auto' (skip automatically) | 'off'.
   function mode(type) { return Lampa.Storage.get('lampac_seg_' + type, 'button'); }
+
+  // What the viewer skipped: ["<series>:<type>", …], the newest last. Not the credits: the next episode is their way out.
+  function skippedList() { var l = Lampa.Storage.get('lampac_seg_skipped', '[]'); return Array.isArray(l) ? l : []; }
+  function remembered(type) { return !!series && skippedList().indexOf(series + ':' + type) >= 0; }
+  function remember(type, yes) {
+    if (!series || type === 'credits' || remembered(type) === yes) return;
+    var key = series + ':' + type, l = skippedList().filter(function(x) { return x !== key; });
+    if (yes) l.push(key);
+    Lampa.Storage.set('lampac_seg_skipped', l.slice(-200));
+  }
+
+  // Watching together: nothing goes by itself, it would move everybody.
+  function inRoom() {
+    try { var w = window.WatchTogether, s = w && w.status && w.status(); return !!(s && s.inRoom); } catch (e) { return false; }
+  }
 
   // Register a "Пропуск сегментов" section in the app Settings (persists automatically via Storage).
   function initSettings() {
@@ -848,7 +957,8 @@
             values: { button: T('Показывать кнопку'), auto: T('Пропускать автоматически'), off: T('Не показывать') },
             "default": 'button' },
           field: { name: t.set,
-            description: T('Что делать с этим сегментом') }
+            description: t.key === 'credits' ? T('Что делать с этим сегментом')
+              : T('Что делать с этим сегментом. С кнопкой: пропустили один раз, и в следующих сериях он пропускается сам через 5 секунд') }
         });
       });
     } catch (e) {}
@@ -865,16 +975,17 @@
       'border-radius:.4em;font-size:1.1em;font-weight:500;border:.1em solid rgba(255,255,255,.3);' +
       'box-shadow:0 .15em .7em rgba(0,0,0,.45);transition:.15s;white-space:nowrap}' +
       '.lampac-skip__btn.focus{background:#fff;color:#111;border-color:#fff;transform:scale(1.05)}' +
+      '.lampac-skip__btn--count.focus{background:#bbb linear-gradient(#fff,#fff) no-repeat 0 0/0 100%;animation:lampac-skip ' + SKIP_AFTER + 's linear forwards}' +
+      '@keyframes lampac-skip{to{background-size:100% 100%}}' +
       // Timeline markers: colored bands overlaid on the progress bar.
       '.lampac-seg{position:absolute;top:0;bottom:0;opacity:.65;pointer-events:none;border-radius:.1em}';
     document.head.appendChild(s);
   }
 
+  // What Lampa plays, not the page's first <video>: the Movixio app's own engine and some TVs' players are no <video> at
+  // all (the marks were drawn there and the button never came), and a page may hold one of something else.
   function video() {
-    var vids = document.querySelectorAll('video');
-    for (var i = 0; i < vids.length; i++)
-      if (vids[i] && vids[i].duration > 0 && !isNaN(vids[i].duration)) return vids[i];
-    return vids[0] || null;
+    try { return Lampa.PlayerVideo.video() || null; } catch (e) { return null; }
   }
 
   // Where a segment ends: its own end, else (credits to the end) the video's end; null while that's unknown.
@@ -925,7 +1036,8 @@
       var tmdb = (!card.source || card.source === 'tmdb' || card.source === 'cub') && /^\d+$/.test(String(card.id || '')) ? card.id : '';
       if (!imdb && !tmdb) { console.log('LAMPAC', 'introdb skip: no imdb_id/tmdb id'); return; }
 
-      var season = pd.season || card.season, episode = pd.episode || card.episode;
+      // a file with two episodes in it: the bases know it by its own number, as it was on air (movixio-ui, src/pairs.js)
+      var season = pd.season || card.season, episode = pd.episode_own || pd.episode || card.episode;
       var serial = !!(card.name || card.original_name || card.number_of_seasons || card.first_air_date || season);
 
       // Fallback 1: SxxExx in the /ts/ url (url_orig), the raw url, or the title.
@@ -959,6 +1071,7 @@
       var url = localhost + '/introdb/segments?imdb_id=' + encodeURIComponent(imdb || '') + '&tmdb_id=' + tmdb +
         (serial ? '&season=' + season + '&episode=' + episode : '');
       var myGen = fetchGen;                                // the episode this fetch belongs to
+      series = serial ? String(tmdb || imdb) : '';
       var net = new Lampa.Reguest();
       net.timeout = 10000;                                 // the server gives the databases 6.5 s on a first look
       net.silent(url, function(json) {
@@ -1000,9 +1113,10 @@
     state: function() {
       if (!visible || !curType) return null;
       var t = TYPES.filter(function(x) { return x.key === curType; })[0];
-      return { type: curType, label: t ? t.label : '', start: curSeg ? curSeg.start_sec : 0, end: curSeg ? curSeg.end_sec : 0 };
+      // wait: it goes by itself in so many seconds of the video (0: it waits for the viewer)
+      return { type: curType, label: t ? t.label : '', start: curSeg ? curSeg.start_sec : 0, end: curSeg ? curSeg.end_sec : 0, wait: count ? SKIP_AFTER : 0 };
     },
-    skip: function() { if (visible) doSkip(curSeg); },
+    skip: press,
     dismiss: function() { if (visible) dismiss(); },
     // every known segment of this play for the timeline: [{type, name, color, start, end|null}] (end null =
     // to the end of the video, the caller knows its duration); 'off' types are left out
@@ -1017,12 +1131,13 @@
     }
   };
 
-  function showButton(type, seg) {
+  function showButton(type, seg, t) {
     if (visible) return;
     curType = type.key; curSeg = seg;
+    count = mode(type.key) === 'button' && remembered(type.key) && !inRoom() ? { from: t, last: t } : null;
     if (externalUi()) { visible = true; notify(); return; }
     ensureCss();
-    wrap = $('<div class="lampac-skip"><div class="lampac-skip__btn selector">' + type.label + '</div></div>');
+    wrap = $('<div class="lampac-skip"><div class="lampac-skip__btn selector' + (count ? ' lampac-skip__btn--count' : '') + '">' + type.label + '</div></div>');
     $('body').append(wrap);
     visible = true;
 
@@ -1034,14 +1149,14 @@
         Lampa.Controller.collectionSet(wrap);
         Lampa.Controller.collectionFocus(false, wrap);
       },
-      enter: function() { doSkip(curSeg); },
+      enter: press,
       back: dismiss,
-      // Navigating away must not trap the user — dismiss and hand control back to the player controls.
-      up: dismiss, down: dismiss, left: dismiss, right: dismiss
+      // Navigating away must not trap the user — leave and hand control back to the player controls.
+      up: leave, down: leave, left: leave, right: leave
     });
     Lampa.Controller.toggle('lampac_skip');
 
-    wrap.find('.lampac-skip__btn').on('hover:enter', function() { doSkip(curSeg); });
+    wrap.find('.lampac-skip__btn').on('hover:enter', press);
   }
 
   function restoreCtrl() {
@@ -1055,17 +1170,29 @@
 
   function hideButton() {
     if (!visible) return;
-    visible = false;
+    visible = false; count = null;
     if (wrap) { wrap.remove(); wrap = null; }
     notify();
   }
 
-  // User chose NOT to skip (back / navigated away): hide + return control, and DON'T re-show this segment's
-  // window (else the next timeupdate would re-steal focus and trap the user).
-  function dismiss() {
-    dismissedType = curType;
+  // Not skipped (navigated away): hide + return control, and DON'T re-show this segment's window (else the next
+  // timeupdate would re-steal focus and trap the user).
+  function leave() {
+    doneSeg = curSeg;
     hideButton();
     restoreCtrl();
+  }
+
+  // "Watch it": the next episodes' is not skipped by itself any more.
+  function dismiss() {
+    remember(curType, false);
+    leave();
+  }
+
+  function press() {
+    if (!visible) return;
+    remember(curType, true);
+    doSkip(curSeg);
   }
 
   function doSkip(seg) {
@@ -1075,8 +1202,8 @@
       // credits to the very end -> the video's end -> Lampa goes on to the next episode
       if (end != null) v.currentTime = seg.end_sec == null ? end : end + 0.3;
     } catch (e) {}
-    hideButton();
-    restoreCtrl();
+    curSeg = seg;                                        // a player may tell the old second once more
+    leave();
   }
 
   // The active segment at time t, honoring per-type mode (skips 'off' types).
@@ -1095,37 +1222,40 @@
     var v = video();
     if (!v) return;
     if (!markersDrawn) markersDrawn = drawMarkers();
-    var a = activeSeg(v.currentTime, v.duration);
-    if (a) {
-      if (a.m === 'auto') {                              // auto-skip once (don't fight a manual re-seek back)
-        if (!autoSkipped[a.ty.key]) { autoSkipped[a.ty.key] = true; doSkip(a.seg); }
+    var t = v.currentTime, a = activeSeg(t, v.duration);
+    if (visible && (!a || a.seg !== curSeg)) { hideButton(); restoreCtrl(); }  // over, or another one right after it
+    if (doneSeg && (!a || a.seg !== doneSeg)) doneSeg = null;                  // left: it may be offered again
+    if (!a || doneSeg) return;
+    if (!visible) {
+      if (a.m === 'auto' && !autoSkipped[a.ty.key] && !inRoom()) {             // once: who goes back to it gets the button
+        autoSkipped[a.ty.key] = true;
+        doSkip(a.seg);
         return;
       }
-      if (a.ty.key === dismissedType) return;            // user dismissed this one for this window
-      // Button mode. Show in ANY player state — in the BROWSER the panel is usually visible so the controller
-      // is 'player_panel', not 'player'; requiring exactly 'player' hid the button on desktop entirely. Only a
-      // real MENU (select/modal) blocks it, so we never hijack an open quality/audio menu.
-      if (!visible && !dismissedType) {
-        var cur = Lampa.Controller.enabled();
-        var name = cur && cur.name;
-        if (name !== 'select' && name !== 'modal' && name !== 'lampac_skip') showButton(a.ty, a.seg);
+      // Our own button takes the controller: in ANY player state (in the BROWSER the panel is usually visible and has it),
+      // only a real MENU (select/modal) blocks it, so we never hijack an open quality/audio menu.
+      if (!externalUi()) {
+        var cur = Lampa.Controller.enabled(), name = cur && cur.name;
+        if (name === 'select' || name === 'modal' || name === 'lampac_skip') return;
       }
-    } else {
-      dismissedType = null;                              // left every segment window -> allow future shows
-      if (visible) { hideButton(); restoreCtrl(); }
+      showButton(a.ty, a.seg, t);
+    } else if (count) {
+      if (Math.abs(t - count.last) > 2) { hideButton(); restoreCtrl(); return; } // moved by hand: it counts anew
+      count.last = t;
+      if (t - count.from >= SKIP_AFTER) doSkip(a.seg);
     }
   }
 
   Lampa.Player.listener.follow('start', function() {
     var had = !!segments;
-    segments = null; dismissedType = null; markersDrawn = false; autoSkipped = {}; fetchGen++;
+    segments = null; doneSeg = null; series = ''; markersDrawn = false; autoSkipped = {}; fetchGen++;
     if (visible) { hideButton(); restoreCtrl(); }
     else if (had) notify();                            // the old episode's marks leave the bar
     setTimeout(fetchSegments, 600);
   });
   Lampa.Player.listener.follow('destroy', function() {
     var had = !!segments;
-    segments = null; dismissedType = null; markersDrawn = false; autoSkipped = {}; fetchGen++;
+    segments = null; doneSeg = null; series = ''; markersDrawn = false; autoSkipped = {}; fetchGen++;
     if (visible) hideButton();
     else if (had) notify();
   });

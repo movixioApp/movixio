@@ -30,6 +30,17 @@ export function localMark(it: DlItem) {
   return { movixio_local: true, movixio_key: it.key, movixio_group: it.group };
 }
 
+/** Another voice picked in the player for the downloaded file that plays: number n of its of. */
+export function pickedVoice(n: number, of: number) {
+  try {
+    const d = Lampa.Player.playdata();
+    if (!d || !d.movixio_local || !d.movixio_key || n < 0) return;
+    const all = kept();
+    all[d.movixio_key] = [n, of];
+    localStorage.setItem(KEY, JSON.stringify(all));
+  } catch (e) { /* full, or nothing plays */ }
+}
+
 export function hookVoice() {
   let before: { group: string; list: any[] } | null = null;
   const on = (t: any) => t && (t.enabled === true || t.selected === true);

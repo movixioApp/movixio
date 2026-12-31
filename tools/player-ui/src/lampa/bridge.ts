@@ -4,8 +4,12 @@
 
 import { isTv } from '../dl/util';
 import { placeText, T } from '../i18n';
+import { changeAt, goAhead, lookAhead } from './ahead';
+import { handing, isHanding } from './handover';
 import { isChanging, isOpening, target } from './start';
-import { nativeCaps, nativeHdr, nativePip } from './video';
+import { nativeAbout, nativeCaps, nativeHdr, nativePip, onNativeCommand } from './video';
+import { keepVoice, trackOf } from './voice';
+import { pickedVoice } from '../dl/voice';
 
 declare const Lampa: any;
 declare const $: any;
@@ -15,6 +19,8 @@ const W = window as any;
 export interface SkipState {
   type: string;
   label: string;
+  /** Skipped in an earlier episode: it goes by itself in so many seconds; 0: it waits for the viewer. */
+  wait: number;
 }
 
 /** A known segment of this play for the timeline (intro, recap, credits, preview); end null = to the video's end. */
@@ -103,6 +109,8 @@ export interface Snapshot {
   changing: boolean;
   /** What is being got ready while the old video still plays ("Русский · Дубляж", "1080p"), '' otherwise. */
   wait: string;
+  /** Counts the plays: another source of the same video is one more, with the controls as they were. */
+  turn: number;
   ended: boolean;
   time: number;
   duration: number;
@@ -151,7 +159,7 @@ export interface Snapshot {
 }
 
 const initial: Snapshot = {
-  open: false, paused: true, loading: false, opening: false, changing: false, wait: '', ended: false, time: 0, duration: 0, buffered: 0, volume: 1,
+  open: false, paused: true, loading: false, opening: false, changing: false, wait: '', turn: 0, ended: false, time: 0, duration: 0, buffered: 0, volume: 1,
   muted: false, rate: 1, title: '', info: '', name: '', logo: '', hasTracks: false, hasSubs: false, lists: 0, releases: 0, hasVoices: false,
   quality: '', hasFlow: false, hasPlaylist: false, canNext: false, canPrev: false, nextTitle: '', nextImg: '',
   pip: false, fullscreen: false, skip: null, marks: [], cast: 'none', castDevice: '', remote: false, poster: '', hdr: '', together: null, notice: null,
@@ -170,6 +178,7 @@ function set(patch: Partial<Snapshot>) {
   if (!changed) return;
   state = { ...state, ...patch };
   subs.forEach((f) => f());
+  nativeAbout(state);
 }
 
 export const store = {
@@ -351,6 +360,10 @@ export function pickTrack(name: 'tracks' | 'subs', item: MenuItem): Menu | null 
   if (!m) return null;
   const now = m.items.find((x) => x.title === item.title);
   if (!now) return m;
+  if (name === 'tracks') {
+    keepVoice(trackOf(now.raw || {}), m.items.indexOf(now), m.items.length);
+    pickedVoice(m.items.indexOf(now), m.items.length);
+  }
   const r = pick(m, now);
   return 'next' in r ? r.next : 'stay' in r ? r.stay : refresh(m);
 }
@@ -384,6 +397,8 @@ export function voices(open = false): Voices | null {
 
 /** The film goes on in that voice, from the same second, in the other release. */
 export function takeVoice(id: string) {
+  const v = voices()?.list.find((x) => x.id === id);
+  if (v) keepVoice({ lang: v.lang, title: v.name });
   try { W.mx_auto.takeVoice(id); } catch (e) { /* no auto-search */ }
 }
 
@@ -391,6 +406,11 @@ export function takeVoice(id: string) {
  *  hand, the title goes on in its voice. */
 export function stay(track?: number) {
   try { if (W.mx_auto && W.mx_auto.stay) W.mx_auto.stay(track); } catch (e) { /* no auto-search */ }
+}
+
+/** «Качество» is opened: the online sources of the title are looked for too. */
+export function askSources() {
+  try { if (W.mx_auto && W.mx_auto.look) W.mx_auto.look(); } catch (e) { /* no auto-search */ }
 }
 
 /** The server is still checking releases in other qualities. */
@@ -515,7 +535,7 @@ let beyond: { s: number; e: number } | null = null;
 
 /** The episode after the playing one by the series' seasons, out already; null: that was the last one. */
 function afterPlaying(): { s: number; e: number } | null {
-  const { s, e } = playingSE;
+  const { s, to: e } = playingSE;
   if (!s || !e || !fullEpisodes()) return null;
   const seasons = cardSeasons();
   const here = seasons.find((x) => x.n === s);
@@ -555,10 +575,37 @@ function warmBeyond(time: number, duration: number) {
   try { const a = W.mx_auto; if (a && a.warm) a.warm(playingCard, beyond.s, beyond.e); } catch (e) { /* it is looked for when its time comes */ }
 }
 
+/** Where the credits begin; 0: nobody knows. */
+const creditsAt = () => (state.marks.find((m) => m.type === 'credits') || { start: 0 }).start;
+
+/** The next episode loads while this one ends (ahead.ts), when Lampa is to go on by itself. */
+let lookedAt = 0;
+function nextAhead(time: number, duration: number, v: any) {
+  if (Date.now() - lookedAt < 1000) return;
+  lookedAt = Date.now();
+  if (!v || state.hop || lockedNow() || !field('playlist_next')) { lookAhead(null); return; }
+  const { list, pos } = playlist();
+  lookAhead({ time, duration, stored: bufferedEnd(v) - time, paused: !!v.paused, credits: creditsAt(), list, pos, beyond, card: playingCard });
+}
+
+/** The person goes on from the credits: this episode is a watched one, however long they are. */
+function watched() {
+  try {
+    const tl = Lampa.Player.playdata().timeline;
+    if (!tl || tl.stop_recording || !(state.duration > 0)) return;
+    tl.waiting_for_user = true; // as Lampa's own «to the end»: the last seconds don't write over it
+    tl.percent = 100;
+    tl.duration = state.duration;
+    tl.time = state.duration;
+  } catch (e) { /* no timeline */ }
+}
+
 export interface Episode {
   key: number;
   season: number;
   episode: number;
+  /** The last episode of the file: more than `episode` when it has several (a cartoon's stories). */
+  to: number;
   /** The playlist's own name for it; '' when that is only "Серия 2" or a file name. */
   title: string;
   info: string;
@@ -575,12 +622,18 @@ export interface Episode {
 // i18n-off: a pattern for names, in every language of theirs
 const GENERIC = (() => {
   const w = 'сер[иі]я|серыя|[эе]п[иі]зод|[eé]pisod(?:e|io|ul)|epis[oó]dio|epizod(?:a|as|e)?|odcinek|serija|פרק|ep|e';
-  return new RegExp('^(?:(?:' + w + ')\\.?\\s*\\d*|\\d+\\.?\\s*(?:' + w + ')?|第\\s*\\d+\\s*集)$', 'i');
+  const s = '(?:(?:сезон|season)\\s*\\d+|\\d+\\s*(?:сезон|season))\\s*[·,.:/–-]?\\s*'; // «Сезон 3 · Серия 11»
+  return new RegExp('^(?:' + s + ')?(?:(?:' + w + ')\\.?\\s*\\d*|\\d+\\.?\\s*(?:' + w + ')?|第\\s*\\d+\\s*集)$', 'i');
 })();
 // i18n-on
 
 export function genericName(name: string): boolean {
   return !name || GENERIC.test(name.trim());
+}
+
+/** The last episode of an item's file. */
+function lastOf(it: any): number {
+  return Math.max(Number(it && it.episode) || 0, Number(it && it.episode_to) || 0);
 }
 
 function episodeTitle(it: any): string {
@@ -594,12 +647,13 @@ export function episodes(): Episode[] {
     const tl = it.timeline || {};
     let percent = Number(tl.percent) || 0;
     if (!percent && tl.time && tl.duration) percent = tl.time / tl.duration * 100;
-    const info = placeText(Number(it.season) || 0, Number(it.episode) || 0);
+    const info = placeText(Number(it.season) || 0, Number(it.episode) || 0, lastOf(it));
     const own = episodeTitle(it);
     return {
       key: i,
       season: Number(it.season) || 0,
       episode: Number(it.episode) || 0,
+      to: lastOf(it),
       title: own && !genericName(own) && !FILE.test(own) && !/S\d{1,2}\s*[._-]?\s*E\d{1,3}/i.test(own) ? own : '',
       info,
       img: itemImage(it),
@@ -675,11 +729,30 @@ export function seasonsKnown(seasons: number[]): SeasonMeta {
 }
 
 /** The episode's TMDB name, when its season was already fetched for the episodes list. */
-export function episodeName(season: number, episode: number): string {
+export function episodeName(season: number, episode: number, to = episode): string {
   const key = cardKey();
   const map = key ? seasonCache[key + ':' + (season || 1)] : null;
-  const meta = map && map[episode];
-  return meta && meta.name && !genericName(meta.name) ? meta.name : '';
+  const names: string[] = [];
+  for (let e = episode; map && e <= Math.max(episode, to); e++) {
+    if (map[e] && map[e].name && !genericName(map[e].name)) names.push(map[e].name);
+  }
+  return names.join(' / ');
+}
+
+// ------------------------------------------------------------------ several episodes in a file (movixio-ui, src/pairs.js)
+
+/** Which episode of the playing file is on the screen: a file with several has them one after another. */
+export function episodeOnScreen(): number {
+  const at = W.MxPairs && playingSE.to > playingSE.e
+    ? W.MxPairs.at(playingCard, { s: playingSE.s, e: playingSE.e, t: playingSE.to }, state.time, state.duration) : null;
+  return at ? at.e : playingSE.e;
+}
+
+/** An episode of the file that plays: the video goes to its beginning. */
+export function goToEpisode(episode: number) {
+  const P = W.MxPairs;
+  if (!P || episode === episodeOnScreen()) return;
+  actions.seek(P.from(playingCard, { s: playingSE.s, e: playingSE.e, t: playingSE.to }, episode, state.duration));
 }
 
 // ------------------------------------------------------------------ the full list («Автопоиск в списке серий»)
@@ -691,9 +764,9 @@ export interface SeasonInfo {
 }
 
 /** The season and episode that play now (0, 0: not an episode). */
-let playingSE = { s: 0, e: 0 };
+let playingSE = { s: 0, e: 0, to: 0 };
 
-export function playingEpisode(): { s: number; e: number } {
+export function playingEpisode(): { s: number; e: number; to: number } {
   return playingSE;
 }
 
@@ -748,6 +821,7 @@ export function fullEpisodes(): boolean {
 export function searchEpisode(season: number, episode: number): boolean {
   const a = W.mx_auto;
   try {
+    if (goAhead(season, episode)) return true;
     return !!(playingCard && a && typeof a.fromPlayer === 'function' && a.fromPlayer(playingCard, season, episode));
   } catch (e) {
     return false;
@@ -766,9 +840,13 @@ export function watchedPercent(season: number, episode: number): number {
 }
 
 /** Same as picking an item in Lampa's own playlist menu. */
-export function playEpisode(ep: Episode) {
+export function playEpisode(ep: Episode, episode = 0) {
   const { list, pos } = playlist();
   if (list.indexOf(ep.raw) < 0) return;
+  // one of the episodes in its file was pressed: it starts from there
+  if (W.MxPairs && ep.to > ep.episode) {
+    W.MxPairs.expect(playingCard, { s: ep.season, e: ep.episode, t: ep.to }, ep.raw.timeline && ep.raw.timeline.hash, episode);
+  }
   Lampa.PlayerPlaylist.listener.send('select', { playlist: list, item: ep.raw, position: pos });
 }
 
@@ -816,15 +894,18 @@ export function titleOf(data: any) {
     if (m) { season = season || +m[1]; episode = episode || +m[2]; }
   }
   // films show the logo alone; episodes add "1 сезон, 2 серия", and the UI adds the episode's own name when it has one
-  const info = episode ? placeText(season, episode) : '';
+  const to = lastOf(data);
+  const info = episode ? placeText(season, episode, to) : '';
   const own = raw && raw !== name && !FILE.test(raw) && !/S\d{1,2}\s*[._-]?\s*E\d{1,3}/i.test(raw) && !genericName(raw);
-  return { title: name || fromFile(raw), info, card, season, episode, name: own && episode ? raw : '' };
+  return { title: name || fromFile(raw), info, card, season, episode, to, name: own && episode ? raw : '' };
 }
 
 // ------------------------------------------------------------------ actions
 
 let pendingSeek = -1;
 let pendingTimer = 0;
+/** Presses of a ten-second button still coming (seekBy with a wait): the video goes when they are over. */
+let soon = 0;
 
 /** A receiver (Chromecast) the controls drive instead of the video here. */
 export interface Remote {
@@ -835,6 +916,8 @@ export interface Remote {
 }
 
 let remote: Remote | null = null;
+
+const notSoon = () => { clearTimeout(soon); soon = 0; };
 
 function holdSeek(t: number, ms: number) {
   pendingSeek = t;
@@ -847,6 +930,7 @@ export function setRemote(r: Remote | null) {
   if (remote === r) return;
   remote = r;
   pendingSeek = -1;
+  notSoon();
   if (r) { set({ remote: true, ended: false, buffered: 0, skip: null }); return; }
   set({ remote: false });
   if (!state.open) return;
@@ -934,6 +1018,7 @@ export const actions = {
   },
   seek(seconds: number) {
     if (locked()) return;
+    notSoon();
     if (remote) {
       if (!state.duration) return;
       const target = Math.max(0, Math.min(seconds, state.duration - 1));
@@ -950,14 +1035,22 @@ export const actions = {
     holdSeek(t, 1200);
     set({ time: t, ended: false });
   },
-  /** Relative seek; repeated presses add up even while the previous seek is still loading. */
-  seekBy(delta: number) {
+  /** Relative seek; repeated presses add up even while the previous seek is still loading. With `wait` (ms) the bar goes
+   *  at once and the video when the presses are over: one jump for all of them, and none while the buttons move. */
+  seekBy(delta: number, wait = 0) {
     if (locked()) return;
-    if (remote) { actions.seek((pendingSeek >= 0 ? pendingSeek : state.time) + delta); return; }
     const v = video();
-    if (!v) return;
-    const from = pendingSeek >= 0 ? pendingSeek : v.currentTime || 0;
-    actions.seek(from + delta);
+    if (!remote && !v) return;
+    const to = (pendingSeek >= 0 ? pendingSeek : remote ? state.time : v!.currentTime || 0) + delta;
+    const length = remote ? state.duration : v!.duration;
+    if (!wait || !(length > 0 && isFinite(length))) { actions.seek(to); return; }
+    const t = Math.max(0, Math.min(to, length - (remote ? 1 : 0.5)));
+    const plays = () => state.title + '|' + state.info + '|' + state.turn;
+    const was = plays();
+    notSoon();
+    holdSeek(t, wait + 1200);
+    set({ time: t, ended: false });
+    soon = window.setTimeout(() => { soon = 0; if (state.open && plays() === was) actions.seek(t); }, wait);
   },
   setVolume(value: number) {
     const v = video();
@@ -985,6 +1078,7 @@ export const actions = {
   },
   next() {
     if (locked()) return;
+    if (state.time >= changeAt({ duration: state.duration, credits: creditsAt() }) - 1) watched();
     if (beyond) searchEpisode(beyond.s, beyond.e);
     else Lampa.PlayerPanel.listener.send('next', {});
   },
@@ -1096,7 +1190,9 @@ function onSkip() {
   const s = W.lampac_introskip;
   let st: any = null;
   try { st = s && s.state ? s.state() : null; } catch (e) { st = null; }
-  set({ skip: st ? { type: String(st.type || ''), label: plain(st.label) } : null, marks });
+  const v = video();
+  const wait = st ? (Number(st.wait) || 0) / ((v && v.playbackRate) || 1) : 0;
+  set({ skip: st ? { type: String(st.type || ''), label: plain(st.label), wait } : null, marks });
 }
 
 function readLoading() {
@@ -1125,6 +1221,7 @@ function readWait() {
   let text = '';
   try { const g = W.lampac_gst && W.lampac_gst.switching && W.lampac_gst.switching(); if (g) text = plain(g.label) || T('Звук'); } catch (e) { /* older gst.js */ }
   try { const a = W.mx_auto && W.mx_auto.changing && W.mx_auto.changing(); if (a) text = plain(a.label) || T('Другая раздача'); } catch (e) { /* no auto-search */ }
+  if (!text && handing()) text = plain(handing()) || T('другое качество');
   set({ wait: state.open ? text : '' });
 }
 
@@ -1136,10 +1233,11 @@ export function attach(data: any, player: HTMLElement) {
   W.lampac_player_ui_active = true;
   const tt = titleOf(data);
   playingCard = tt.card;
-  playingSE = { s: tt.season || 0, e: tt.episode || 0 };
+  playingSE = { s: tt.season || 0, e: tt.episode || 0, to: tt.to || tt.episode || 0 };
   set({
-    open: true, ended: false, title: tt.title, info: tt.info, name: tt.name || episodeName(tt.season, tt.episode),
-    time: 0, duration: 0, buffered: 0, skip: null, marks: readMarks(), pip: canPip(),
+    open: true, ended: false, title: tt.title, info: tt.info, name: tt.name || episodeName(tt.season, tt.episode, tt.to),
+    turn: state.turn + 1, skip: null, marks: readMarks(), pip: canPip(),
+    ...(isHanding() ? {} : { time: 0, duration: 0, buffered: 0 }), // the same second goes on in another source
     // a room's stream has no card: the room's backdrop comes with it
     poster: posterOf(tt.card) || String((data && data.background) || ''), hdr: '',
   });
@@ -1149,7 +1247,7 @@ export function attach(data: any, player: HTMLElement) {
   if (tt.episode && !state.name) {
     seasonMeta([tt.season || 1], () => {
       if (seq !== nameSeq || !state.open) return;
-      set({ name: episodeName(tt.season, tt.episode) });
+      set({ name: episodeName(tt.season, tt.episode, tt.to) });
       readPlaylist(); // the season's length and dates are known now: whether there is a next episode
     });
   }
@@ -1177,9 +1275,10 @@ export function detach() {
   playerEl = null;
   W.lampac_player_ui_active = false;
   playingCard = null;
-  playingSE = { s: 0, e: 0 };
+  playingSE = { s: 0, e: 0, to: 0 };
   remote = null;
   pendingSeek = -1;
+  notSoon();
   // the receiver outlives the player: its state stays for the next one
   set({ ...initial, lists: state.lists, cast: state.cast, castDevice: state.castDevice });
 }
@@ -1220,6 +1319,7 @@ export function wire() {
       buffered: v ? bufferedEnd(v) : 0,
     });
     warmBeyond(Number(e.current) || 0, Number(e.duration) || 0);
+    nextAhead(Number(e.current) || 0, Number(e.duration) || 0, v);
   });
   V.follow('play', () => { if (!remote) set({ paused: false, ended: false }); });
   // a video that gives its place to another one pauses too: the person didn't, and the controls stay as they were
@@ -1228,6 +1328,8 @@ export function wire() {
   V.follow('loadeddata', () => { readMedia(); readPlaylist(); });
   V.follow('ended', () => {
     if (remote) return;
+    const v = video();
+    if (v && v.ended === false) return; // Lampa has gone on to the next episode already
     set({ ended: true });
     // Lampa plays on by itself within the release only
     if (beyond && !state.hop && field('playlist_next') && !lockedNow()) searchEpisode(beyond.s, beyond.e);
@@ -1239,16 +1341,18 @@ export function wire() {
   window.addEventListener('lampac-wt', onTogether);
   window.addEventListener('mx-auto-hop', readHop);
   window.addEventListener('mx-gst-switch', readWait);
+  window.addEventListener('mx-handover', readWait);
   window.addEventListener('mx-auto-switch', () => { readWait(); readReleases(); });
   window.addEventListener('mx-auto-releases', readReleases);
   // media events don't bubble, but they do pass the capture phase of their ancestors
   const media = (e: Event) => { if (state.open && isOurVideo(e)) readMedia(); };
   ['volumechange', 'ratechange', 'progress'].forEach((n) => document.addEventListener(n, media, true));
   document.addEventListener('seeked', (e) => {
-    if (!isOurVideo(e) || remote) return;
+    if (!isOurVideo(e) || remote || soon) return;
     pendingSeek = -1;
     readMedia();
   }, true);
+  onNativeCommand((name) => { if (name === 'next' && state.open && state.canNext) actions.next(); });
   try { Lampa.PlayerPlaylist.listener.follow('set', () => readPlaylist()); } catch (e) { /* older Lampa */ }
 }
 

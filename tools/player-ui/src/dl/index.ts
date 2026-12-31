@@ -55,9 +55,10 @@ function startFiles() {
 }
 
 export function initDownloads() {
-  // they talk to our server (its /dl/ and the iPhone app's files): on another Lampa the plugin is the player only
-  if ((window as any).movixio_dl || !AT_HOME) return;
-  pwaHead();
+  // the Android app takes a torrent's file itself, at any Lampa. In a browser they talk to our server (its /dl/ and the
+  // iPhone app's files): on another Lampa the plugin is the player only there
+  if ((window as any).movixio_dl || !(AT_HOME || hasNative())) return;
+  if (AT_HOME) pwaHead();
   if (hasNative()) {
     void askServer();
     start();

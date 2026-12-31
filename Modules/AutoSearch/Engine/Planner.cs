@@ -198,6 +198,13 @@ public sealed class Planner
         lock (j.Gate)
         {
             j.Touched = now();
+            if (w.Eps.Length > 0 && j.Want.Eps.Length == 0)
+            {
+                // the first one to ask did not know the season's lengths
+                j.Want.Eps = w.Eps;
+                foreach (var s in j.Streams.Where(s => s.Episodes != null))
+                    Counted(j, s, out _);
+            }
             if (ladder || voices)
                 j.LadderAsked = true;
             if (voices && j.VoicesOf.Add(w.Serial ? w.Episode : 0))
@@ -254,17 +261,20 @@ public sealed class Planner
                 s.Error = "не открылась в плеере";
             }
             if (j.Pick != null && j.Pick.Hash == hash.ToLowerInvariant())
-            {
-                j.Pick = j.Streams.Where(s => s.Usable).OrderByDescending(s => s.C.Score).FirstOrDefault();
-                if (j.Pick == null && j.State == "ready")
-                {
-                    j.FirstDone = false;
-                    j.State = "probe";
-                    j.Step = "Ищем другую раздачу";
-                }
-            }
+                Repick(j);
         }
         Kick(j);
+    }
+
+    /// <summary>The chosen stream is no good: another checked one, else the next releases are tried.</summary>
+    static void Repick(Job j)
+    {
+        j.Pick = j.Streams.Where(s => s.Usable).OrderByDescending(s => s.State == "ok").ThenByDescending(s => s.C.Score).FirstOrDefault();
+        if (j.Pick != null || j.State != "ready")
+            return;
+        j.FirstDone = false;
+        j.State = "probe";
+        j.Step = "Ищем другую раздачу";
     }
 
     /// <summary>Drops what nobody asked for in a while.</summary>
@@ -390,7 +400,7 @@ public sealed class Planner
     static Want At(Job j, int episode) => new()
     {
         Title = j.Want.Title, OriginalTitle = j.Want.OriginalTitle, Year = j.Want.Year, Serial = j.Want.Serial,
-        Season = j.Want.Season, Episode = episode, Runtime = j.Want.Runtime, Voice = j.Want.Voice
+        Season = j.Want.Season, Episode = episode, Runtime = j.Want.Runtime, Eps = j.Want.Eps, Voice = j.Want.Voice
     };
 
     async Task Work(Job j)
@@ -589,7 +599,13 @@ public sealed class Planner
                 var s = await Check(j, c, ep, ct);
                 if (!s.Usable)
                     continue;
-                await Media(j, s, ep, ct);
+                // a small picture plays: this one may take its place, its length is compared first (the plugin's improve)
+                bool weigh = c.Tier == "1080" && j.Pick?.C.Tier is "720" or "sd";
+                await Media(j, s, ep, ct, weigh);
+                if (weigh && s.Usable && !s.Own)
+                    await Media(j, s, ep, ct, true); // a slow release: what was read of it is in TorrServer's cache now
+                if (!s.Usable)
+                    continue;
                 return;
             }
         }
@@ -688,6 +704,8 @@ public sealed class Planner
                 s.Episodes = Files.Episodes(info.Files, j.Want.Season);
                 if (s.Episodes.Count == 0)
                     return Done(j, s, "dead", "в раздаче нет серий");
+                if (!Counted(j, s, out var test))
+                    await Measured(j, s, test, ct);
                 if (ep > 0 && Files.Find(s.Episodes, j.Want.Season, ep) == null)
                     return Done(j, s, "noep", "нет нужной серии");
             }
@@ -724,6 +742,72 @@ public sealed class Planner
         }
     }
 
+    /// <summary>A season of short episodes: which of them each file has, by how many files there are. False: that does
+    /// not say it, the length of the file test does.</summary>
+    static bool Counted(Job j, Stream s, out EpisodeFile test)
+    {
+        test = null;
+        var eps = j.Want.Eps;
+        int season = Math.Max(1, j.Want.Season);
+        var files = s.Episodes.Where(x => x.Season == season).ToList();
+        if (Pairs.Brief(eps) == 0)
+        {
+            files.ForEach(x => x.To = 0); // two long episodes in one file: the second is looked for by itself, as before
+            return true;
+        }
+        if (files.Count == 0 || files.Any(x => x.Own > 0))
+            return true;
+        if (files.Any(x => x.To > 0))
+        {
+            Pairs.Named(files, eps);
+            return true;
+        }
+        int of = s.C.F.Seasons.Count > 1 || s.C.F.EpOf == 0 ? files.Count : s.C.F.EpOf;
+        var layout = Pairs.ByCount(eps, of, files.Max(x => x.Episode), out bool sure);
+        if (layout != null)
+            Pairs.Number(files, season, layout);
+        test = files.Find(x => x.Episode <= eps.Length && eps[x.Episode - 1] <= Pairs.Brief(eps) * 1.3) ?? files[0];
+        return sure;
+    }
+
+    async Task Measured(Job j, Stream s, EpisodeFile test, CancellationToken ct)
+    {
+        if (!opt.FFProbe)
+            return;
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(12));
+            var m = await ts.Probe(s.Hash, test.Id, cts.Token);
+            if (m == null)
+                return;
+            lock (j.Gate)
+            {
+                s.Media = m;
+                s.Own = true;
+                if (Pairs.Layout(j.Want.Eps, m.Duration / 60) is { } layout)
+                    Pairs.Number(s.Episodes, test.Season, layout);
+            }
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            // the file does not say: the release's numbers are taken for TMDB's, as in any other season
+        }
+    }
+
+    /// <summary>How long the stream's file for this episode should be, minutes; 0: not known.</summary>
+    static int Minutes(Job j, Stream s, int ep)
+    {
+        var eps = j.Want.Eps;
+        var f = eps.Length == 0 ? null : Files.Find(s.Episodes, j.Want.Season, ep);
+        if (f == null || f.Episode > eps.Length)
+            return j.Want.Runtime;
+        int sum = 0;
+        for (int k = f.Episode; k <= Math.Min(eps.Length, Math.Max(f.Episode, f.To)); k++)
+            sum += eps[k - 1] > 0 ? eps[k - 1] : Pairs.Brief(eps);
+        return sum;
+    }
+
     static Stream Done(Job j, Stream s, string state, string error)
     {
         lock (j.Gate)
@@ -749,20 +833,54 @@ public sealed class Planner
         try
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromSeconds(20));   // (others wait for the place)
+            cts.CancelAfter(TimeSpan.FromSeconds(own ? 29 : 20));   // (others wait for the place)
             var m = await ts.Probe(s.Hash, id, cts.Token);
             if (m != null)
                 lock (j.Gate)
                 {
                     s.Media = m;
                     s.Own = true;
+                    int minutes = Minutes(j, s, ep);
+                    if (s.Usable && !AsLong(m.Duration, minutes, j.Want.Serial))
+                        Odd(j, s, minutes);
                 }
+            Kick(j);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             // no ffprobe: the menu keeps the title's words
         }
         finally { reads.Release(); }
+    }
+
+    /// <summary>The file lasts as long as the film (the episode) does: a trailer or another film of that name does not.
+    /// A longer or a shorter cut passes; an episode's length by TMDB is a rough one. Not known: no reason to refuse.
+    /// (plugin.js measures what plays the same way.)</summary>
+    public static bool AsLong(double seconds, int minutes, bool serial)
+    {
+        if (seconds <= 0 || minutes <= 0)
+            return true;
+        double m = seconds / 60;
+        return Math.Abs(m - minutes) <= Math.Min(5, minutes / 3.0)
+            || (serial ? m > minutes * 0.5 && m < minutes * 2.2 : m > minutes * 0.75 && m < minutes * 1.45);
+    }
+
+    /// <summary>A release of another length is put aside, unless a second one has the same: then TMDB is wrong.</summary>
+    static void Odd(Job j, Stream s, int minutes)
+    {
+        const string why = "другая длительность";
+        double sec = s.Media.Duration;
+        var twin = sec < minutes * 30 ? null : j.Streams.Find(x => x != s && x.Media != null && Math.Abs(x.Media.Duration - sec) < sec * 0.02);
+        if (twin != null)
+        {
+            if (twin.Error == why)
+                (twin.State, twin.Error) = ("ok", "");
+            return;
+        }
+        s.State = "dead";
+        s.Error = why;
+        if (j.Pick == s)
+            Repick(j);
     }
 
     // ------------------------------------------------------------------ what the client gets
@@ -783,15 +901,17 @@ public sealed class Planner
             bool wished = pick == null && !string.IsNullOrEmpty(studio) && j.State is "probe" or "ready" && j.Wishes.TryGetValue(Wish.Key(studio, ep), out var wish) && !wish.Done
                 && j.Ranked.Any(c => c.Speaks(studio) && c.R.Seeders > 0 && Ranker.Reject(c.R, c.F, At(j, ep)).Length == 0);
             if (pick == null && !string.IsNullOrEmpty(tier))
-                pick = j.Streams.Where(s => s.C.Tier == tier && has(s)).OrderBy(s => s.Extra).ThenByDescending(s => s.C.TierScore).FirstOrDefault();
-            pick ??= j.Pick != null && has(j.Pick) ? j.Pick : j.Streams.Where(has).OrderBy(s => s.Extra).ThenByDescending(s => s.C.Score).FirstOrDefault();
+                pick = j.Streams.Where(s => s.C.Tier == tier && has(s)).OrderByDescending(s => s.State == "ok").ThenBy(s => s.Extra).ThenByDescending(s => s.C.TierScore).FirstOrDefault();
+            pick ??= j.Pick != null && has(j.Pick) ? j.Pick : j.Streams.Where(has).OrderByDescending(s => s.State == "ok").ThenBy(s => s.Extra).ThenByDescending(s => s.C.Score).FirstOrDefault();
 
             var ladder = new List<StreamView>();
             foreach (string t in Ranker.Tiers)
             {
-                var best = j.Streams.Where(s => s.C.Tier == t && has(s))
-                    .OrderByDescending(s => s == pick).ThenByDescending(s => s.C.Speaks(studio)).ThenBy(s => s.Extra).ThenByDescending(s => s.C.TierScore).FirstOrDefault();
-                if (best != null && (!best.Extra || best == pick || best.C.Speaks(studio)))
+                // one checked only for its voice stands here for who plays it or listens to that voice, else it would push
+                // the tier's own release out of the menu
+                var best = j.Streams.Where(s => s.C.Tier == t && has(s) && (!s.Extra || s == pick || s.C.Speaks(studio)))
+                    .OrderByDescending(s => s == pick).ThenByDescending(s => s.State == "ok").ThenByDescending(s => s.C.Speaks(studio)).ThenBy(s => s.Extra).ThenByDescending(s => s.C.TierScore).FirstOrDefault();
+                if (best != null)
                     ladder.Add(ViewOf(best, want, ep, best == pick, studio));
             }
             // the sound menu: every other checked release whose tracks are known
@@ -855,14 +975,16 @@ public sealed class Planner
         {
             var e = Files.Find(s.Episodes, want.Season, ep);
             if (e != null)
-                v.file = new FileView { id = e.Id, path = e.Path, size = e.Size, s = e.Season, e = e.Episode };
-            v.episodes = s.Episodes?.Select(x => new[] { x.Season, x.Episode, x.Id }).ToList();
+                v.file = new FileView { id = e.Id, path = e.Path, size = e.Size, s = e.Season, e = e.Episode, to = e.To > e.Episode ? e.To : null, n = e.Own > 0 ? e.Own : null };
+            v.episodes = s.Episodes?.Select(x => x.To > x.Episode || x.Own > 0
+                ? new[] { x.Season, x.Episode, x.Id, Math.Max(x.Episode, x.To), x.Own > 0 ? x.Own : x.Episode }
+                : new[] { x.Season, x.Episode, x.Id }).ToList();
         }
         else if (s.Film != null)
             v.file = new FileView { id = s.Film.Id, path = s.Film.Path, size = s.Film.Size };
         if (s.Media != null)
         {
-            v.video = new MediaView { codec = s.Media.Codec, w = s.Media.Width, h = s.Media.Height, hdr = s.Media.Hdr };
+            v.video = new MediaView { codec = s.Media.Codec, w = s.Media.Width, h = s.Media.Height, hdr = s.Media.Hdr, sec = (int)s.Media.Duration };
             // a release with one voice and one nameless Russian track: the track is that voice
             string only = c.Voices.Count == 1 && s.Media.Audio.Count(a => a.Russian) == 1 ? c.Voices[0] : "";
             v.audio = s.Media.Audio.Select(a => new TrackView { who = a.Russian ? Facts.WhoSpeaks(a.Title) is { Length: > 0 } who ? who : only : "", lang = a.Lang, title = a.Title, codec = a.Codec, ch = a.Channels }).ToList();
@@ -912,6 +1034,7 @@ public sealed class StreamView
     public int meta_ms { get; set; }
     public bool pick { get; set; }
     public FileView file { get; set; }
+    /// <summary>[season, episode, file] or, of a file with several, [season, first, file, last, the release's own number].</summary>
     public List<int[]> episodes { get; set; }
     public MediaView video { get; set; }
     public List<TrackView> audio { get; set; }
@@ -924,6 +1047,10 @@ public sealed class FileView
     public long size { get; set; }
     public int s { get; set; }
     public int e { get; set; }
+    /// <summary>The last episode, when the file has several.</summary>
+    public int? to { get; set; }
+    /// <summary>The release's own number of the file, when it is not TMDB's: positions are kept under it.</summary>
+    public int? n { get; set; }
 }
 
 public sealed class MediaView
@@ -932,6 +1059,8 @@ public sealed class MediaView
     public int w { get; set; }
     public int h { get; set; }
     public string hdr { get; set; }
+    /// <summary>The file's length; 0: not known.</summary>
+    public int sec { get; set; }
 }
 
 public sealed class TrackView

@@ -5,6 +5,7 @@
 
 import { bytes } from '../dl/util';
 import { appInfo } from '../dl/native';
+import { barsNote } from '../lampa/bars';
 import { nativeCaps, nativeHdr } from '../lampa/video';
 import { AT_HOME } from '../home';
 import { probeUrl, sourceOf, type Source } from '../lampa/source';
@@ -367,7 +368,7 @@ export class Collector {
     const vw = v.videoWidth || 0;
     const vh = v.videoHeight || 0;
     const q = native ? null : this.frameRate(v);
-    rows.push({ k: 'Кадр', v: vw && vh ? vw + '×' + vh : 'ещё нет' });
+    rows.push({ k: 'Кадр', v: vw && vh ? [vw + '×' + vh, barsNote()].filter(Boolean).join(' · ') : 'ещё нет' });
     const dpr = window.devicePixelRatio || 1;
     const cw = v.clientWidth || (v.getBoundingClientRect ? v.getBoundingClientRect().width : 0) || window.innerWidth;
     const ch = v.clientHeight || (v.getBoundingClientRect ? v.getBoundingClientRect().height : 0) || window.innerHeight;

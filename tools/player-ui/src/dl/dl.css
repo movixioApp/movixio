@@ -3,8 +3,8 @@ player UI (dark,
 orange accent). Phone sizes follow the screen width; larger screens stay in Lampa's scale. */
 
 :root {
-  --mx-accent: #ff5500;
-  --mx-accent-2: #ff7a33;
+  --mx-accent: #ff3b3b;
+  --mx-accent-2: #ff6a6a;
   --mx-bg: #09080d;
   --mx-card: #17151d;
   --mx-line: rgba(255, 255, 255, 0.08);
@@ -241,7 +241,7 @@ body.mx-app .mx-tabbar .navigation-bar__body.mxd-tabs {
 .mxd-tab.is-on {
   background: var(--mx-accent);
   color: #fff;
-  box-shadow: 0 0.3em 1em rgba(255, 85, 0, 0.35);
+  box-shadow: 0 0.3em 1em rgba(255, 59, 59, 0.35);
 }
 
 .mxd-tab__ico {
@@ -526,7 +526,7 @@ body.mx-app .mx-tabbar .navigation-bar__body.mxd-tabs {
 
 body:not(.true--mobile) .mxd-season.focus,
 .mxd-season:active {
-  background: rgba(255, 85, 0, 0.18);
+  background: rgba(255, 59, 59, 0.18);
   box-shadow: inset 0 0 0 0.15em var(--mx-accent);
 }
 
@@ -549,7 +549,7 @@ body:not(.true--mobile) .mxd-season.focus,
 }
 
 .mxd-season__ico.is-done {
-  background: rgba(255, 85, 0, 0.16);
+  background: rgba(255, 59, 59, 0.16);
 }
 
 .mxd-season__ico.is-work {
@@ -602,11 +602,19 @@ body:not(.true--mobile) .mxd-season.focus,
   display: flex;
   align-items: flex-end;
   justify-content: center;
+}
+
+/* the dark ground fades, not the sheet: the page was read through it on its way */
+.mxd-sheet-layer::before {
+  content: "";
+  position: absolute;
+  inset: 0;
   background: rgba(0, 0, 0, 0.55);
   animation: mxd-fade 0.2s var(--mx-ease);
 }
 
 .mxd-sheet {
+  position: relative;
   scroll-padding: 1.4em 0;
   width: 100%;
   max-width: 34em;
@@ -644,6 +652,45 @@ body:not(.true--mobile) .mxd-season.focus,
   .mxd-sheet { border-radius: 1.4em; max-width: 26em; padding-bottom: 1.25em; }
   body:not(.true--mobile) .mxd-sheet__grip { visibility: hidden; }
   .mxd-sheet-host { font-size: 16px; }
+}
+
+/* a phone's sheet that has been closed (ui.tsx slideOut) */
+.mxd-sheet-host.is-out {
+  pointer-events: none;
+}
+
+.mxd-sheet-host.is-out .mxd-sheet-layer::before {
+  animation: mxd-fade 0.2s linear reverse both;
+}
+
+.mxd-sheet-host.is-out .mxd-sheet {
+  transition: none;
+  animation: mxd-down 0.22s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+.mxd-sheet-host.is-out .mxd-sheet * {
+  transition: none !important;
+  animation: none !important;
+}
+
+/* in the middle of a large screen it has no edge to go behind: it fades where it stands */
+@media (min-width: 760px) and (min-height: 500px) {
+  .mxd-sheet {
+    animation: mxd-fade 0.2s var(--mx-ease);
+  }
+
+  .mxd-sheet-host.is-out .mxd-sheet {
+    animation: mxd-fade 0.2s linear reverse both;
+  }
+}
+
+/* another page is on its way (movixio-ui, move.js): it comes without it */
+html.mxm .mxd-sheet-host.is-out {
+  display: none;
+}
+
+@keyframes mxd-down {
+  to { transform: translate3d(0, 100%, 0); }
 }
 
 @keyframes mxd-fade {
@@ -2114,7 +2161,7 @@ body:not(.true--mobile) .mxt-sn.focus,
 }
 
 .mxt-file.is-on {
-  background: rgba(255, 85, 0, 0.14);
+  background: rgba(255, 59, 59, 0.14);
 }
 
 .mxt-file__name {
@@ -2262,9 +2309,12 @@ body:not(.true--mobile) .mxt-sn.focus,
 
 .mxg-tier {
   min-width: 6.2em;
-  padding: 0.6em 0.95em;
+  height: 3.4em;
+  padding: 0 0.95em;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 0.12em;
   border-radius: 0.85em;
   background: rgba(255, 255, 255, 0.08);
@@ -2313,23 +2363,65 @@ body:not(.true--mobile) .mxg-tier.focus {
 
 .mxg-bone.is-wide {
   width: 6.6em;
-  height: 3.7em;
+  height: 3.4em;
   border-radius: 0.85em;
 }
 
+.mxg-bone.is-ep {
+  width: 2.75em;
+  height: 2.75em;
+  border-radius: 0.7em;
+}
+
+/* the plates' rows are as high as what comes in their place, and it comes softly */
+.mxg-chips {
+  min-height: 2.85em;
+  box-sizing: border-box;
+}
+
+.mxg-tiers {
+  min-height: 3.7em;
+  box-sizing: border-box;
+}
+
+.mxg-chips > .mxd-chip,
+.mxg-tiers > .mxg-tier {
+  animation: mxd-fade 0.2s ease-out;
+}
+
+.mxg-body {
+  display: contents;
+}
+
+.mxg-say {
+  min-height: 2.8em;
+  margin-top: 0.7em;
+  color: var(--mx-text-3);
+  font-size: 0.88em;
+  line-height: 1.4;
+}
+
+.mxg-say.is-warn {
+  color: #ffb84d;
+}
+
 .mxg .mxt-big {
-  margin-top: 1.4em;
+  margin-top: 0.7em;
 }
 
 /* a long sheet (many episodes, a low screen): the button stays in sight, the rest goes under it. Not for a remote: it
    finds its way by where things stand */
-.true--mobile .mxg .mxg-go {
+.true--mobile .mxg .mxg-dock {
   position: sticky;
   bottom: 0.9em;
   z-index: 1;
 }
 
-.true--mobile .mxg .mxg-go::before {
+.true--mobile .mxg .mxg-go {
+  position: relative;
+}
+
+.true--mobile .mxg .mxg-dock::before {
   content: "";
   position: absolute;
   left: -1.25em;
@@ -2352,6 +2444,10 @@ body:not(.true--mobile) .mxg-tier.focus {
 
 .mxg .mxt-ghost {
   margin-top: 0.6em;
+}
+
+.true--mobile .mxg .mxt-ghost {
+  margin-top: 0.9em; /* below the ground of the button above */
 }
 
 .mxg-foot {
@@ -2412,6 +2508,8 @@ body:not(.true--mobile) .mxg-foot__more.focus {
 
 @media (prefers-reduced-motion: reduce) {
   .mxg-bone,
+  .mxg-chips > .mxd-chip,
+  .mxg-tiers > .mxg-tier,
   .mxg-foot.is-busy .mxg-foot__text::before { animation: none; }
 }
 

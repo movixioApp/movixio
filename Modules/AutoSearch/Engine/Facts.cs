@@ -124,6 +124,9 @@ public sealed class Facts
     // «[06x01-06 из 10]»
     static readonly Regex NxE = new(@"(?<![\dA-Za-z])(\d{1,2})[xх](\d{2})(?:\s*[-–]\s*(?:\d{1,2}[xх])?(\d{2}))?(?![\dA-Za-z])(?:\s*из\s*(\d{1,3}))?", O);
     static readonly Regex EpisodesOf = new(@"(?:Сери[яий]|Эпизод[ыа]?|Episodes?)\s*:?\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?(?:\s*\(?\s*из\s*(\d{1,3}))?", O);
+    static readonly Regex YearAt = new(@"[(\[/]\s*(19|20)\d{2}(?!\d)", O);
+    // «1-77 серии из 77»
+    static readonly Regex OfEpisodes = new(@"(?<!\d)(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?\s*(?:сери[яий]|эпизод[ыа]?)(?:\s*из\s*(\d{1,3}))?", O);
     static readonly Regex BracketOf = new(@"\[\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?\s*из\s*(\d{1,3})\s*\]", O);
     static readonly Regex SxEy = new(@"\bS\d{1,2}E(\d{1,3})(?:\s*[-–]\s*(?:E|S\d{1,2}E)?(\d{1,3}))?\b", O);
 
@@ -252,11 +255,15 @@ public sealed class Facts
         Match ep = BracketOf.Match(t);
         if (!ep.Success)
             ep = EpisodesOf.Match(t);
+        if (!ep.Success)
+            ep = OfEpisodes.Match(t);
         if (ep.Success)
         {
             f.EpFrom = int.Parse(ep.Groups[1].Value, CultureInfo.InvariantCulture);
             f.EpTo = ep.Groups[2].Success ? int.Parse(ep.Groups[2].Value, CultureInfo.InvariantCulture) : f.EpFrom;
             f.EpOf = ep.Groups[3].Success ? int.Parse(ep.Groups[3].Value, CultureInfo.InvariantCulture) : 0;
+            if (!ep.Groups[2].Success && f.EpFrom == f.EpOf)
+                f.EpFrom = 1; // «77 из 77»: all of them
         }
         else if (nx.Success)
         {
@@ -281,7 +288,7 @@ public sealed class Facts
     static string Tail(string t)
     {
         int cut = t.Length;
-        Match y = Regex.Match(t, @"[(\[/]\s*(19|20)\d{2}(?!\d)");
+        Match y = YearAt.Match(t);
         if (y.Success)
             cut = y.Index;
         int b = t.IndexOfAny(new[] { '[', '|' });
@@ -308,11 +315,14 @@ public sealed class Facts
             names.Add(r.OriginalName);
         if (names.Count == 0)
         {
-            string head = t;
-            int cut = head.IndexOfAny(new[] { '(', '[', '|' });
+            // «Имя (другое имя) (1-4 сезон: 1-77 серии из 77) / Name / 2015-2019 / …»: a name may follow what is in brackets;
+            // «Name | Имя [2022, TV…]»
+            Match end = YearAt.Match(t);
+            string head = end.Success ? t.Substring(0, end.Index) : t;
+            int cut = head.IndexOf('[');
             if (cut > 0)
                 head = head.Substring(0, cut);
-            foreach (string part in head.Split('/'))
+            foreach (string part in Regex.Replace(head, @"\([^()]*(\)|$)", " ").Split('/', '|'))
                 if (!string.IsNullOrWhiteSpace(part))
                     names.Add(part.Trim());
         }

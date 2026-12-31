@@ -2,7 +2,7 @@
 // plugin; on somebody else's Lampa it comes with this one, and its tables from the server this plugin came from.
 
 import '../../i18n/i18n.js';
-import { AT_HOME, FROM } from './home';
+import { AT_HOME, LANG } from './home';
 
 type Vars = Record<string, string | number>;
 
@@ -19,8 +19,8 @@ interface I18n {
 
 const own = (window as unknown as { MxT: I18n }).MxT;
 
-if (!AT_HOME && FROM) {
-  own.base(FROM + '/lampa-main/plugins/movixio-ui/lang/');
+if (!AT_HOME && LANG) {
+  own.base(LANG);
   own.want();
 }
 
@@ -46,8 +46,9 @@ export function langName(code: string): string {
 
 export const EPISODES = N('{n} серия|{n} серии|{n} серий');
 
-/** «1 сезон, 2 серия», or the half that is known. */
-export function placeText(season: number, episode: number): string {
+/** «1 сезон, 2 серия», or the half that is known; «1 сезон, 3–4 серии» of a file with several episodes (to: its last). */
+export function placeText(season: number, episode: number, to = 0): string {
+  if (episode && to > episode) return T(season ? '{s} сезон, {a}–{b} серии' : '{a}–{b} серии', { s: season, a: episode, b: to });
   if (season && episode) return T('{s} сезон, {e} серия', { s: season, e: episode });
   return season ? T('{n} сезон', { n: season }) : episode ? T('{e} серия', { e: episode }) : '';
 }

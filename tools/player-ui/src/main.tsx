@@ -6,11 +6,15 @@ import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import css from './styles.css?inline';
 import { T } from './i18n';
-import { attach, detach, onStart, setLogo, wire } from './lampa/bridge';
+import { attach, detach, notify, onStart, setLogo, wire } from './lampa/bridge';
 import { initCast } from './lampa/cast';
 import { initOpening } from './lampa/opening';
-import { initStart } from './lampa/start';
+import { initAhead } from './lampa/ahead';
+import { initBars } from './lampa/bars';
+import { initHandover, isHanding } from './lampa/handover';
+import { initStart, isOpening } from './lampa/start';
 import { initNativeVideo } from './lampa/video';
+import { initVoice } from './lampa/voice';
 import { initDownloads } from './dl';
 import { isTv } from './dl/util';
 import { findLogo } from './lampa/logo';
@@ -99,7 +103,8 @@ function start(data: any) {
     detach();
     return;
   }
-  mount(player);
+  // the video goes on, only its source is another one: the controls stay as they are
+  if (!(isHanding() && host && host.parentNode === player)) mount(player);
   player.classList.add('lpx-on');
   // Lampa's own hints ("hold OK for the menu") belong to its screens, not over this player
   document.body.classList.add('lpx-open');
@@ -113,6 +118,7 @@ function start(data: any) {
 }
 
 function stop() {
+  if (isHanding()) return; // the same moment brings the next one
   const player = playerElement();
   if (player) player.classList.remove('lpx-on', 'lpx-controls', 'lpx-phone', 'lpx-casting');
   document.body.classList.remove('lpx-open');
@@ -132,18 +138,23 @@ function settings() {
 
 function boot() {
   if (W.lampac_player_ui) return;
+  W.lampac_player_ui_on = enabled; // whether the next video gets this player: asked before it opens (Modules/AutoSearch)
   W.lampac_player_ui = true;
   const style = document.createElement('style');
   style.id = 'lpx-css';
   style.textContent = css;
   document.head.appendChild(style);
   // the app's own video engine works for Lampa's player whichever controls are on
+  initVoice();
   try { initNativeVideo(); } catch (e) { try { console.error('[movixio]', e); } catch (x) { /* no console */ } }
   // developer statistics and Lampa's own playback info panel: with either controls
   try { initStats(); } catch (e) { try { console.error('[player-ui]', e); } catch (x) { /* no console */ } }
   wire();
   // a video opens at the person's second, and the player shows at the press: with either controls
   try { initStart(onStart); } catch (e) { try { console.error('[player-ui]', e); } catch (x) { /* no console */ } }
+  try { initHandover(isOpening, () => notify(T('Не удалось переключить, играет прежнее видео'))); } catch (e) { try { console.error('[player-ui]', e); } catch (x) { /* no console */ } }
+  try { initAhead(); } catch (e) { try { console.error('[player-ui]', e); } catch (x) { /* no console */ } }
+  try { initBars(); } catch (e) { try { console.error('[player-ui]', e); } catch (x) { /* no console */ } }
   try { initOpening(); } catch (e) { try { console.error('[player-ui]', e); } catch (x) { /* no console */ } }
   settings();
   Lampa.Player.listener.follow('start', start);

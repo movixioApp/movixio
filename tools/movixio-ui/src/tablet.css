@@ -576,6 +576,13 @@ body.mxu.mxu-phone.mxu-tablet .search__body {
   padding: 16px var(--mxu-side) 120px;
 }
 
+body.mxu.mxu-phone.mxu-tablet .search .search__keypad {
+  margin-left: calc(-1 * var(--mxu-side));
+  margin-right: calc(-1 * var(--mxu-side));
+  padding-left: var(--mxu-side);
+  padding-right: var(--mxu-side);
+}
+
 body.mxu.mxu-phone.mxu-tablet .search .simple-keyboard-input {
   height: 52px;
 }

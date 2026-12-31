@@ -5,18 +5,24 @@
 //
 // Lampa's own reading ahead of a torrent (Loading with { media }) goes under it too.
 //
-// window.lampac_opening: show({ data | card, title?, info?, text?, back? }), text(s), hide(), on().
+// «Автопоиск» waits under it too (Modules/AutoSearch): the words say what it is doing, the button leaves it. The screen
+// comes and goes softly; asked for again while it goes, it stays.
+//
+// window.lampac_opening: show({ data | card, title?, info?, text?, wait?, button?, back? }), text(s), hide(), on().
 
 import { T } from '../i18n';
 import { isTv } from '../dl/util';
 import { cardOf, posterOf, titleOf } from './bridge';
 import { findLogo } from './logo';
+import { initStage, stage } from './stage';
 
 declare const Lampa: any;
 
 const W = window as any;
 const CONTROLLER = 'mx_opening';
 const FOREVER = 240000;
+const LEAVE = 220; // as in styles.css
+const TOO_SOON = 900; // a second OK right after «Смотреть» (an impatient remote) is not a choice
 
 interface Opts {
   data?: any;
@@ -24,12 +30,19 @@ interface Opts {
   title?: string;
   info?: string;
   text?: string;
+  /** Somebody searches: the words are there at once. */
+  wait?: boolean;
+  button?: { name: string; call: () => void } | null;
   back?: (() => void) | null;
 }
 
 let el: HTMLElement | null = null;
+let going: { el: HTMLElement; timer: number } | null = null; // on its way out
 let back: (() => void) | null = null;
-let from = '';
+let button: Opts['button'] = null;
+let since = 0;
+let from = ''; // whose the remote was
+let over = ''; // the same, of a window that opened meanwhile (Lampa's one of files)
 let timer = 0;
 let seq = 0;
 
@@ -37,10 +50,10 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 function controller() {
   const C = Lampa.Controller;
-  C.add(CONTROLLER, { invisible: true, toggle() { C.clear(); }, back: cancel });
+  C.add(CONTROLLER, { invisible: true, toggle() { C.clear(); }, enter: press, back: cancel });
   try {
     const now = C.enabled().name;
-    if (now !== CONTROLLER) { from = from || now; C.toggle(CONTROLLER); }
+    if (now !== CONTROLLER) { from = from || now; over = now; C.toggle(CONTROLLER); }
   } catch (e) { C.toggle(CONTROLLER); }
 }
 
@@ -58,7 +71,8 @@ function build(): HTMLElement {
       ? '<div class="lpx-top lpx-top--phone"><div class="lpx-group">' + x_ + '</div><div class="lpx-title"></div><div class="lpx-group lpx-group--end"></div></div>'
       : '<div class="lpx-top"><div class="lpx-title"></div></div>' + x_.replace('lpx-opening__close', 'lpx-opening__close lpx-close')) +
     '<div class="lpx-loader"><svg class="lpx-spinner" viewBox="0 0 48 48" aria-hidden="true"><circle class="lpx-spinner__track" cx="24" cy="24" r="20"/><circle class="lpx-spinner__arc" cx="24" cy="24" r="20"/></svg></div>' +
-    '<div class="lpx-opening__text"></div>';
+    '<div class="lpx-opening__box"><div class="lpx-opening__text"></div><button type="button" class="lpx-opening__btn" tabindex="-1" hidden></button></div>';
+  (n.querySelector('.lpx-opening__btn') as HTMLElement).addEventListener('click', (e) => { e.stopPropagation(); press(); });
   const x = n.querySelector('.lpx-opening__close') as HTMLElement;
   if (tv) x.style.display = 'none';
   x.addEventListener('click', (e) => { e.stopPropagation(); cancel(); });
@@ -71,9 +85,23 @@ function show(o: Opts) {
   const tt = titleOf(card && !data.card ? { ...data, card } : data);
   back = o.back || null;
   if (!el) {
-    el = build();
-    document.body.appendChild(el);
+    since = Date.now();
+    if (going) {
+      clearTimeout(going.timer);
+      el = going.el;
+      el.classList.remove('is-leaving');
+      going = null;
+    } else {
+      el = build();
+      document.body.appendChild(el);
+    }
+    stage(true);
   }
+  el.classList.toggle('is-waiting', !!o.wait);
+  button = o.button || null;
+  const b = el.querySelector('.lpx-opening__btn') as HTMLElement;
+  b.hidden = !button;
+  if (button) b.textContent = button.name;
   const id = ++seq;
   const title = el.querySelector('.lpx-title') as HTMLElement;
   const name = o.title || tt.title;
@@ -105,16 +133,29 @@ function hide(stay?: boolean) {
   if (!el) return;
   clearTimeout(timer);
   const n = el;
-  const gone = () => { if (n.parentNode) n.parentNode.removeChild(n); };
+  if (going) going.el.remove();
+  const it = going = { el: n, timer: 0 };
+  const leave = () => {
+    if (going !== it) return; // needed again
+    n.classList.add('is-leaving');
+    it.timer = window.setTimeout(() => { n.remove(); if (going === it) going = null; }, LEAVE);
+  };
   // the player draws the same screen: this one goes when that one is on the glass, no page in between
-  if (stay) requestAnimationFrame(() => requestAnimationFrame(gone));
-  else gone();
+  if (stay) requestAnimationFrame(() => requestAnimationFrame(leave));
+  else leave();
   el = null;
   back = null;
-  const to = from;
-  from = '';
+  button = null;
+  const to = over === 'modal' && document.querySelector('.modal') ? over : from;
+  from = over = '';
   if (stay) return;
   try { if (Lampa.Controller.enabled().name === CONTROLLER) Lampa.Controller.toggle(to && to !== CONTROLLER ? to : 'content'); } catch (e) { /* no controller */ }
+  // the next release may be a moment away: the phone is not turned there and back for it
+  setTimeout(() => { if (!el && !Lampa.Player.opened()) stage(false); }, 50);
+}
+
+function press() {
+  if (button && Date.now() - since > TOO_SOON) button.call();
 }
 
 function cancel() {
@@ -153,7 +194,8 @@ function coverPreload() {
 }
 
 export function initOpening() {
-  W.lampac_opening = { show, text, hide: () => hide(), on: () => !!el };
+  W.lampac_opening = { show, text, hide: () => hide(), on: () => !!el, wait: true };
+  initStage(() => !!el);
   Lampa.Player.listener.follow('start', () => hide(true));
   Lampa.Player.listener.follow('external', () => hide());
   coverPreload();

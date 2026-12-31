@@ -18,6 +18,8 @@ public sealed class Want
     public int Episode { get; set; }
     /// <summary>Minutes: a film's length or one episode's; 0 when not known.</summary>
     public int Runtime { get; set; }
+    /// <summary>Series of short episodes: the season's lengths by TMDB, minutes (Pairs); empty: a file is one episode.</summary>
+    public int[] Eps { get; set; } = Array.Empty<int>();
     /// <summary>rus: a Russian voice-over first; orig: the original first; any: no preference.</summary>
     public string Voice { get; set; } = "rus";
     /// <summary>The tier the person chose last time for this title (2160hdr…): it starts first when it streams.</summary>
@@ -99,7 +101,7 @@ public static class Ranker
             int season = w.Season > 0 ? w.Season : 1;
             if (f.Seasons.Count > 0 && !f.Seasons.Contains(season))
                 return "another season";
-            if (w.Episode > 0 && f.EpTo > 0 && (w.Episode < f.EpFrom || w.Episode > f.EpTo))
+            if (w.Episode > 0 && f.EpTo > 0 && !Pairs.Covers(f, w))
                 return "no such episode";
         }
         return "";
@@ -125,7 +127,7 @@ public static class Ranker
     {
         if (r.Size <= 0)
             return 0;
-        double minutes = w.Runtime > 0 ? w.Runtime : (w.Serial ? 45 : 110);
+        double minutes = Pairs.Minutes(f, w) is > 0 and var file ? file : w.Runtime > 0 ? w.Runtime : (w.Serial ? 45 : 110);
         double count = 1;
         if (w.Serial)
         {
@@ -135,7 +137,9 @@ public static class Ranker
                 count = f.EpOf;
             else
                 count = 10;
-            count *= Math.Max(1, f.Seasons.Count);
+            // «1-4 сезон: 1-77 серии из 77»: the number is of all the seasons together
+            if (f.EpTo == 0 && f.EpOf == 0 || count < 5 * f.Seasons.Count)
+                count *= Math.Max(1, f.Seasons.Count);
         }
         return r.Size * 8.0 / (minutes * 60.0 * count) / 1e6;
     }

@@ -5,6 +5,7 @@
 
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
+import { AT_HOME } from '../home';
 import { T } from '../i18n';
 import { appInfo, getDl, isWebDl, localUrl, openAppMenu, overall, saveSettings, subscribe, useDl, active, type DlItem } from './native';
 import { downloadsOnTop, openDownloads } from './page';
@@ -29,9 +30,11 @@ function body(cls: string, on: boolean) {
   document.body.classList.toggle(cls, on);
 }
 
-/** A computer's browser tab: Lampa keeps its own look there, with "Загрузки" in its menu and the header. The apps,
- *  the iPhone's home-screen app and a phone's browser get the app's shell (the tab bar, the phone's header). */
-function desktopTab(): boolean {
+/** A computer's browser tab, and somebody else's Lampa in the Android app: Lampa keeps its own look there, with "Загрузки"
+ *  in its menu and the header. The apps at our server, the iPhone's home-screen app and a phone's browser get the app's
+ *  shell (the tab bar, the phone's header). */
+function plain(): boolean {
+  if (!AT_HOME) return true;
   if (!isWebDl() || standalone()) return false;
   try { return !Lampa.Platform.screen('mobile'); } catch (e) { return true; }
 }
@@ -241,7 +244,7 @@ function loadedUrls(): string[] {
 }
 
 function registerWorker() {
-  if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+  if (!AT_HOME || !('serviceWorker' in navigator) || !window.isSecureContext) return;
   try {
     navigator.serviceWorker.register('/dl/sw.js', { scope: '/', updateViaCache: 'none' })
       .then(() => navigator.serviceWorker.ready)
@@ -265,10 +268,11 @@ function offline(): boolean {
   return noNetwork() || serverDown;
 }
 
-/** The worker's word (dl-sw.js /__mxw/net): a network that is there but lets nothing through looks online here. */
+/** The worker's word (dl-sw.js /__mxw/net), or the Android app's where the site has none (plain http, another Lampa): a
+ *  network that is there but lets nothing through looks online here. */
 function askWorker(): Promise<boolean> {
   const sw = navigator.serviceWorker;
-  if (!sw || !sw.controller) return Promise.resolve(false);
+  if (!(sw && sw.controller) && !W.MovixioNative) return Promise.resolve(false);
   return fetch('/__mxw/net', { cache: 'no-store' })
     .then((r) => r.json())
     .then((j) => !!(j && j.down))
@@ -311,9 +315,10 @@ function offlineStart() {
 
 // ------------------------------------------------------------------ player
 
+/** An app that can't turn the phone out of sight (lampa/stage.ts). */
 function immersive(on: boolean) {
   const b = W.MovixioNative;
-  if (b && typeof b.immersive === 'function') { try { b.immersive(on); } catch (e) { /* old app */ } }
+  if (b && typeof b.turn !== 'function' && typeof b.immersive === 'function') { try { b.immersive(on); } catch (e) { /* old app */ } }
 }
 
 function cardFor(data: any): any {
@@ -379,7 +384,7 @@ function hookPlayer() {
 // ------------------------------------------------------------------ boot
 
 export function initShell() {
-  const desk = desktopTab();
+  const desk = plain();
   body('mx-app', !desk);
   body('mx-phone', !desk && !isTv());
   body('mx-web', isWebDl());

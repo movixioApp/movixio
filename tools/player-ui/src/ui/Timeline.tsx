@@ -21,6 +21,8 @@ interface Props {
 }
 
 const TIME_MODE = 'lpx_time_mode';
+/** As long as the longest glide of a jump (styles.css .lpx-tl--jump). */
+const GLIDE_MS = 350;
 
 /** The two times need this much room (em) not to run into each other. */
 const TIMES_EM = 4.6;
@@ -111,9 +113,12 @@ export function Timeline({ time, duration, buffered, marks, phone, tv, hold, loc
   const edge = Math.min(0.5, (hours ? 36 : 26) / width);
   const shown = drag !== null ? drag * duration : time;
   const lay = phone || tv;
-  // TV: a jump glides there; the time going by just stands where it is (a glide each second keeps a TV box busy)
+  // a TV and a phone: a jump glides there, to its end whatever else is drawn meanwhile; the time going by just stands
+  // where it is (a glide each second keeps a TV box busy)
   const before = useRef(time);
-  const jump = tv && Math.abs(time - before.current) > 3;
+  const glide = useRef(0);
+  if (lay && Math.abs(time - before.current) > 3) glide.current = Date.now() + GLIDE_MS;
+  const jump = Date.now() < glide.current;
   useEffect(() => { before.current = time; }, [time]);
   const bands = known && marks ? marks.map((m) => ({ ...m, to: Math.min(duration, m.end ?? duration) })).filter((m) => m.to > m.start) : [];
   const over = bands.find((m) => at * duration >= m.start && at * duration < m.to);
@@ -155,7 +160,8 @@ export function Timeline({ time, duration, buffered, marks, phone, tv, hold, loc
             />
           ))}
         </div>
-        {known && !tv && <div className="lpx-tl__thumb" style={{ left: played * 100 + '%' }} />}
+        {known && phone && <div className="lpx-tl__run" style={{ transform: `translateX(${played * 100}%)` }}><span className="lpx-tl__thumb" /></div>}
+        {known && !lay && <div className="lpx-tl__thumb" style={{ left: played * 100 + '%' }} />}
         {known && tv && hold && <HoldMark hold={hold} time={time} duration={duration} hours={hours} />}
         {known && tv && (
           <div className="lpx-tl__run" style={{ transform: `translateX(${played * 100}%)` }}>

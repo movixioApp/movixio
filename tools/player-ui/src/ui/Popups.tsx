@@ -1,14 +1,14 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import {
-  actions, airedEpisode, back, cardSeasons, checkingReleases, episodes, extras, field, fullEpisodes, genericName,
-  openPanelMenu, ownMenu, pick, pickTrack, playEpisode, playingEpisode, runExtra, searchEpisode, seasonMeta, seasonsKnown, stay, storage,
+  actions, airedEpisode, back, cardSeasons, askSources, checkingReleases, episodes, extras, field, fullEpisodes, genericName,
+  openPanelMenu, episodeOnScreen, goToEpisode, ownMenu, pick, pickTrack, playEpisode, playingEpisode, runExtra, searchEpisode, seasonMeta, seasonsKnown, stay, storage,
   t, takeVoice, voices, watchedPercent, type Episode, type Menu, type MenuItem, type SeasonMeta, type Snapshot, type Voice,
 } from '../lampa/bridge';
 import { day, EPISODES, langName, N, num, placeText, T, Tn } from '../i18n';
 import { stopCast } from '../lampa/cast';
 import { setStats, statsOn } from '../stats';
 import { Cast, Check, ChevronLeft, ChevronRight, Close, Flow, More, Play, Quality, Size, Speed, Spinner, Stats, Together } from './icons';
-import { qualityValue, qualityView, type QualityRow } from './quality';
+import { pictureLabel, qualityValue, qualityView, type QualityRow } from './quality';
 import { cls } from './util';
 
 // ------------------------------------------------------------------ shared pieces
@@ -135,12 +135,14 @@ function Rows({ menu, onPick, label = plainLabel, tv = 'm' }: {
 
 function QualityRows({ menu, onPick }: { menu: Menu; onPick(it: MenuItem): void }) {
   const view = qualityView(menu);
+  // the list grows while it is open: a source keeps the remote's focus wherever its row goes
+  const id = (r: QualityRow) => (r.item.raw && r.item.raw.instance && r.item.raw.instance.mx_other ? r.item.raw.instance.mx_online : r.item.key);
   const draw = (r: QualityRow) => (
     <button
-      key={r.item.key}
+      key={id(r)}
       type="button"
       tabIndex={-1}
-      data-tv={r.item.disabled ? undefined : 'q:' + r.item.key}
+      data-tv={r.item.disabled ? undefined : 'q:' + id(r)}
       className={cls('lpx-item', r.item.selected && 'is-selected', r.item.disabled && 'is-disabled')}
       onClick={() => onPick(r.item)}
     >
@@ -150,12 +152,19 @@ function QualityRows({ menu, onPick }: { menu: Menu; onPick(it: MenuItem): void 
           {r.title}
           {r.note && <span className="lpx-item__note">{r.note}</span>}
         </span>
+        {r.more && <span className="lpx-item__sub">{r.more}</span>}
       </span>
+      {r.more && <ChevronRight />}
     </button>
   );
   return (
     <>
+      {view.own && <div className="lpx-sect">{view.own}</div>}
       {view.top.map(draw)}
+      {view.releases.length > 0 && <div className="lpx-sect lpx-sect--gap">{T('Раздачи')}</div>}
+      {view.releases.map(draw)}
+      {view.online.length > 0 && <div className="lpx-sect lpx-sect--gap">{T('Онлайн-источники')}</div>}
+      {view.online.map(draw)}
       {view.compressed.length > 0 && <div className="lpx-sect lpx-sect--gap">{T('Сжатие на сервере')}</div>}
       {view.compressed.map(draw)}
       {checkingReleases() && <BoneRows n={2} />}
@@ -240,7 +249,7 @@ export function AudioSubsPopup({ lists, releases, onClose }: { /** Snapshot.list
             )}
             {more && other && (
               <>
-                <div className="lpx-sect lpx-sect--gap">{T('Из других раздач')}</div>
+                <div className="lpx-sect lpx-sect--gap">{T('Другие озвучки')}</div>
                 {other.list.map((v) => <VoiceRow key={v.id} v={v} onPick={() => takeVoice(v.id)} />)}
                 {other.busy && <BoneRows n={other.list.length ? 1 : 3} />}
               </>
@@ -331,7 +340,7 @@ function buildRows(panelQuality: string, hasFlow: boolean): Row[] {
   const rows: Row[] = [];
   const quality = qualityMenu();
   if (quality) {
-    rows.push({ id: 'quality', icon: <Quality />, label: t('player_quality', T('Качество')), value: qualityValue(quality, panelQuality), open: qualityMenu });
+    rows.push({ id: 'quality', icon: <Quality />, label: t('player_quality', T('Качество')), value: qualityValue(quality, panelQuality), open: () => { askSources(); return qualityMenu(); } });
   }
   if (hasFlow) {
     const flow = openPanelMenu('flow');
@@ -357,7 +366,7 @@ function buildRows(panelQuality: string, hasFlow: boolean): Row[] {
 /** Moving to a menu that is already open lower in the stack (Lampa reopens a parent by showing it again) pops back to it. */
 function goTo(stack: Menu[], m: Menu): Menu[] {
   const i = stack.findIndex((x) => x.title === m.title);
-  return i >= 0 ? [...stack.slice(0, i), m] : [...stack, m];
+  return i >= 0 ? [...stack.slice(0, i), { ...m, kind: stack[i].kind }] : [...stack, m];
 }
 
 export function SettingsPopup({ quality, releases, hasFlow, onDone, tvBack }: {
@@ -391,7 +400,8 @@ export function SettingsPopup({ quality, releases, hasFlow, onDone, tvBack }: {
   const choose = (it: MenuItem) => {
     if (!top) return;
     const r = pick(top, it);
-    if ('next' in r) { setDir('in'); setStack((s) => goTo(s, r.next)); }
+    // a source with several pictures (Modules/AutoSearch): its own list
+    if ('next' in r) { setDir('in'); setStack((s) => goTo(s, top.kind === 'quality' ? { ...r.next, kind: 'sizes' } : r.next)); }
     else if ('stay' in r) setStack((s) => [...s.slice(0, -1), r.stay]);
     else { setDir('back'); setStack([]); setVersion((v) => v + 1); }
   };
@@ -418,7 +428,7 @@ export function SettingsPopup({ quality, releases, hasFlow, onDone, tvBack }: {
             <span>{top.title}</span>
           </button>
           <div className="lpx-scroll">
-            {top.kind === 'quality' ? <QualityRows menu={top} onPick={choose} /> : <Rows menu={top} onPick={choose} />}
+            {top.kind === 'quality' ? <QualityRows menu={top} onPick={choose} /> : <Rows menu={top} onPick={choose} label={top.kind === 'sizes' ? pictureLabel : undefined} />}
           </div>
         </div>
       ) : (
@@ -490,14 +500,23 @@ interface EpRow {
   wait: boolean;
 }
 
-function rowOf(ep: Episode, meta: SeasonMeta): EpRow {
-  const m = (meta[ep.season] || {})[ep.episode];
+function rowOf(ep: Episode, meta: SeasonMeta, n = ep.episode): EpRow {
+  const m = (meta[ep.season] || {})[n];
+  const pair = ep.to > ep.episode; // a file with several episodes: each has a row of its own
   return {
-    key: 'p' + ep.key, season: ep.season, episode: ep.episode, num: ep.episode || ep.key + 1, item: ep,
-    current: ep.current, percent: ep.percent, minutes: (m && m.minutes) || ep.minutes, img: (m && m.still) || ep.img,
-    name: (m && !genericName(m.name) ? m.name : '') || ep.title, date: m ? m.date : '', overview: m ? m.overview : '',
+    key: 'p' + ep.key + (n > ep.episode ? '.' + n : ''), season: ep.season, episode: n, num: n || ep.key + 1, item: ep,
+    current: ep.current && (!pair || episodeOnScreen() === n), percent: pair ? watchedPercent(ep.season, n) : ep.percent,
+    minutes: (m && m.minutes) || (pair ? 0 : ep.minutes), img: (m && m.still) || ep.img,
+    name: (m && !genericName(m.name) ? m.name : '') || (pair ? '' : ep.title), date: m ? m.date : '', overview: m ? m.overview : '',
     aired: true, wait: ep.season > 0 && !meta[ep.season],
   };
+}
+
+/** The rows of the playlist's files. */
+function rowsOf(list: Episode[], meta: SeasonMeta): EpRow[] {
+  const out: EpRow[] = [];
+  list.forEach((ep) => { for (let n = ep.episode; n <= Math.max(ep.episode, ep.to); n++) out.push(rowOf(ep, meta, n)); });
+  return out;
 }
 
 /**
@@ -506,22 +525,22 @@ function rowOf(ep: Episode, meta: SeasonMeta): EpRow {
  */
 function seasonRows(n: number, list: Episode[], meta: SeasonMeta, full: boolean, count: number): EpRow[] {
   const own = list.filter((e) => e.season === n);
-  if (!full || !n) return own.map((ep) => rowOf(ep, meta));
+  if (!full || !n) return rowsOf(own, meta);
   const tm = meta[n] || {};
   const nums = new Set<number>(Object.keys(tm).map(Number).filter((x) => x > 0));
   if (!nums.size) for (let i = 1; i <= count; i++) nums.add(i);
-  own.forEach((ep) => { if (ep.episode > 0) nums.add(ep.episode); });
+  own.forEach((ep) => { for (let e = ep.episode; e > 0 && e <= ep.to; e++) nums.add(e); });
   const cur = playingEpisode();
   // the playing file has numbers of its own: it marks itself; one Lampa couldn't number is marked here by the play's
   const listed = list.some((x) => x.current && x.season > 0);
   const rows = Array.from(nums).sort((a, b) => a - b).map((num): EpRow => {
-    const ep = own.find((x) => x.episode === num);
-    if (ep) return rowOf(ep, meta);
+    const ep = own.find((x) => x.episode <= num && num <= x.to);
+    if (ep) return rowOf(ep, meta, num);
     const m = tm[num];
     const date = m ? m.date : '';
     return {
       key: 's' + n + 'e' + num, season: n, episode: num, num, item: null,
-      current: !listed && cur.s === n && cur.e === num, percent: watchedPercent(n, num),
+      current: !listed && cur.s === n && cur.e <= num && num <= cur.to, percent: watchedPercent(n, num),
       minutes: m ? m.minutes : 0, img: m ? m.still : '', name: m && !genericName(m.name) ? m.name : '', date,
       overview: m ? m.overview : '', aired: airedEpisode(n, num, date), wait: !meta[n],
     };
@@ -534,7 +553,8 @@ function seasonRows(n: number, list: Episode[], meta: SeasonMeta, full: boolean,
 /** The playlist's episode plays at once; one the release lacks is found by auto-search (this player waits for it). */
 function pickRow(r: EpRow, onDone: () => void) {
   if (r.item) {
-    if (!r.item.current) playEpisode(r.item);
+    if (!r.item.current) playEpisode(r.item, r.episode);
+    else if (r.item.to > r.item.episode) goToEpisode(r.episode);
     onDone();
     return;
   }
@@ -658,7 +678,7 @@ export function EpisodesPopup({ title, onDone }: { title: string; onDone(): void
         </div>
       )}
       <div className="lpx-scroll" ref={scroller}>
-        {elsewhere && <div className="lpx-ep-note">{T('Этого сезона нет в текущей раздаче — серию найдёт автопоиск')}</div>}
+        {elsewhere && <div className="lpx-ep-note">{T('Этого сезона здесь нет — серию найдёт автопоиск')}</div>}
         {rows.map((r) => (
           <button
             key={r.key}

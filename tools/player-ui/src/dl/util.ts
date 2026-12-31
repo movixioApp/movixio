@@ -147,11 +147,18 @@ export function noty(text: string) {
 
 /** Downloads are for accounts: say so and open the login (users.js puts it on its header icon). */
 export function askLogin() {
-  noty(T('Скачивать можно после входа в аккаунт'));
-  try {
-    const icon = Lampa.Head.render().find('.open--localaccount');
-    if (icon.length) setTimeout(() => icon.trigger('hover:enter'), 300);
-  } catch (e) { /* no login plugin: the notice says what to do */ }
+  const say = () => noty(T('Скачивать можно после входа в аккаунт'));
+  let icon: any = null;
+  try { icon = Lampa.Head.render().find('.open--localaccount'); } catch (e) { /* no login plugin: the notice says what to do */ }
+  if (!icon || !icon.length) return say();
+  setTimeout(() => icon.trigger('hover:enter'), 30); // (a menu this was chosen in closes first)
+  let n = 0;
+  const wait = setInterval(() => { // it is said over the window; without one the login has said why there is none
+    const win = document.querySelector('body > .modal');
+    if (!win && ++n < 40) return;
+    clearInterval(wait);
+    if (win || !document.querySelector('.noty--visible')) say();
+  }, 50);
 }
 
 let appTv: boolean | null = null;

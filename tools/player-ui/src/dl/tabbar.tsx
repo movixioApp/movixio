@@ -3,6 +3,7 @@
 // landscape, where it stands on the right) and the same floating panel (Lampa's glass style when that is on).
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { N, T } from '../i18n';
 import { active, overall, useDl } from './native';
@@ -79,6 +80,8 @@ function menuItem(action: string): boolean {
 function go(tab: Tab) {
   const c = component();
   try {
+    const own = (window as any).MxTabs;
+    if (own && own.back(tab)) return; // (movixio-ui: that page is open under this one)
     if (tab === 'main') {
       if (c === 'main') return covered() ? undefined : pageTop();
       if (!menuItem('main')) {
@@ -146,10 +149,10 @@ function TabBar() {
       const t = tabOf(c);
       if (t) setTab(t);
       else if (a.activity) { // a page of no tab stays with the one it was opened from, after «Назад» as well
+        const back = (window as any).MxBack; // the site's look: «Назад» leads to the search from here
+        if (back && back.searched && back.searched(a)) a.activity.mxdTab = 'search';
         if (a.activity.mxdTab) setTab(a.activity.mxdTab);
         else a.activity.mxdTab = lit.current;
-        const back = (window as any).MxBack; // the site's look: «Назад» leads to the search from here
-        if (back && back.searched && back.searched(a)) light('search');
       }
       document.body.classList.toggle('mx-can-back', !!c && ROOTS.indexOf(c) < 0);
       document.body.classList.toggle('mx-page-dl', c === 'movixio_downloads'); // it has a large title of its own
@@ -165,10 +168,13 @@ function TabBar() {
     const activity = () => setTimeout(update, 0);
     Lampa.Listener.follow('activity', activity);
     Lampa.Listener.follow('menu', menu);
+    const settle = () => flushSync(update); // the site's look is about to show the new page (movixio-ui, move.js)
+    window.addEventListener('mx-settle', settle);
     const iv = setInterval(update, 1000); // back and forward move without an event on some Lampa versions
     update();
     return () => {
       clearInterval(iv);
+      window.removeEventListener('mx-settle', settle);
       try {
         Lampa.Listener.remove('activity', activity);
         Lampa.Listener.remove('menu', menu);

@@ -6,6 +6,8 @@
 // Works for any source and whichever controls are on. gst.js and abr.js hand over a second of their own (they know what
 // they change) in window.lampac_hls_start.
 
+import { adopt, atHand, isHanding } from './handover';
+
 declare const Lampa: any;
 
 const W = window as any;
@@ -61,10 +63,19 @@ function second(src: string, change: boolean): number {
   const hint = W.lampac_hls_start;
   if (hint && hint.t > 1 && Date.now() - hint.at < 60000 && /\/(gst|abr)\//.test(src)) return hint.t;
   if (change && last > 1) return last;
-  let how = '';
-  try { how = String(Lampa.Storage.field('player_timecode')); } catch (e) { /* older Lampa */ }
-  if (!change && (how === 'again' || how === 'ask')) return 0;
+  if (!change && /^(again|ask)$/.test(timecode())) return 0;
   return saved(d.timeline);
+}
+
+function timecode(): string {
+  try { return String(Lampa.Storage.field('player_timecode')); } catch (e) { return ''; /* older Lampa */ }
+}
+
+/** The second a video that is not in the player yet will begin at; -1: Lampa asks the person first. */
+export function placeOf(d: any): number {
+  const how = timecode();
+  if (how === 'ask' && d.timeline && Number(d.timeline.percent) > 0) return -1;
+  return how === 'again' || how === 'ask' ? 0 : saved(d.timeline);
 }
 
 function hookHls() {
@@ -121,6 +132,19 @@ function finish() {
   clearInterval(timer);
   timer = 0;
   thaw();
+  mark();
+}
+
+/** The video that takes over plays at its second already (handover.ts): nothing to wait for, nothing to cover. */
+function arrived() {
+  const v = video();
+  place = null;
+  changing = false;
+  clearInterval(timer);
+  timer = 0;
+  last = (v && Number(v.currentTime)) || 0;
+  W.lampac_hls_start = null;
+  thaw(true);
   mark();
 }
 
@@ -188,11 +212,19 @@ export function initStart(changed: () => void) {
 
   const url = V.url;
   V.url = function (this: any, src: any, change: any) {
+    let r: any;
+    let opened = false;
+    if (atHand()) {
+      const now = playdata();
+      // «true»: a link Lampa would read for its levels first (an iPhone's playlist) is open already
+      const taken = adopt(String(src || ''), () => { opened = true; r = url.call(this, src, true); }, () => noJump(now && now.timeline));
+      if (taken) { arrived(); return r; }
+    }
     const t = second(String(src || ''), !!change);
     hookHls();
     begin(t, !!change);
     // eslint-disable-next-line prefer-rest-params
-    const r = url.apply(this, arguments as any);
+    if (!opened) r = url.apply(this, arguments as any);
     W.lampac_hls_start = null; // taken: not for the next video
     if (place) {
       put(video());
@@ -205,7 +237,7 @@ export function initStart(changed: () => void) {
 
   const destroy = V.destroy;
   V.destroy = function (this: any, savemeta: any) {
-    if (savemeta === true) freeze();
+    if (savemeta === true && !isHanding()) freeze();
     // eslint-disable-next-line prefer-rest-params
     return destroy.apply(this, arguments as any);
   };

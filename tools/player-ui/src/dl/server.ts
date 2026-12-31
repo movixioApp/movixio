@@ -2,10 +2,12 @@
 //   encode  it re-encodes video ("ok gpu", "ok cpu"): the viewer picks a quality;
 //   copy    it only repacks ("ok copy", a server without a video card): the file weighs and looks as its source, so
 //           there is nothing to pick, and only torrents are offered, where every release says its own quality;
-//   none    there is no service: a release's file goes to the browser's own downloads, as it is.
+//   none    there is no service: a release's file goes to the browser's own downloads, as it is; the Android app takes it
+//           itself, and asks nobody's leave (no account).
 
 import { useSyncExternalStore } from 'react';
 import { newAbort } from '../abort';
+import { AT_HOME } from '../home';
 
 export type DlMode = 'encode' | 'copy' | 'none';
 
@@ -17,7 +19,7 @@ function saved(): DlMode {
     const m = localStorage.getItem(KEY);
     if (m === 'encode' || m === 'none') return m;
   } catch (e) { /* no storage */ }
-  return 'copy'; // not known yet: promise nothing
+  return AT_HOME ? 'copy' : 'none'; // not known yet: promise nothing
 }
 
 let mode: DlMode = saved();

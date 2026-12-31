@@ -476,6 +476,29 @@ function GetSheet({ card, first, one, note, close }: {
 
   useEffect(() => { keepFocus(box.current); });
 
+  // the chosen season in the middle of its strip: a long series opens on its last one, past the edge
+  const strip = useRef<HTMLDivElement>(null);
+  const shown = useRef(0);
+  useEffect(() => {
+    const el = strip.current;
+    const on = el && el.querySelector('.is-on') as HTMLElement | null;
+    if (!el || !on) return;
+    const calm = !shown.current || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const left = on.offsetLeft - el.offsetLeft - (el.clientWidth - on.offsetWidth) / 2;
+    if (calm || !el.scrollTo) el.scrollLeft = left;
+    else el.scrollTo({ left, behavior: 'smooth' });
+    shown.current = season;
+  }, [season, single]);
+
+  // what is found, or not, takes the place of the plates: the sheet does not jump under the finger
+  const body = useRef<HTMLDivElement>(null);
+  const tall = useRef(0);
+  useEffect(() => {
+    if (!body.current || none || here) return;
+    const { firstElementChild: a, lastElementChild: b } = body.current; // (it has no box of its own: the button is held in sight by the whole sheet)
+    tall.current = b!.getBoundingClientRect().bottom - a!.getBoundingClientRect().top;
+  });
+
   const go = () => {
     if (!target.length) return;
     const name = f.voices.find((v) => v.id === vid);
@@ -503,6 +526,12 @@ function GetSheet({ card, first, one, note, close }: {
       : picked.length ? T('Скачать {what}', { what: episodesText(target.length) })
         : (left.length < eps.length ? T('Докачать сезон') : T('Скачать сезон')) + ' · ' + episodesText(target.length);
 
+  // one line of words over the button, the weightiest: it has its place from the start
+  const says: [string, boolean] = !rel ? ['', false]
+    : blind(rel) ? [T('Этот браузер не показывает видео в формате {codec}. Выберите другое качество.', { codec: rel.video!.codec === 'av1' ? 'AV1' : rel.video!.codec === 'hevc' ? 'HEVC' : T('XviD или DVD') }), true]
+      : low ? [T('Свободно {size} {where}, на загрузку не хватит.', { size: bytes(dl.storage.free), where: onDevice() }), true]
+        : directDownloads() && rel.audio && rel.audio.length > 1 && quality === 'src' ? [T('В файле останутся все озвучки раздачи, переключить их можно в плеере.'), false] : ['', false];
+
   return (
     <div ref={box} className="mxt mxg">
       <div className="mxg-head">
@@ -517,12 +546,18 @@ function GetSheet({ card, first, one, note, close }: {
       {note && <div className="mxt-note is-warn">{note}</div>}
 
       {tv && !single && seasons.length > 1 && (
-        <div className="mxg-seasons">
+        <div ref={strip} className="mxg-seasons">
           {seasons.map((x) => (
             <Btn key={x.n} className={'mxd-chip' + (x.n === season ? ' is-on' : '')}
               onPress={() => { if (x.n !== season) { flips.current++; setPicked([]); setSeason(x.n); } }}>{placeText(x.n, 0)}</Btn>
           ))}
         </div>
+      )}
+      {tv && !single && !eps.length && sdata === undefined && (
+        <>
+          <div className="mxt-label">{T('Серии')}</div>
+          <div className="mxg-eps" aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <i key={i} className="mxg-bone is-ep" />)}</div>
+        </>
       )}
       {tv && !single && eps.length > 0 && (
         <>
@@ -543,14 +578,14 @@ function GetSheet({ card, first, one, note, close }: {
       {here ? (
         <div className="mxt-big is-done"><IcoCheck />{T('Сезон уже в загрузках')}</div>
       ) : none ? (
-        <div className="mxg-none">
+        <div className="mxg-none" style={tall.current ? { minHeight: tall.current } : undefined}>
           <div className="mxg-none__title">{f.state === 'error' ? T('Поиск раздач не ответил') : T('Подходящей раздачи не нашлось')}</div>
           <div className="mxg-none__text">{T('Можно поискать ещё раз или выбрать раздачу самому.')}</div>
-          <Btn className="mxt-big mxg-go" onPress={manual}>{T('Выбрать раздачу')}</Btn>
+          <div className="mxg-dock"><Btn className="mxt-big mxg-go" onPress={manual}>{T('Выбрать раздачу')}</Btn></div>
           <Btn className="mxt-ghost" onPress={() => { if (s) searches.delete(s.key); setAgain((n) => n + 1); }}>{T('Искать ещё раз')}</Btn>
         </div>
       ) : (
-        <>
+        <div ref={body} className="mxg-body">
           <div className="mxt-label">{T('Озвучка')}</div>
           {voices.length ? (
             <div className="mxg-chips">
@@ -572,14 +607,14 @@ function GetSheet({ card, first, one, note, close }: {
               ))}
             </div>
           ) : <Bones n={2} wide />}
-          {rel && blind(rel) && (
-            <div className="mxt-note is-warn">{T('Этот браузер не показывает видео в формате {codec}. Выберите другое качество.', { codec: rel.video!.codec === 'av1' ? 'AV1' : rel.video!.codec === 'hevc' ? 'HEVC' : T('XviD или DVD') })}</div>
-          )}
-          {low && <div className="mxt-note is-warn">{T('Свободно {size} {where}, на загрузку не хватит.', { size: bytes(dl.storage.free), where: onDevice() })}</div>}
-          <Btn className="mxt-big mxg-go" onPress={go}>
-            <IcoDownload />
-            <span>{label}{size > 0 ? ' · ' + (exact ? '' : '≈ ') + bytes(size) : ''}</span>
-          </Btn>
+          {!says[1] && <div className="mxg-say">{says[0]}</div>}
+          <div className="mxg-dock">
+            {says[1] && <div className="mxg-say is-warn">{says[0]}</div>}
+            <Btn className="mxt-big mxg-go" onPress={go}>
+              <IcoDownload />
+              <span>{label}{size > 0 ? ' · ' + (exact ? '' : '≈ ') + bytes(size) : ''}</span>
+            </Btn>
+          </div>
           {single > 0 && !files && left.length > 1 && (
             <Btn className="mxt-ghost" onPress={() => { setSingle(0); setPicked([]); }}>{T('Весь {n} сезон', { n: season })}{' · ' + episodesText(left.length)}</Btn>
           )}
@@ -590,10 +625,7 @@ function GetSheet({ card, first, one, note, close }: {
             </span>
             <Btn className="mxg-foot__more" onPress={manual}>{T('Выбрать раздачу')}</Btn>
           </div>
-          {directDownloads() && rel && rel.audio && rel.audio.length > 1 && quality === 'src' && (
-            <div className="mxt-note">{T('В файле останутся все озвучки раздачи, переключить их можно в плеере.')}</div>
-          )}
-        </>
+        </div>
       )}
     </div>
   );

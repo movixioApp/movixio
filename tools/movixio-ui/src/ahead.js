@@ -659,6 +659,7 @@
   function quick(sources) {
     var find = sources.search;
     var timer = 0;
+    var faces = 0;
     var sent = null; // the word being looked for, or found
     var sentAt = 0;
     var again = false; // it did not come: the same word may be asked for once more
@@ -677,6 +678,17 @@
       if (!on && typing) on = !s.querySelector('.search__results .card, .search__results .selector');
       bones.search(on);
       if (few) say(s, FEW);
+      clearTimeout(faces);
+      if (env.phone && !saving && !on) faces = setTimeout(safe(function () { names(s); }), 700);
+    }
+
+    /** The first ones found: is their name a picture? Asked at the press, its room stood empty on the title's page. */
+    function names(s) {
+      if (!s.isConnected || navigator.onLine === false) return;
+      each([].slice.call(s.querySelectorAll('.search__results .card'), 0, 4), function (el) {
+        var card = env.cardOf(el);
+        if (isTitle(card) && env.logo) env.logo(card);
+      });
     }
 
     function say(root, words) {
@@ -753,6 +765,7 @@
     window.addEventListener('online', back);
     var off = function () {
       clearTimeout(timer);
+      clearTimeout(faces);
       window.removeEventListener('online', back);
       if (Lampa.Search.listener.remove) Lampa.Search.listener.remove('close', off);
     };

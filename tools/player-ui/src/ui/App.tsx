@@ -8,7 +8,7 @@ import * as I from './icons';
 import { AudioSubsPopup, CastPopup, EpisodesPopup, EpisodesTv, SettingsPopup, TogetherPopup, warmEpisodes, type ShareDevice } from './Popups';
 import { Timeline } from './Timeline';
 import { claim, find, focusables, held, mark, next as nextFocus, release, reveal, sinceKey, type Dir, type TvKey } from './tv';
-import { cls, useSnapshot, type Pace } from './util';
+import { cls, MINUS, useSnapshot, type Pace } from './util';
 import { VolumeControl } from './Volume';
 
 type PopupKind = 'audio' | 'settings' | 'episodes' | 'cast' | 'together' | null;
@@ -21,7 +21,11 @@ const IDLE_MS = 3000;
 const IDLE_TV_MS = 5000;
 /** A held arrow with no more word from the remote (its key up got lost) counts as let go. */
 const HOLD_LOST_MS = 900;
-const SHEET_OUT_MS = 220;
+const SHEET_OUT_MS = 260;
+/** The sum beside a ten-second button stays this long after the last press, then goes (styles.css .lpx-jump). */
+const JUMP_MS = 520;
+/** ...and the video goes this long after it: once the sum has come to its place. */
+const JUMP_SEEK_MS = 380;
 /** A popup on a big screen fades out a little quicker than it came in (0.2s, styles.css .lpx-pop). */
 const POP_OUT_MS = 150;
 const touchDevice = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) && !(window.matchMedia && window.matchMedia('(pointer: fine)').matches);
@@ -50,6 +54,26 @@ function Btn({ label, onClick, children, className, pop, expanded, tip = 'mid' }
   );
 }
 
+/** A series of ten-second jumps one way: the seconds so far; `taps`: by double taps on the picture, not on the button. */
+interface Jumps { dir: 1 | -1; sum: number; on: boolean; taps: boolean }
+
+/** Ten seconds back or on, on a touch screen: the number leaves the ring and stands beside it with the sum of the
+ *  presses, then the ring has it again. */
+function JumpBtn({ dir, jumps, className, onClick }: { dir: 1 | -1; jumps: Jumps | null; className?: string; onClick(): void }) {
+  const mine = jumps && jumps.dir === dir ? jumps : null;
+  return (
+    <Btn
+      label={dir > 0 ? T('Вперёд на 10 секунд') : T('Назад на 10 секунд')}
+      className={cls('lpx-jump', dir < 0 && 'lpx-jump--back', mine?.on && 'is-on', className)}
+      onClick={onClick}
+    >
+      <I.Ring forward={dir > 0} />
+      <span className="lpx-jump__ten" aria-hidden="true">10</span>
+      <span className="lpx-jump__sum" aria-hidden="true">{(dir > 0 ? '+' : MINUS) + (mine ? mine.sum : 10)}</span>
+    </Btn>
+  );
+}
+
 /** Phone bottom row: an icon with its name, the way a thumb finds it. */
 function LabelBtn({ label, icon, onClick, active, long }: { label: string; icon: ReactNode; onClick(): void; active?: boolean; long?: boolean }) {
   return (
@@ -74,7 +98,7 @@ function LabelBtn({ label, icon, onClick, active, long }: { label: string; icon:
  * Watch Together: its panel. No room yet: how to make one (open or not, who drives); in one: its code and QR, the
  * link once more, who drives, the way out.
  */
-function TogetherBtn({ s, active, onOpen, tip }: { s: Snapshot; active: boolean; onOpen(): void; tip?: 'start' | 'mid' | 'end' }) {
+function TogetherBtn({ s, active, onOpen, tip, bold }: { s: Snapshot; active: boolean; onOpen(): void; tip?: 'start' | 'mid' | 'end'; bold?: boolean }) {
   const t = s.together;
   if (!t || s.remote) return null;
   const label = t.busy ? T('Создаём комнату') : t.inRoom ? T('Смотрим вместе: {n}', { n: t.viewers }) : T('Смотреть вместе');
@@ -87,7 +111,7 @@ function TogetherBtn({ s, active, onOpen, tip }: { s: Snapshot; active: boolean;
       className={cls('lpx-tgbtn', t.inRoom && 'is-on', t.busy && 'is-busy', active && 'is-active')}
       onClick={onOpen}
     >
-      <I.Together on={t.inRoom} />
+      {bold ? <I.TogetherBold /> : <I.Together on={t.inRoom} />}
       {t.inRoom && t.viewers > 1 && <span className="lpx-tgbtn__n">{t.viewers}</span>}
     </Btn>
   );
@@ -169,16 +193,16 @@ function PhoneTop({ s, menuOpen, castOpen, togetherOpen, onMenu, onCast, onToget
     <div className="lpx-top lpx-top--phone">
       <div className="lpx-group">
         <Btn label={T('Закрыть')} onClick={actions.close}><I.Close /></Btn>
-        {s.pip && !s.remote && <Btn label={T('Картинка в картинке')} onClick={actions.pip}><I.Pip /></Btn>}
+        {s.pip && !s.remote && <Btn label={T('Картинка в картинке')} onClick={actions.pip}><I.PipBold /></Btn>}
       </div>
       <div className="lpx-title">
         <div className="lpx-title__text">{s.title}</div>
         <TitleInfo s={s} sep=", " />
       </div>
       <div className="lpx-group lpx-group--end">
-        <TogetherBtn s={s} active={togetherOpen} onOpen={onTogether} />
+        <TogetherBtn s={s} active={togetherOpen} onOpen={onTogether} bold />
         <CastBtn s={s} active={castOpen} onOpen={onCast} />
-        <Btn label={T('Настройки')} pop expanded={menuOpen} onClick={onMenu} className={menuOpen ? 'is-active' : ''}><I.More /></Btn>
+        <Btn label={T('Настройки')} pop expanded={menuOpen} onClick={onMenu} className={menuOpen ? 'is-active' : ''}><I.MoreBold /></Btn>
       </div>
     </div>
   );
@@ -191,15 +215,23 @@ const WATCH: Record<string, string> = {
   preview: N('Смотреть'),
 };
 
+/** The intro, recap or credits playing now. Skipped in an earlier episode, it goes by itself: the button fills meanwhile. */
 function SkipPills({ s }: { s: Snapshot }) {
   if (!s.skip) return null;
+  const { wait } = s.skip;
   return (
-    <div className="lpx-pills" key={s.skip.type}>
+    <div className={cls('lpx-pills', wait > 0 && 'lpx-pills--auto')} key={s.skip.type}>
       <button type="button" tabIndex={-1} data-tv="pill-watch" className="lpx-pill lpx-pill--watch" onClick={(e) => { e.stopPropagation(); actions.dismissSkip(); }}>
         {T(WATCH[s.skip.type] || WATCH.recap)}
       </button>
-      <button type="button" tabIndex={-1} data-tv="pill-primary" className="lpx-pill lpx-pill--primary" onClick={(e) => { e.stopPropagation(); actions.skip(); }}>
-        {T('Пропустить')}
+      <button type="button" tabIndex={-1} data-tv="pill-primary" className={cls('lpx-pill lpx-pill--primary', wait > 0 && 'lpx-pill--count')} onClick={(e) => { e.stopPropagation(); actions.skip(); }}>
+        {wait > 0 && (
+          <span
+            className="lpx-pill__fill lpx-pill__fill--run"
+            style={{ ['--lpx-wait' as any]: wait + 's', animationPlayState: s.paused || s.loading ? 'paused' : 'running' }}
+          />
+        )}
+        <span>{T('Пропустить')}</span>
       </button>
     </div>
   );
@@ -371,7 +403,7 @@ export function App() {
   const [scrub, setScrub] = useState(false);
   const [overControls, setOverControls] = useState(false);
   const [volFlash, setVolFlash] = useState(0);
-  const [ripple, setRipple] = useState<{ side: 'l' | 'r'; n: number } | null>(null);
+  const [jumps, setJumps] = useState<Jumps | null>(null);
   const [toast, setToast] = useState<{ text: string; n: number } | null>(null);
   const [nextHidden, setNextHidden] = useState(false);
   const [tv] = useState(isTv);
@@ -384,8 +416,8 @@ export function App() {
   const [pulse, setPulse] = useState<{ kind: Pulse; n: number; again: boolean } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   // key: the focused thing; row: the last button on the bar since the controls came up; opener: the button a panel came
-  // from; parent: the menu row a sub-menu came from
-  const focus = useRef({ key: 'seek', row: '', opener: '', parent: '' });
+  // from; parents: the menu rows the lists on the screen came from
+  const focus = useRef({ key: 'seek', row: '', opener: '', parents: [] as string[] });
   const holdRef = useRef<Hold | null>(null);
   const holdWatch = useRef(0);
   const popBack = useRef<(() => boolean) | null>(null);
@@ -400,6 +432,8 @@ export function App() {
   const leaveTimer = useRef(0);
   const swallow = useRef(false);
   const lastTap = useRef({ t: 0, x: 0 });
+  const jumpsRef = useRef<Jumps | null>(null);
+  const jumpTimer = useRef(0);
   const popupRef = useRef<PopupKind>(null);
   const phoneRef = useRef(phone);
   popupRef.current = popup;
@@ -436,6 +470,9 @@ export function App() {
     wake();
   }, [session, wake, openPopup]);
 
+  // another source of what plays: a menu that lists the last one's things goes, the rest stays as it is
+  useEffect(() => { openPopup(null); }, [s.turn, openPopup]);
+
   useEffect(() => {
     if (!touch) return undefined;
     const on = () => setPhone(phoneSize());
@@ -451,13 +488,14 @@ export function App() {
     clearTimeout(idle.current);
     clearTimeout(clickTimer.current);
     clearTimeout(leaveTimer.current);
+    clearTimeout(jumpTimer.current);
     clearInterval(holdWatch.current);
   }, []);
 
   // a receiver playing: the screen here is its remote, the controls stay
   const visible = s.open && !(tv && tvHidden) && (awake || s.paused || !!popup || scrub || !!hold || overControls || s.remote);
   visibleRef.current = visible;
-  pace.current = !tv ? 'all' : visible && popup !== 'episodes' ? 'second' : 'rare';
+  pace.current = tv ? (visible && popup !== 'episodes' ? 'second' : 'rare') : phone ? 'second' : 'all';
 
   const warm = tv && visible && s.hasPlaylist;
   useEffect(() => {
@@ -608,7 +646,8 @@ export function App() {
     if (cur) { mark(rootRef.current, cur); return; }
     const all = focusables(sc);
     const pick = popupRef.current
-      ? find(sc, focus.current.parent) || all.find((e) => e.classList.contains('is-current') || e.classList.contains('is-selected')) || all[0]
+      ? focus.current.parents.map((k) => find(sc, k)).find(Boolean) || all.find((e) => e.classList.contains('is-current') || e.classList.contains('is-selected'))
+        || all.find((e) => e.getAttribute('data-tv') !== 'm:back') || all[0]
       : find(sc, focus.current.row) || find(sc, 'seek') || all[0];
     if (pick) {
       setFocus(pick);
@@ -685,7 +724,11 @@ export function App() {
   const press = () => {
     if (popNav.current && popupRef.current === 'episodes') { popNav.current('enter'); return; }
     const el = find(scope(), focus.current.key);
-    if (focus.current.key.indexOf('row:') === 0) focus.current.parent = focus.current.key;
+    const k = focus.current.key;
+    if (k.indexOf('row:') === 0) focus.current.parents = [k];
+    // a source in «Качество»: its pictures open as one more list
+    if (k.indexOf('q:') === 0) focus.current.parents = [k, focus.current.parents[focus.current.parents.length - 1]];
+    if (k === 'm:back') focus.current.key = '';
     if (el) el.click();
     later(refocus);
     later(refocus, 260);
@@ -693,7 +736,7 @@ export function App() {
 
   const openTv = (kind: TvPanel) => {
     focus.current.opener = focus.current.key;
-    focus.current.parent = '';
+    focus.current.parents = [];
     openPopup(kind);
     later(refocus);
   };
@@ -729,11 +772,13 @@ export function App() {
       if (!popupRef.current) sideKey(k === 'ff' ? 1 : -1);
       return true;
     }
+    // the intro is about to be skipped by itself: Back is «watch it», there is no time to go to that button
+    if (k === 'back' && !popupRef.current && st.skip?.wait) { actions.dismissSkip(); return true; }
     if (popupRef.current) {
       if (leavingRef.current) return true;
       wake();
       if (k === 'back') {
-        if (popBack.current && popBack.current()) later(refocus);
+        if (popBack.current && popBack.current()) { focus.current.key = ''; later(refocus); }
         else closeTv();
       } else if (k === 'enter') press();
       else move(k);
@@ -815,20 +860,33 @@ export function App() {
     clickTimer.current = window.setTimeout(() => { if (tv) turn(); else actions.playPause(); }, 220);
   };
 
+  /** Ten seconds more, one way: the button on that side shows the sum, also when the controls are away. */
+  const jumpBy = (dir: 1 | -1, taps = false) => {
+    actions.seekBy(dir * 10, JUMP_SEEK_MS);
+    if (visible) wake();
+    if (lockedOf(store.get())) return;
+    const show = (j: Jumps) => { jumpsRef.current = j; setJumps(j); };
+    const was = jumpsRef.current;
+    const j: Jumps = { dir, sum: was && was.on && was.dir === dir ? was.sum + 10 : 10, on: true, taps };
+    show(j);
+    clearTimeout(jumpTimer.current);
+    jumpTimer.current = window.setTimeout(() => show({ ...j, on: false }), JUMP_MS);
+  };
+
   const onHitPointerUp = (e: RPointerEvent) => {
     if (e.pointerType === 'mouse') return;
     if (swallow.current) { swallow.current = false; return; }
     const now = Date.now();
-    const width = (e.currentTarget as HTMLElement).clientWidth || 1;
+    const part = e.clientX / ((e.currentTarget as HTMLElement).clientWidth || 1);
+    const side = part < 0.4 ? -1 : part > 0.6 ? 1 : 0;
+    // a double tap began the jumps: every tap after it on that side is ten seconds more
+    const j = jumpsRef.current;
+    if (j && j.on && j.taps && j.dir === side) { jumpBy(j.dir, true); return; }
     if (now - lastTap.current.t < 300 && Math.abs(e.clientX - lastTap.current.x) < 80) {
       clearTimeout(clickTimer.current);
       lastTap.current = { t: 0, x: 0 };
-      const part = e.clientX / width;
-      const lock = lockedOf(store.get());
-      if (part < 0.4) { actions.seekBy(-10); if (!lock) setRipple({ side: 'l', n: now }); }
-      else if (part > 0.6) { actions.seekBy(10); if (!lock) setRipple({ side: 'r', n: now }); }
-      else actions.playPause();
-      wake();
+      if (side) jumpBy(side, true);
+      else { actions.playPause(); wake(); }
       return;
     }
     lastTap.current = { t: now, x: e.clientX };
@@ -882,14 +940,10 @@ export function App() {
           />
         : <TopBar s={s} tv={tv} />}
 
-      {s.loading && !s.remote && !hopping && !pulse && !hold && <div className="lpx-loader"><I.Spinner /></div>}
+      {touch
+        ? !s.remote && !hopping && <div className={cls('lpx-loader lpx-loader--touch', s.loading && 'is-on', s.opening && 'is-now')}><I.Spinner /></div>
+        : s.loading && !s.remote && !hopping && !pulse && !hold && <div className="lpx-loader"><I.Spinner /></div>}
       {s.wait && !s.remote && !hopping && <Waiting text={s.wait} />}
-
-      {ripple && (
-        <div key={ripple.n} className={'lpx-ripple lpx-ripple--' + ripple.side} onAnimationEnd={() => setRipple(null)}>
-          {ripple.side === 'l' ? <I.Back10 /> : <I.Forward10 />}
-        </div>
-      )}
 
       {pulse && (
         <div key={pulse.n} className={cls('lpx-pulse', pulse.again && 'is-again', 'lpx-pulse--' + pulse.kind)} onAnimationEnd={() => setPulse(null)}>
@@ -902,11 +956,12 @@ export function App() {
 
       {touch && (
         <div className="lpx-center">
-          <Btn label={T('Назад на 10 секунд')} className={seekLock} onClick={() => { actions.seekBy(-10); wake(); }}><I.Back10 /></Btn>
-          <Btn label={s.paused ? T('Смотреть##плеер') : T('Пауза')} className={cls('lpx-btn--big', playLock)} onClick={() => { actions.playPause(); wake(); }}>
-            {s.paused ? <I.Play /> : <I.Pause />}
+          <JumpBtn dir={-1} jumps={jumps} className={seekLock} onClick={() => jumpBy(-1)} />
+          <Btn label={s.paused ? T('Смотреть##плеер') : T('Пауза')} className={cls('lpx-btn--big', s.paused && 'is-paused', playLock)} onClick={() => { actions.playPause(); wake(); }}>
+            <I.PauseBold />
+            <I.PlayBold />
           </Btn>
-          <Btn label={T('Вперёд на 10 секунд')} className={seekLock} onClick={() => { actions.seekBy(10); wake(); }}><I.Forward10 /></Btn>
+          <JumpBtn dir={1} jumps={jumps} className={seekLock} onClick={() => jumpBy(1)} />
         </div>
       )}
 
@@ -924,11 +979,11 @@ export function App() {
         ) : phone ? (
           <div className="lpx-bar">
             <div className="lpx-group">
-              {s.hasPlaylist && !locked && <LabelBtn label={T('Серии')} icon={<I.Episodes />} active={sheetOpen('episodes')} onClick={() => toggle('episodes')} />}
-              {tracks && <LabelBtn label={T('Аудио и субтитры')} long icon={<I.AudioSubs />} active={sheetOpen('audio')} onClick={() => toggle('audio')} />}
+              {s.hasPlaylist && !locked && <LabelBtn label={T('Серии')} icon={<I.EpisodesBold />} active={sheetOpen('episodes')} onClick={() => toggle('episodes')} />}
+              {tracks && <LabelBtn label={T('Аудио и субтитры')} long icon={<I.AudioSubsBold />} active={sheetOpen('audio')} onClick={() => toggle('audio')} />}
             </div>
             <div className="lpx-group">
-              {!s.remote && <Btn label={filled ? T('Кадр целиком') : T('Заполнить экран')} onClick={toggleFill}><I.Fit filled={filled} /></Btn>}
+              {!s.remote && <Btn label={filled ? T('Кадр целиком') : T('Заполнить экран')} onClick={toggleFill}><I.FitBold filled={filled} /></Btn>}
               {canFullscreen() && (
                 <Btn label={s.fullscreen ? T('Выйти из полноэкранного режима') : T('Во весь экран')} onClick={actions.fullscreen}>
                   <I.Fullscreen exit={s.fullscreen} />

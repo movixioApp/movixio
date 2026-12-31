@@ -11,6 +11,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Net.Http;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -262,6 +264,9 @@ public class ModInit : IModuleLoaded
                     tsprocess.BeginOutputReadLine();
                     tsprocess.BeginErrorReadLine();
 
+                    if (!conf.responsive)
+                        _ = WholePieces(tsprocess);
+
                     await tsprocess.WaitForExitAsync();
                 }
                 catch (Exception ex)
@@ -272,6 +277,48 @@ public class ModInit : IModuleLoaded
                 await Task.Delay(10_000);
             }
         });
+    }
+    #endregion
+
+    #region WholePieces
+    /// <summary>
+    /// TorrServer's «responsive mode» (on in a new TorrServer) gives a piece out before it is whole. When its reader goes
+    /// and another one comes (a player opens the file again, the next episode was read ahead), the blocks still missing
+    /// come as zeros: a healthy release ends in «can't play this video». Switched off right after the start, while nobody
+    /// watches: a change of its settings drops every release.
+    /// </summary>
+    static async Task WholePieces(Process engine)
+    {
+        for (int i = 0; i < 60 && !IsShutdown; i++)
+        {
+            await Task.Delay(500);
+
+            try
+            {
+                if (engine.HasExited)
+                    return;
+
+                using var ask = new StringContent("{\"action\":\"get\"}", Encoding.UTF8, "application/json");
+                using var answer = await TorrServerController.httpClient.PostAsync("/settings", ask);
+                if (!answer.IsSuccessStatusCode)
+                    continue;
+
+                var sets = JObject.Parse(await answer.Content.ReadAsStringAsync());
+                if (sets.Value<bool?>("ResponsiveMode") != true)
+                    return;
+
+                sets["ResponsiveMode"] = false;
+                using var change = new StringContent(new JObject { ["action"] = "set", ["sets"] = sets }.ToString(Formatting.None), Encoding.UTF8, "application/json");
+                using var done = await TorrServerController.httpClient.PostAsync("/settings", change);
+                if (done.IsSuccessStatusCode)
+                {
+                    Releases.Forgotten(); // what a viewer opened in these two seconds went with the rest
+                    Log.Information("TorrServer: responsive mode is off");
+                    return;
+                }
+            }
+            catch { } // not up yet
+        }
     }
     #endregion
 

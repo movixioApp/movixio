@@ -23,6 +23,9 @@ public class ModuleConf : ModuleBaseConf
 
     public bool checkfile { get; set; }
 
+    /// <summary>true: TorrServer's own «responsive mode» is left as it is; see ModInit.WholePieces.</summary>
+    public bool responsive { get; set; }
+
     public ResumeConf resume { get; set; }
 }
 

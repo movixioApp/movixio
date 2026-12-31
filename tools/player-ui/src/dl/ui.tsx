@@ -103,6 +103,25 @@ function walk(way: string) {
   } catch (e) { /* no Navigator */ }
 }
 
+/** A phone's sheet goes down as it came. What goes is a still copy of it: the sheet itself is over at once, and nothing in
+ *  it changes on the way (the download it began, its search). */
+function slideOut() {
+  const layer = sheetHost && sheetHost.querySelector('.mxd-sheet-layer');
+  if (!layer || !document.body.classList.contains('true--mobile') || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const out = document.createElement('div');
+  out.className = 'mxd-sheet-host is-out';
+  out.setAttribute('aria-hidden', 'true');
+  out.appendChild(layer.cloneNode(true));
+  document.body.appendChild(out);
+  const from = layer.querySelectorAll('*');
+  out.firstElementChild!.querySelectorAll('*').forEach((el, i) => {
+    el.classList.remove('selector', 'focus');
+    if (from[i].scrollTop) el.scrollTop = from[i].scrollTop;
+    if (from[i].scrollLeft) el.scrollLeft = from[i].scrollLeft;
+  });
+  setTimeout(() => out.remove(), 240);
+}
+
 /** Show a sheet; it closes itself through `close`. Lampa's Back (remote, Android back) closes it too. */
 export function openSheet(render: (close: () => void) => ReactNode, onClosed?: () => void) {
   if (!sheetHost) {
@@ -118,6 +137,7 @@ export function openSheet(render: (close: () => void) => ReactNode, onClosed?: (
   const close = () => {
     if (closed) return;
     closed = true;
+    slideOut();
     sheetRoot!.render(null);
     try { if (prev && prev !== 'mx_sheet') { Lampa.Controller.toggle(prev); restore(); } } catch (e) { /* gone */ }
     if (onClosed) onClosed();

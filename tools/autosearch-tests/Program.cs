@@ -45,6 +45,7 @@ static class Program
         VoiceTests();
         FilesTests();
         await StudioTests();
+        await PairTests();
         await PlannerTests();
         PluginTests();
         Console.WriteLine($"\n{pass} passed, {fail} failed");
@@ -102,6 +103,22 @@ static class Program
         Check("facts: S02E01-05", s3.Seasons.SequenceEqual(new[] { 2 }) && s3.EpFrom == 1 && s3.EpTo == 5 && !s3.CompleteSeason, s3);
         var s4 = Facts.Parse(R("Тихая гавань (2023) WEB-DL 1080p | Сезон 1 | Серии 1-5 из 8", 100, 30, H6));
         Check("facts: 1-5 of 8 is not the whole season", !s4.CompleteSeason && s4.EpOf == 8, s4);
+
+        // Kinozal's form: what is in brackets stands before the original name, and Lampa's own name is another one
+        var k = R("Гавань тишины (Тихая бухта и море) (1-3 сезоны: 1-24 серии из 24) / Quiet Harbor / 2023-2025 / ДБ / WEB-DL (1080p) | Дубляж", 480, 90, H6);
+        var k1 = Facts.Parse(k);
+        Check("facts: names after brackets, «1-24 серии из 24»", k1.Names.Contains("Quiet Harbor") && k1.EpFrom == 1 && k1.EpTo == 24 && k1.EpOf == 24 && k1.CompleteSeason && k1.Dub
+            && k1.Seasons.SequenceEqual(new[] { 1, 2, 3 }), k1);
+        Want Q(int s0, int e) => new() { Title = "Тихая гавань", OriginalTitle = "Quiet Harbor", Year = 2023, Serial = true, Season = s0, Episode = e, Runtime = 45 };
+        Check("rank: it is the title (the original name says so), any of its seasons", Ranker.Reject(k, k1, Q(3, 2)) == "" && Ranker.Reject(k, k1, Q(4, 1)) == "another season",
+            new { a = Ranker.Reject(k, k1, Q(3, 2)), b = Ranker.Reject(k, k1, Q(4, 1)) });
+        Check("rank: its bitrate is of 24 episodes, not of 24 in each season", Math.Abs(Ranker.Mbps(k, k1, Q(1, 1)) - k.Size * 8.0 / (45 * 60 * 24) / 1e6) < 0.01, Ranker.Mbps(k, k1, Q(1, 1)));
+        var k2 = R("Гавань тишины (3 сезон: 5-8 серии из 8) / Quiet Harbor / 2025 / ДБ / WEB-DL (1080p)", 80, 9, H5);
+        Check("facts: «5-8 серии из 8» has no first episode", Ranker.Reject(k2, Facts.Parse(k2), Q(3, 1)) == "no such episode" && Ranker.Reject(k2, Facts.Parse(k2), Q(3, 6)) == "", Facts.Parse(k2));
+        var k3 = Facts.Parse(R("Гавань тишины / Quiet Harbor / Сезон: 1,2,3 / Серии: 24 из 24 (Иван Петров / Ivan Petrov) [2023, драма, WEB-DL 1080p] Dub", 480, 9, H5));
+        Check("facts: «24 из 24» is all of them", k3.EpFrom == 1 && k3.EpTo == 24 && k3.Names.Contains("Quiet Harbor"), k3);
+        var k4 = Facts.Parse(R("Quiet Harbor | Тихая гавань [2023, TV, 12 из 12] BDRip 1080p", 48, 9, H5));
+        Check("facts: names divided by «|»", k4.Names.SequenceEqual(new[] { "Quiet Harbor", "Тихая гавань" }), k4.Names);
 
         Check("hash: from a magnet, lower case", Facts.HashOf("magnet:?xt=urn:btih:ABCDEF0123456789ABCDEF0123456789ABCDEF01&tr=x") == "abcdef0123456789abcdef0123456789abcdef01");
         // the base32 form of 20 zero bytes is 32 «A»
@@ -278,6 +295,18 @@ static class Program
         var j5 = p5.Prepare("tv:s:1", W(""), "", false);
         v = await Settle(p5, j5, 1);
         Check("planner: a silent release: the next one is tried beside it", v.state == "ready" && v.pick?.hash is H2 or H3 && sw5.ElapsedMilliseconds < 2500, new { v, sw5.ElapsedMilliseconds });
+
+        // the popular release has nobody connected: checked, but last in the line
+        var empty = Ts();
+        empty.T[H1].Peers = empty.T[H1].Seeders = 0;
+        var p6 = new Planner(new FakeSearch { Results = Found() }, empty, new Options { SearchTimeout = 2, MetaTimeout = 2, PeerWait = 1, FFProbe = false });
+        var j6 = p6.Prepare("tv:s:1", W(""), "", true, true);
+        await Settle(p6, j6, 1, x => x.voices_done);
+        v = p6.Snapshot(j6, 1, "1080");
+        Check("planner: the chosen quality plays from a release somebody gives", v.pick?.hash is H2 or H3 or H4 && v.ladder.All(x => x.hash != H1), v);
+        p6.Fail("tv:s:1", v.pick.hash);
+        v = p6.Snapshot(j6, 1);
+        Check("planner: ...and so does the next one when it fails in the player", v.pick != null && v.pick.hash != H1, v);
     }
 
     // ------------------------------------------------------------------ files
@@ -337,6 +366,8 @@ static class Program
     {
         public bool Available { get; set; } = true;
         public readonly Dictionary<string, FakeTorrent> T = new();
+        public readonly Dictionary<string, double> Minutes = new();   // how long its video is; not named: not known
+        public readonly HashSet<string> SlowHead = new();             // the first reading of it takes too long
         public readonly List<string> Added = new();
         public readonly List<(string hash, int id)> Probed = new();
         public int Active, MaxActive, Reading, MaxReading, ReadMs;
@@ -377,8 +408,12 @@ static class Program
             if (ReadMs > 0)
                 await Task.Delay(ReadMs, ct);
             lock (gate)
+            {
                 Reading--;
-            return (new Media { Codec = "h264", Width = 1920, Height = 800, Audio = new() { new Track { Lang = "rus", Title = "Дубляж", Channels = 6 }, new Track { Lang = "eng", Title = "Original", Channels = 6 } } });
+                if (SlowHead.Remove(hash))
+                    return null;
+            }
+            return (new Media { Codec = "h264", Width = 1920, Height = 800, Duration = Minutes.GetValueOrDefault(hash) * 60, Audio = new() { new Track { Lang = "rus", Title = "Дубляж", Channels = 6 }, new Track { Lang = "eng", Title = "Original", Channels = 6 } } });
         }
     }
 
@@ -394,6 +429,106 @@ static class Program
             await Task.Delay(50);
         }
         return v;
+    }
+
+    /// <summary>A cartoon: TMDB has 38 stories of eleven minutes in the season, a release has 21 files.</summary>
+    static async Task PairTests()
+    {
+        int[] eps = Enumerable.Repeat(11, 38).ToArray();
+        foreach (int n in new[] { 7, 24, 37, 38 })
+            eps[n - 1] = 22;
+        var two = Pairs.Layout(eps, 22.2);
+        Check("pairs: 38 stories in 21 files, file 4 is one long story, file 11 is 20 and 21", two?.Count == 21 && two[3] == (7, 7) && two[10] == (20, 21) && two[20] == (38, 38), two);
+        Check("pairs: a file of eleven minutes, a season of long episodes: a file is one episode",
+            Pairs.Layout(eps, 11) == null && Pairs.Layout(Enumerable.Repeat(24, 12).ToArray(), 48) == null && Pairs.Layout(new[] { 11, 11 }, 22) == null);
+        Check("pairs: three to a file", Pairs.Layout(Enumerable.Repeat(7, 12).ToArray(), 21.5) is { Count: 4 } three && three[1] == (4, 6));
+        var named = Files.Episodes(F(("S/Show.S03E20-E21.1080p.mkv", 300), ("S/Show.S03E22E23.mkv", 300), ("S/Show.S03E24-25.mkv", 300), ("S/Show.S03E26-1080p.mkv", 300), ("S/Show.S03E27-720p.mkv", 300)), 3);
+        Check("pairs: names with two numbers", string.Join(" ", named.Select(x => x.Episode + "-" + x.To)) == "20-21 22-23 24-25 26-0 27-0", named);
+        Check("pairs: lengths as they are asked", Requests.Want("1", "tv", "x", "", 0, 3, 20, 0, "11,11,22,11", "", "", "", "", "", out _).Eps.Length == 4
+            && Requests.Want("1", "tv", "x", "", 0, 3, 20, 0, "45,45,45,45", "", "", "", "", "", out _).Eps.Length == 0 && Requests.Want("1", "tv", "x", "", 0, 3, 20, 0, "11,x", "", "", "", "", "", out _).Eps.Length == 0);
+
+        Want Of(int ep, bool known = true) => new() { Title = "Звёздная принцесса", OriginalTitle = "Star Princess", Year = 2015, Serial = true, Season = 3, Episode = ep, Eps = known ? eps : Array.Empty<int>() };
+        List<TFile> Season(int n) => F(Enumerable.Range(1, n).Select(i => ($"SP/Star.Princess.S03E{i:00}.1080p.mkv", 400L)).ToArray());
+        const string name = "Звёздная принцесса / Star Princess / Сезон: 3 / Серии: 1-{0} (2017) WEB-DL 1080p | AVC | D";
+        async Task<(View v, FakeTs ts, Planner p, Job j)> Run(string of, int files, double min, int ep, bool known = true)
+        {
+            var ts = new FakeTs();
+            ts.T[H1] = new FakeTorrent { Files = Season(files) };
+            ts.Minutes[H1] = min;
+            var p = new Planner(new FakeSearch { Results = new() { R(string.Format(name, of), 80, 50, H1) } }, ts, Fast);
+            var j = p.Prepare("tv:61923:3", Of(ep, known), "", false);
+            return (await Settle(p, j, ep), ts, p, j);
+        }
+
+        var (a, ta, _, _) = await Run("21 из 21", 21, 22.2, 34);
+        Check("pairs: «21 из 21», episode 34: file 18, its number is kept, no file was measured for it", a.state == "ready" && a.pick.file is { id: 18, e: 33, to: 34, n: 18 }
+            && a.pick.episodes.Count == 21 && a.pick.episodes[3].SequenceEqual(new[] { 3, 7, 4, 7, 4 }) && a.pick.episodes[10].SequenceEqual(new[] { 3, 20, 11, 21, 11 }), a);
+        var (b, _, _, _) = await Run("38 из 38", 38, 11.1, 34);
+        Check("pairs: «38 из 38»: file 34 as ever", b.state == "ready" && b.pick.file is { id: 34, e: 34, to: null, n: null } && b.pick.episodes[0].Length == 3, b);
+        var (c, tc, _, _) = await Run("13 из ??", 13, 22.2, 21);
+        Check("pairs: a part of the season: the length of a file tells (file 11 is 20 and 21)", c.state == "ready" && c.pick.file is { id: 11, e: 20, to: 21, n: 11 } && tc.Probed.Count == 1, new { c, tc.Probed.Count });
+        var (d, _, _, _) = await Run("13 из ??", 13, 11.1, 12);
+        Check("pairs: … and here a file is one episode", d.state == "ready" && d.pick.file is { id: 12, e: 12, to: null }, d);
+        var (e, _, pe, je) = await Run("21 из 21", 21, 22.2, 5, false);
+        pe.Prepare("tv:61923:3", Of(20), "", false);
+        var e2 = pe.Snapshot(je, 20);
+        Check("pairs: the lengths came with the second request: the release found by then is numbered too", e.pick.file is { id: 5, e: 5 } && e2.pick?.file is { id: 11, e: 20, to: 21 }, e2);
+        var (g, _, _, _) = await Run("21 из 21", 21, 22.2, 40);
+        Check("pairs: no such episode", g.state is "dead" or "empty", g.state);
+    }
+
+    /// <summary>What does not last as long as the title is not it.</summary>
+    static async Task LengthTests(FakeSearch search)
+    {
+        var lengths = new (double min, int runtime, bool serial, bool ok)[]
+        {
+            (118, 118, false, true), (112, 118, false, true), (228, 179, false, true), (2.5, 118, false, false), (60, 118, false, false), (200, 118, false, false),
+            (0, 118, false, true), (118, 0, false, true), (4, 6, false, true), (1, 6, false, false), (44, 60, true, true), (48, 24, true, true), (2, 50, true, false), (300, 50, true, false),
+        };
+        Check("length: cuts pass; a trailer, a half and another film do not; not known says nothing",
+            lengths.All(x => Planner.AsLong(x.min * 60, x.runtime, x.serial) == x.ok), lengths.Where(x => Planner.AsLong(x.min * 60, x.runtime, x.serial) != x.ok).Select(x => x.ToString()));
+
+        async Task<(View v, FakeTs ts)> Run(params (string h, double min)[] files)
+        {
+            var ts = new FakeTs();
+            foreach (var (h, min) in files)
+            {
+                ts.T[h] = new FakeTorrent { Files = F(("NL/Northern.Light.2024.mkv", 8000)) };
+                ts.Minutes[h] = min;
+            }
+            var p = new Planner(search, ts, Fast);
+            var j = p.Prepare("movie:len", Film, "", true);
+            return (await Settle(p, j, 0, x => x.ladder_done && x.state is "ready" or "dead"), ts);
+        }
+
+        var (a, _) = await Run((H1, 2), (H2, 119), (H3, 118));
+        Check("length: the best release turns out to be a trailer: another one is chosen, the menu is without it",
+            a.state == "ready" && a.pick.hash != H1 && a.ladder.Count == 2 && a.ladder.All(x => x.hash != H1 && x.video.sec > 7000), a);
+        var (b, _) = await Run((H1, 200), (H2, 201), (H3, 118));
+        Check("length: two releases of one length: TMDB is wrong, both stay", b.state == "ready" && b.ladder.Any(x => x.hash == H1) && b.ladder.Any(x => x.hash == H2), b);
+        var (c, _) = await Run((H1, 2), (H2, 3), (H3, 5));
+        Check("length: nothing is the title: said so", c.state == "dead" && c.pick == null && c.ladder.Count == 0, c);
+
+        // a small picture plays; the 1080p release that may take its place is slow: its length is asked for once more
+        var weak = new FakeSearch
+        {
+            Results = new()
+            {
+                R("Северный свет / Northern Light (2024) WEB-DL 1080p | AVC | D", 80, 2, H1),
+                R("Северный свет / Northern Light (2024) BDRip 720p | AVC | D", 30, 500, H3),
+            }
+        };
+        var ts = new FakeTs();
+        foreach (string h in new[] { H1, H3 })
+        {
+            ts.T[h] = new FakeTorrent { Files = F(("NL/Northern.Light.2024.mkv", 8000)) };
+            ts.Minutes[h] = 118;
+            ts.SlowHead.Add(h);
+        }
+        var p = new Planner(weak, ts, Fast);
+        var v = await Settle(p, p.Prepare("movie:slow", Film, "", true), 0, x => x.ladder_done);
+        Check("length: 720p plays, the slow 1080p release is measured at the second try",
+            v.pick?.hash == H3 && v.ladder.Any(x => x.hash == H1 && x.video?.sec > 7000) && ts.Probed.Count(x => x.hash == H1) == 2 && ts.Probed.Count(x => x.hash == H3) == 1, new { v.pick, v.ladder, ts.Probed.Count });
     }
 
     static Options Fast => new() { SearchTimeout = 2, MetaTimeout = 2, PeerWait = 1, Probes = 2 };
@@ -434,6 +569,8 @@ static class Program
         v = await Settle(p, j, 0, x => x.pick != null && x.pick.hash != H1);
         Check("planner: a stream the player could not open is replaced", v.pick != null && v.pick.hash != H1 && v.ladder.All(x => x.hash != H1), v.pick);
 
+        await LengthTests(search);
+
         // the player's sound menu: releases with voices the checked ones don't have
         string[] H = Enumerable.Range(0, 8).Select(i => new string("6789abcd"[i], 40)).ToArray();
         var sv = new FakeSearch
@@ -465,6 +602,27 @@ static class Program
             new { v.voices, v.ladder, tsv.Added });
         Check("voices: with their tracks", v.voices.All(x => x.audio?.Count == 2 && x.file != null), v.voices);
         Check("voices: the quality menu and the pick stay as they were", string.Join(",", v.ladder.Select(x => x.hash)) == shown && v.pick.hash == first && tsv.Added.Count > before, v.ladder);
+
+        // a tier whose own release is slow, and a lively one there checked only for its voice: the tier stays in the menu
+        var se = new FakeSearch
+        {
+            Results = new()
+            {
+                R("Северный свет / Northern Light (2024) WEB-DL 1080p | AVC | D", 80, 300, H[0], voices: new() { "Дубляж" }),
+                R("Северный свет / Northern Light (2024) WEB-DL 720p | AVC | D", 40, 200, H[1], voices: new() { "Дубляж" }),
+                R("Северный свет / Northern Light (2024) BDRip 720p | AVC | P", 30, 70, H[2], voices: new() { "Кубик в Кубе" }),
+            }
+        };
+        var tse = new FakeTs();
+        for (int i = 0; i < 3; i++)
+            tse.T[H[i]] = new FakeTorrent { Files = F(("x/Northern.Light.2024.mkv", 8000)), Peers = i == 1 ? 0 : 5, Seeders = i == 1 ? 0 : 3 };
+        var pe = new Planner(se, tse, Fast);
+        var je = pe.Prepare("movie:e", Film, "", true);
+        await Settle(pe, je, 0, x => x.ladder_done);
+        pe.Prepare("movie:e", Film, "", false, true);
+        v = await Settle(pe, je, 0, x => x.voices_done);
+        Check("voices: a slow quality is not pushed out of the menu by another voice of it",
+            je.Streams.Any(s => s.Hash == H[1] && s.State == "slow") && je.Streams.Any(s => s.Hash == H[2] && s.Extra && s.State == "ok") && v.ladder.Any(x => x.tier == "720" && x.hash == H[1]), new { v.ladder, v.voices });
 
         // a dead torrent: the next one is tried
         var s2 = new FakeSearch { Results = new() { R("Северный свет (2024) WEB-DL 1080p | D", 80, 300, H4), R("Северный свет (2024) WEB-DL 1080p | P", 80, 200, H5) } };

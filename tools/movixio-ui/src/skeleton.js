@@ -101,13 +101,24 @@
       if (rec && rec.w === window.innerWidth) return { w: rec.w, list: parse(rec.s) };
       if (rec && !near) near = rec;
     }
-    if (near) return { w: near.w, list: parse(near.s) };
+    if (near) return wide(l, list[0], { w: near.w, list: parse(near.s) });
     if (seed) {
       for (i = 0; i < list.length; i++) {
-        if (seed[list[i]]) return { w: seed.w, list: parse(seed[list[i]]) };
+        if (seed[list[i]]) return wide(l, list[0], { w: seed.w, list: parse(seed[list[i]]) });
       }
     }
     return plain(object);
+  }
+
+  /** A phone's rows have cards of one size on every screen: a wider screen shows more of a row, not larger cards. */
+  function wide(l, name, rec) {
+    if (l !== 'p' || !/^(main|search|actor|category(\/|$))/.test(name)) return rec;
+    var W = window.innerWidth;
+    each(rec.list, function (r) {
+      if (r[0] > 40 && r[0] + r[2] > rec.w - 2) r[2] = W - r[0]; // cut by the screen's edge
+      else if (r[0] < 40 && r[2] > rec.w - 60) r[2] += W - rec.w; // from side to side
+    });
+    return { w: W, list: rec.list.filter(function (r) { return r[2] > 0; }) };
   }
 
   /** A page nobody has measured (a plugin's own): a name and a list. A search: rows of posters. */
@@ -241,8 +252,9 @@
       var twin = slide.querySelector('.activity__body .' + cls);
       var a = el.getBoundingClientRect();
       var b = twin && twin.getBoundingClientRect();
+      // (the genres of the card are the beginning of the page's line)
       var same = b && Math.abs(a.left - b.left) < 2 && Math.abs(a.top - b.top) < 2 &&
-        (cls.indexOf('rate-line') > 0 || read(el) === read(twin));
+        (cls.indexOf('rate-line') > 0 || read(el) === read(twin) || (cls === 'mxu-fsub' && !!read(el) && !read(twin).indexOf(read(el))));
       if (!same) el.style.visibility = 'hidden';
     });
   }
@@ -283,7 +295,7 @@
     each(box.querySelectorAll('.mxb-i'), function (el) {
       var r = el.getBoundingClientRect();
       if (!r.width || !r.height) return;
-      var rad = parseFloat(window.getComputedStyle(el).borderTopLeftRadius) || 0;
+      var rad = parseFloat(window.getComputedStyle(el).borderTopLeftRadius) || Math.min(8, r.height * 0.3); // (words have none of their own)
       list.push([r.left - o.left, r.top - o.top, r.width, r.height, Math.min(rad, r.width / 2, r.height / 2),
         +el.getAttribute('data-a') || 8]);
     });
@@ -471,11 +483,18 @@
   var turn = [];
   var turnTimer = 0;
   var newTill = 0;       // a page is new till then
+  var knownTill = 0;
   var lastAt = 0;        // when the last of the wave before starts
 
   function burst() {
     burstTill = now() + 400;
     newTill = now() + 3500;
+  }
+
+  /** What is being drawn has been on the screen before (the search one comes back to): its pictures are simply there. */
+  function known() {
+    burstTill = newTill = 0;
+    knownTill = now() + 1500;
   }
 
   function onScreen(el) {
@@ -567,7 +586,7 @@
     }
     // out of the browser's cache it is simply there, unless the page is new: then it comes with the rest
     var cached = now() - img.__mxbAt < 70;
-    if (cached && now() > newTill) return there(img);
+    if (now() < knownTill || (cached && now() > newTill)) return there(img);
     var ready = safe(function () {
       if (img.__mxbAt && img.complete && img.naturalWidth && !stub(img) && turn.indexOf(img) < 0) comes(img);
     });
@@ -715,7 +734,8 @@
     clearTimeout(s.__mxbOff);
     if (on) {
       if (!el) {
-        var h = Math.round(Math.max(240, window.innerHeight - Math.max(0, box.getBoundingClientRect().top)));
+        // (a phone's window is lower while its keyboard is up: the plates ended in the middle when that went)
+        var h = Math.round(Math.max(240, (env.height ? env.height() : window.innerHeight) - Math.max(0, box.getBoundingClientRect().top)));
         var rec = find(SEARCH);
         el = make('div', 'mxb-search');
         el.style.height = h + 'px';
@@ -768,7 +788,7 @@
   }
 
   window.MxBones = {
-    start: start, cover: safe(cover), soft: safe(soft), draw: draw, plates: plates, measure: measure, look: look, busy: busy, search: safe(search),
+    start: start, cover: safe(cover), soft: safe(soft), draw: draw, plates: plates, measure: measure, look: look, busy: busy, search: safe(search), known: known,
     searchPage: searchPage, wanted: wanted, here: safe(here)
   };
 })();

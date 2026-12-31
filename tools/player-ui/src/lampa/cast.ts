@@ -181,7 +181,7 @@ async function prepare(e: Entry) {
   if (d.episode) {
     md = new m.TvShowMediaMetadata();
     md.seriesTitle = d.title;
-    md.title = d.name || episodeName(d.season, d.episode) || placeText(0, Number(d.episode) || 0);
+    md.title = d.name || episodeName(d.season, d.episode, d.to) || placeText(0, Number(d.episode) || 0, d.to);
     if (d.season) md.season = d.season;
     md.episode = d.episode;
   } else {

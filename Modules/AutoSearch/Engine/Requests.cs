@@ -21,6 +21,7 @@ public static class Requests
     static readonly Regex IdRx = new(@"^\d{1,12}$", RegexOptions.Compiled);
     static readonly Regex KeyRx = new(@"^(movie:\d{1,12}|tv:\d{1,12}:\d{1,3})$", RegexOptions.Compiled);
     static readonly Regex HashRx = new(@"^[0-9a-f]{40}$", RegexOptions.Compiled);
+    static readonly Regex LengthsRx = new(@"^\d{1,3}(,\d{1,3})*$", RegexOptions.Compiled);
     static readonly Regex PosterRx = new(@"^https?://", RegexOptions.Compiled);
 
     public static string Write(object o) => JsonSerializer.Serialize(o, o.GetType(), Json);
@@ -37,7 +38,7 @@ public static class Requests
 
     /// <summary>The card a /autosearch/prepare names → what to look for, or the reason it cannot be looked for.</summary>
     public static Want Want(string id, string type, string title, string original_title, int year, int s, int e,
-        int runtime, string lang, string voice, string tier, string studio, string like, out string error)
+        int runtime, string eps, string lang, string voice, string tier, string studio, string like, out string error)
     {
         error = null;
         if (string.IsNullOrEmpty(id) || !IdRx.IsMatch(id) || (type != "movie" && type != "tv"))
@@ -59,11 +60,21 @@ public static class Requests
             Season = type == "tv" ? Math.Clamp(s, 1, 200) : 0,
             Episode = type == "tv" ? Math.Clamp(e, 1, 5000) : 0,
             Runtime = Math.Clamp(runtime, 0, 600),
+            Eps = type == "tv" ? Lengths(eps) : Array.Empty<int>(),
             Voice = voice is "orig" or "any" ? voice : "rus",
             Tier = Tier(tier),
             Studio = Voice(studio, like),
             OriginalLanguage = Cut(lang, 8)
         };
+    }
+
+    /// <summary>«11,11,22»: the lengths of a season of short episodes; of any other season they change nothing.</summary>
+    static int[] Lengths(string eps)
+    {
+        if (string.IsNullOrEmpty(eps) || eps.Length > 2000 || !LengthsRx.IsMatch(eps))
+            return Array.Empty<int>();
+        var all = Array.ConvertAll(eps.Split(','), int.Parse);
+        return Pairs.Brief(all) > 0 ? all : Array.Empty<int>();
     }
 
     /// <summary>The voice a person listens to in this title. like: the name of a release they picked by hand, it counts when

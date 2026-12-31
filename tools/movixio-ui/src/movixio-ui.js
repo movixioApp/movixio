@@ -58,6 +58,7 @@
     plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     more: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></svg>',
+    get: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.5v10.5M7.5 11l4.5 4.5 4.5-4.5M5.5 19.5h13"/></svg>',
     download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>',
     prev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>',
     next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg>',
@@ -220,8 +221,10 @@
     var timer = setTimeout(function () {
       if (!done) { done = true; if (fail) fail(); }
     }, 12000);
+    var season = /^tv\/(\d+)\/season\/(\d+)$/.exec(method);
     try {
       Lampa.Api.sources.tmdb.get(method, {}, function (json) {
+        if (season && json) window.MxPairs.learn(+season[1], +season[2], json.episodes); // also when it came late
         if (done) return;
         done = true;
         clearTimeout(timer);
@@ -1276,7 +1279,8 @@
    *  gave its picture to an earlier tile is skipped, so no two tiles look the same. */
   function genreImages(list, key, apply) {
     var cached = store(key, DAY);
-    if (cached && cached.d) return apply(cached.d);
+    var whole = function (d) { return list.every(function (g) { return d[g.genre]; }); };
+    if (cached && cached.d && whole(cached.d)) return apply(cached.d);
     var found = {};
     var left = list.length;
     function finish() {
@@ -1289,7 +1293,7 @@
           out[g.genre] = it.backdrop_path;
         });
       });
-      keep(key, out);
+      if (whole(out)) keep(key, out); // (a tile without its picture is asked for again the next time)
       apply(out);
     }
     each(list, function (g) {
@@ -1311,8 +1315,14 @@
         var img = tile.querySelector('img');
         var p = g && paths[g.genre];
         if (!img || !p || img.getAttribute('src')) return;
+        var url = image(p, phone && !tablet ? 'w500' : 'w780');
+        var tries = 0;
         img.onload = function () { img.classList.add('is-loaded'); };
-        img.src = image(p, 'w780');
+        img.onerror = function () {
+          if (++tries < 3) setTimeout(function () { img.src = url; }, 1500 * tries);
+        };
+        img.src = url;
+        if (img.complete && img.naturalWidth) img.classList.add('is-loaded', 'is-now');
       });
     });
   }
@@ -1420,9 +1430,10 @@
     }
     if (tv) safe(tvTitle)(e, start, movie);
     if (phone) {
-      fullChips(start, movie);
+      fullChips(start, movie, e.object && e.object.activity && e.object.activity.__mxuCard);
       fullTrailer(start, root);
       setTimeout(safe(function () { fullTrailer(start, root); }), 1500);
+      ghostPressed(e.object, start);
       safe(peBlock)(e, start, movie);
       safe(cutText)(qa('.full-descr__text', root));
       safe(fullName)(e.object, movie);
@@ -1538,32 +1549,29 @@
       '<div class="full-start-new__title' + (cls ? ' mxu-' + cls.slice(4) : '') + '"' + (fit.px ? ' style="font-size:' + fit.px + 'px"' : '') + '>' + esc(name) + '</div>' +
       '<div class="full-start-new__rate-line">' +
         (vote >= 0.1 ? '<div class="full-start__rate rate--tmdb"><div>' + vote.toFixed(1) + '</div><div class="source--name">TMDB</div></div>' : '') +
-        (!tv && /^\d{4}$/.test(year) ? '<div class="mxu-chip">' + year + '</div>' : '') +
-        '<div class="full-start__pg mxb-i">16+</div></div>';
+        (!tv && /^\d{4}$/.test(year) ? '<div class="mxu-chip mxu-chip--year">' + year + '</div>' : '') +
+        (tv ? '<div class="full-start__pg mxb-i">16+</div>' : parseFloat(m.kp_rating) > 0 ? '<div class="full-start__rate rate--kp is-known"><div>' + parseFloat(m.kp_rating).toFixed(1) + '</div><div>KP</div></div>' : '') + '</div>';
     if (tv) {
       html += '<div class="full-start-new__details">' + bone('2 h 10 min · Drama · Thriller') + '</div>' +
         '<p class="mxu-ft__descr">' + (text ? esc(text) : bone(new Array(28).join('words '))) + '</p>';
-    } else html += '<div class="mxu-fsub">' + bone('Drama · Thriller · USA · 2 h 10 min') + '</div>';
+    } else html += '<div class="mxu-fsub">' + (factsHtml((m.genre_ids || []).map(function (id) { return { id: id }; })) || bone('Drama · Thriller · USA')) + '</div>';
     html += '<div class="full-start-new__buttons">';
     if (tv) {
       html += button('button--play', T('Смотреть')) + button('button--mx-other', T('Другие источники')) + (pc && canDownload() ? button('button--mx-dl') : '') + button('mxu-ft-trailer', T('Трейлер')) +
         button('button--book', T('В Моё')) + (pc ? button('mxu-ft-rate mxu-ft-rate--like') + button('mxu-ft-rate mxu-ft-rate--dislike') : '') +
         (wtButton() ? button('mxu-ft-wt') : '') + (pc ? button('mxu-ft-share') : '') + button('button--options');
     } else {
-      // not .button--book and .button--options: their words are drawn by the stylesheet
-      html += '<div class="full-start__button button--play mxb-i"><span>' + T('Смотреть') + '</span></div>' + button('button--mx-other', T('Источники')) +
-        button('mxu-ghost-1', T('Моё')) + (canDownload() ? button('button--mx-dl', T('Скачать')) : '') + button('mxu-trailer', T('Трейлер')) +
-        button('mxu-ghost-4', T('Ещё'));
+      html += ghostButtons(m);
     }
     html += '</div>';
     if (tv) html += '<p class="mxu-ft__hint">' + (serial ? bone('The next episode is soon') : esc(ftHint(m, false) || ' ')) + '</p>';
     html += '</div></div></div>';
     if (tv) html += ghostRows(serial);
     else {
-      if (serial) html += peGhost();
+      if (serial) html += peGhost(m);
       html += '<div class="items-line mxu-seen"><div class="items-line__head"><div class="items-line__title">' + T('Подробно') + '</div></div>' +
         '<div class="items-line__body"><div class="full-descr"><div class="full-descr__left"><div class="full-descr__text">' +
-        (text ? esc(text) : bone(new Array(40).join('words '))) + '</div></div></div></div></div>';
+        (text ? '<span class="mxu-cut__text">' + esc(text) + '</span>' : [7, 6, 7, 4].map(function (w) { return bone(new Array(w).join('words ')); }).join('<br>')) + '</div></div></div></div></div>';
     }
     var page = make('div', 'mxu-ghost' + (tv ? ' mxu-ft-page' : ''), '<div class="scroll scroll--mask scroll--over">' +
       '<div class="scroll__content"><div class="scroll__body">' + html + '</div></div></div>');
@@ -1596,6 +1604,7 @@
       show(start.querySelector('.full-start-new__img'), titlePicture(m), 'is-loaded');
     }
     if (window.MxLogo) safe(pageLogo)(start.querySelector('.full-start-new__title'), name, m, object, false);
+    if (!tv) ghostPress(object, page);
     box.appendChild(page);
     setTimeout(safe(function () { // the page's class is on the body by then
       if (!page.isConnected) return;
@@ -1603,6 +1612,58 @@
       window.MxBones.cover(box);
     }), 0);
     return true;
+  }
+
+  // The buttons of a phone's title page are there from the first moment, as they will be. One pressed before the page is
+  // whole is remembered and pressed there: [what it is here, what it is on the page].
+  var GHOST_PRESS = {
+    play: '.button--mx-resume, .button--play:not(.mxw-hidden)', other: '.button--mx-other', book: '.button--book', get: '.button--mx-dl', trailer: '.mxu-trailer',
+    options: '.button--options'
+  };
+
+  function ghostButtons(m) {
+    var W = window.mx_watch;
+    var is = (W && W.first && W.first(m)) || { resume: '', other: ICON.more };
+    var own = document.createElement('div');
+    try { own.innerHTML = Lampa.Template.string('full_start_new'); } catch (e) { /* old Lampa: our own drawings */ }
+    var ico = function (cls, or) {
+      var svg = own.querySelector('.' + cls + ' svg');
+      return svg ? svg.outerHTML : or;
+    };
+    // not .button--book and .button--options: their words are drawn by the stylesheet, scripts look for them by these names
+    var b = function (key, cls, svg, words) {
+      return '<div class="full-start__button ' + cls + '" data-press="' + key + '">' + svg + '<span>' + words + '</span></div>';
+    };
+    var book = ico('button--book', ICON.plus);
+    return (is.resume ? '<div class="full-start__button button--mx-resume" data-press="play">' + is.resume + '</div>' : '<div class="full-start__button button--play" data-press="play"><span>' + T('Смотреть') + '</span></div>') +
+      (is.other ? b('other', 'button--mx-other', is.other, T('Источники')) : '') +
+      b('book', 'mxu-ghost-1' + (isBooked(m) ? ' is-booked' : ''), book, T('Моё')) + (canDownload() ? b('get', 'button--mx-dl', ICON.get, T('Скачать')) : '') +
+      b('trailer', 'mxu-trailer', ICON.trailer, T('Трейлер')) + b('options', 'mxu-ghost-4', ico('button--options', ICON.more), T('Ещё'));
+  }
+
+  function ghostPress(object, page) {
+    page.addEventListener('click', safe(function (e) {
+      var b = e.target.closest ? e.target.closest('[data-press]') : null;
+      if (!b || !object.activity) return;
+      each(qa('.is-pressed', page), function (x) { x.classList.remove('is-pressed'); });
+      b.classList.add('is-pressed');
+      object.activity.__mxuPress = b.getAttribute('data-press');
+    }));
+  }
+
+  /** The page is whole: what was pressed on its first screen. */
+  function ghostPressed(object, start) {
+    var key = object && object.activity && object.activity.__mxuPress;
+    if (!key) return;
+    object.activity.__mxuPress = '';
+    setTimeout(safe(function () {
+      if (Lampa.Activity.active() !== object || covered()) return; // one has gone on
+      var b = start.querySelector(GHOST_PRESS[key]);
+      if (!b) return;
+      // (as a finger does it: jQuery's own trigger makes no event, and the server's search hears «Смотреть» by one)
+      if (key === 'trailer' || !Lampa.Utils.trigger) b.click();
+      else Lampa.Utils.trigger(b, 'hover:enter');
+    }), 60);
   }
 
   /** The tabs and the first row under a TV's or a computer's title, as plates. */
@@ -1645,30 +1706,38 @@
   }
 
   /** The canvas's facts under the title: chips (★ rating, year, age, seasons) and «Драма · Триллер · Норвегия». */
-  function fullChips(start, movie) {
+  function fullChips(start, movie, card) {
     var line = start.querySelector('.full-start-new__rate-line');
     if (!line || line.querySelector('.mxu-chip')) return;
     var year = String(movie.release_date || movie.first_air_date || '').slice(0, 4);
     if (/^\d{4}$/.test(year)) {
-      var y = make('div', 'mxu-chip', year);
+      var y = make('div', 'mxu-chip mxu-chip--year', year);
       line.insertBefore(y, line.querySelector('.full-start__pg') || null);
     }
+    var kp = line.querySelector('.rate--kp');
+    if (kp && card && parseFloat(card.kp_rating) > 0) kp.classList.add('is-known');
     var seasons = +movie.number_of_seasons || 0;
     if (seasons) line.appendChild(make('div', 'mxu-chip', Tn(seasons, SEASONS)));
 
-    var parts = [];
-    each(movie.genres || [], function (g) {
-      if (parts.length < 2 && g && g.name) parts.push(capital(genreName(g)));
-    });
     var code = (movie.production_countries && movie.production_countries[0] && movie.production_countries[0].iso_3166_1) ||
       (movie.origin_country && movie.origin_country[0]) || '';
-    var country = code ? countryName(code) : '';
-    if (country) parts.push(country);
     var mins = +movie.runtime || 0;
-    if (mins && !seasons) parts.push(runtimeText(mins));
-    if (parts.length && !start.querySelector('.mxu-fsub')) {
-      line.parentNode.insertBefore(make('div', 'mxu-fsub', '<span class="mxu-fact">' + parts.map(esc).join('</span> <span class="mxu-fact">') + '</span>'), line.nextSibling);
-    }
+    var facts = factsHtml(movie.genres, code ? countryName(code) : '', mins && !seasons ? runtimeText(mins) : '');
+    if (facts && !start.querySelector('.mxu-fsub')) line.parentNode.insertBefore(make('div', 'mxu-fsub', facts), line.nextSibling);
+  }
+
+  /** «Драма · Триллер · США · 2 ч 10 мин», one line of it: a second genre that does not fit stays out. */
+  function factsHtml(genres, country, time) {
+    var parts = [];
+    var ours = /^(ru|uk|be|en)$/.test(window.MxT.lang()); // (our words of other languages are few: the catalogue's own there)
+    each(genres || [], function (g) {
+      var name = g && (ours && GENRE[g.id] || g.name);
+      if (name && parts.length < 2) parts.push(capital(name));
+    });
+    var tail = [country, time].filter(Boolean);
+    if (parts.length > 1 && parts.concat(tail).join(' · ').length > (tablet ? 80 : Math.min(window.innerWidth, 480) / 8.2)) parts.pop();
+    parts = parts.concat(tail);
+    return parts.length ? '<span class="mxu-fact">' + parts.map(esc).join('</span> <span class="mxu-fact">') + '</span>' : '';
   }
 
   /** «Ещё» of a title page. Lampa fills that menu with its assistant and its friends, both off here: it opened empty.
@@ -1784,26 +1853,42 @@
     return !!a && a.component === 'movixio_downloads' && !!a.group;
   }
 
-  /** A phone's title page has scrolled so far that its own title is under the header. */
+  /** A phone's page goes under the header: the strip comes before anything has got there, a title's name in it once the
+   *  page's own one is gone. */
   function underHead(sc) {
-    if (component() !== 'full') {
-      if (!dlTitle()) return sc.scrollTop > 40;
-      headName(); // that page is drawn after it was opened
+    var full = component() === 'full';
+    var own = full || dlTitle();
+    if (!own) {
+      bodyClass('mxu-named', false);
+      return sc.scrollTop > (component() === 'main' ? 24 : 2);
     }
+    if (!full) headName(); // that page is drawn after it was opened
     var title = sc.querySelector('.full-start-new__title, .mxd-hero__logo, .mxd-hero__title');
     var head = document.querySelector('.head');
-    return title && head ? title.getBoundingClientRect().bottom < head.offsetHeight : sc.scrollTop > 300;
+    var r = title && head && title.getClientRects()[0]; // (none: the page is not shown yet)
+    var line = r ? head.offsetHeight : 0;
+    bodyClass('mxu-named', r ? r.bottom < line : sc.scrollTop > 300);
+    return r ? (r.height > 90 ? r.bottom - 74 : r.top) < line + 14 : sc.scrollTop > 220;
   }
 
   /** «Трейлер» among the round buttons: Lampa's own trailer button, which this layout hides. */
   function fullTrailer(start, root) {
     var row = start.querySelector('.full-start-new__buttons');
     var lampa = root && root.querySelector('.view--trailer');
-    if (!row || !lampa || lampa.classList.contains('hide') || row.querySelector('.mxu-trailer')) return;
-    var btn = make('div', 'full-start__button mxu-trailer', ICON.trailer + '<span>' + T('Трейлер') + '</span>');
-    btn.setAttribute('role', 'button');
-    btn.addEventListener('click', safe(function () { press(lampa); }));
-    row.insertBefore(btn, row.querySelector('.button--options'));
+    if (!row) return;
+    var none = !lampa || lampa.classList.contains('hide');
+    var btn = row.querySelector('.mxu-trailer');
+    if (!btn) { // it has its place without a trailer too: the row would stand otherwise than on the first screen
+      btn = make('div', 'full-start__button mxu-trailer', ICON.trailer + '<span>' + T('Трейлер') + '</span>');
+      btn.setAttribute('role', 'button');
+      btn.addEventListener('click', safe(function () {
+        var t = root.querySelector('.view--trailer');
+        if (t && !t.classList.contains('hide')) return press(t);
+        Lampa.Noty.show(T('У этого тайтла нет трейлера'));
+      }));
+      row.insertBefore(btn, row.querySelector('.button--options'));
+    }
+    btn.classList.toggle('is-none', none);
   }
 
   // ------------------------------------------------------------------ TV: the title page as the canvas
@@ -2619,6 +2704,7 @@
     var ask = function (last) {
       tmdb('tv/' + ft.movie.id + '/season/' + n, function (json) {
         ft.eps[n] = (json && json.episodes) || [];
+        ft.next = ftNext(ft); // the season's lengths may tell more than the numbers did
         put();
       }, function () {
         if (!last) return setTimeout(safe(function () { if (here()) ask(true); }), 1500); // once more by itself
@@ -2776,7 +2862,7 @@
   function epMark(m, s, e, percent) {
     var v = epView(m, s, e);
     if (!v || !v.hash) return;
-    var dur = v.duration || 0;
+    var dur = (v.whole || v).duration || 0; // (a file with two episodes in it is watched or not as one)
     var road = { hash: v.hash, percent: percent, time: percent && dur ? Math.round(dur * percent / 100) : 0, duration: dur, profile: v.profile };
     if (v.card) {
       road.card = v.card;
@@ -2926,7 +3012,7 @@
         each(row.list, function (x) {
           if (x.episode_number >= e || (x.air_date && ago(x.air_date) < 0)) return;
           var w = epView(m, s, x.episode_number);
-          if (!(w && w.percent >= epDone())) epMark(m, s, x.episode_number, 95);
+          if (!(w && (w.percent >= epDone() || w.b >= e))) epMark(m, s, x.episode_number, 95);
         });
       } else return;
       ftMarked(ft);
@@ -2997,7 +3083,7 @@
     });
     var box = make('section', 'mxu-pe', '<div class="mxu-pe__head"><h2>' + T('Серии') + '</h2><span class="mxu-pe__count"></span>' +
       '<button type="button" class="mxu-pe__get" hidden></button></div>' +
-      (seasons.length > 1 ? '<div class="mxu-pe__seasons">' + html + '</div>' : '') + '<div class="mxu-pe__list"></div>');
+      '<div class="mxu-pe__seasons">' + html + '</div><div class="mxu-pe__list"></div>');
     start.parentNode.insertBefore(box, start.nextSibling);
     var ft = {
       pe: box, page: start.closest('.activity'), start: start, movie: movie, serial: true, link: e.link || null, data: e.data || {},
@@ -3014,16 +3100,54 @@
   }
 
   /** The plates of the block on the page drawn from the card. */
-  function peGhost() {
+  function peGhost(m) {
     var rows = '';
+    var strip = '';
     for (var i = 0; i < 3; i++) rows += peBone();
-    return '<section class="mxu-pe"><div class="mxu-pe__head"><h2>' + T('Серии') + '</h2></div><div class="mxu-pe__seasons">' +
-      '<span class="mxu-pe__season mxb-i">1</span><span class="mxu-pe__season mxb-i">2</span></div><div class="mxu-pe__list">' + rows + '</div></section>';
+    var n = Math.min(peSeasons(m).length || +(m && m.number_of_seasons) || 2, 8); // (a card seldom knows)
+    for (i = 1; i <= n; i++) strip += '<span class="mxu-pe__season mxb-i">' + T('{n} сезон', { n: i }) + '</span>';
+    if (m && m.id) seasonGet(m.id, peGuess(m), function () {}, function () {}); // its episodes are on their way with the page
+    return '<section class="mxu-pe"><div class="mxu-pe__head"><h2>' + T('Серии') + '</h2></div><div class="mxu-pe__seasons">' + strip + '</div><div class="mxu-pe__list">' + rows + '</div></section>';
   }
 
   function peBone() {
     return '<div class="mxu-pep is-bone"><span class="mxu-fep__img mxb-i"></span><span class="mxu-pep__text"><span class="mxu-fep__title"><span class="mxb-i">1. Episode name</span></span>' +
-      '<span class="mxu-pep__sub"><span class="mxb-i">45 min · 12 May</span></span></span></div>';
+      '<span class="mxu-pep__sub"><span class="mxb-i">45 min · 12 May</span></span></span>' +
+      '<p class="mxu-pep__about"><span class="mxb-i">' + new Array(6).join('about it ') + '</span><br><span class="mxb-i">' + new Array(5).join('about it ') + '</span></p></div>';
+  }
+
+  /** The season a series will most likely open on: where it was left, else the first one. */
+  function peGuess(m) {
+    try {
+      var r = window.mx_watch && mx_watch.get(m);
+      var f = r && r.files && r.files.filter(function (x) { return x.i === r.i; })[0];
+      if (f && f.s > 0) return f.s;
+    } catch (e) { /* no memory */ }
+    return 1;
+  }
+
+  // the seasons' episodes that have come ({ eps, at }), or who waits for them ({ wait })
+  var seasonsHere = {};
+  var SEASON_MS = 30 * 60 * 1000;
+
+  /** The episodes of a season: at once when they are here. */
+  function seasonGet(id, n, ok, fail) {
+    var k = [id, n, Lampa.Storage.field('tmdb_lang')].join('/');
+    var r = seasonsHere[k];
+    if (r && r.eps && Date.now() - r.at < SEASON_MS) return ok(r.eps);
+    if (r && r.wait) return r.wait.push([ok, fail]);
+    r = seasonsHere[k] = { wait: [[ok, fail]] };
+    var end = function (i, eps) {
+      var all = r.wait;
+      r.wait = null;
+      if (i) delete seasonsHere[k];
+      each(all, function (w) { w[i](eps); });
+    };
+    tmdb('tv/' + id + '/season/' + n, function (json) {
+      r.eps = (json && json.episodes) || [];
+      r.at = Date.now();
+      end(0, r.eps);
+    }, function () { end(1); });
   }
 
   function peSeason(ft, n) {
@@ -3057,23 +3181,57 @@
 
   function peLoad(ft) {
     var n = ft.season;
-    if (ft.eps[n]) return peList(ft);
-    var bones = '';
-    for (var i = 0; i < 3; i++) bones += peBone();
+    clearTimeout(ft.wait);
+    if (ft.eps[n]) return peCome(ft);
+    var was = ft.list.querySelector('.mxu-pep:not(.is-bone)');
+    var bones = function () {
+      if (ft.season !== n || ft.eps[n]) return;
+      var count = 0;
+      each(ft.movie.seasons || [], function (x) { if (x.season_number === n) count = x.episode_count; });
+      var html = '';
+      for (var i = 0; i < Math.max(1, Math.min(count || 3, count > PE_WHOLE ? PE_PART : PE_WHOLE)); i++) html += peBone();
+      ft.list.innerHTML = html;
+      ft.list.classList.remove('is-old');
+      peHead(ft);
+      peBones(ft, 0);
+    };
     ft.rows[0].list = [];
-    ft.list.innerHTML = bones;
-    peHead(ft);
+    if (was) { // the last season's episodes step back for the moment the new ones need; plates, if it is longer
+      ft.list.classList.add('is-old');
+      ft.wait = setTimeout(safe(bones), 200);
+    }
     var ask = function (last) {
-      tmdb('tv/' + ft.movie.id + '/season/' + n, function (json) {
-        ft.eps[n] = (json && json.episodes) || [];
-        if (ft.season === n) peList(ft);
+      seasonGet(ft.movie.id, n, function (eps) {
+        ft.eps[n] = eps;
+        ft.next = ftNext(ft); // the season's lengths may tell more than the numbers did
+        if (ft.season === n) peCome(ft);
       }, function () {
         if (ft.season !== n) return;
         if (!last) return setTimeout(safe(function () { if (ft.season === n && ft.list.isConnected) ask(true); }), 1500);
+        clearTimeout(ft.wait);
+        ft.list.classList.remove('is-old');
         ft.list.innerHTML = '<div class="mxu-pe__lost"><p>' + T('Не удалось загрузить серии') + '</p><button type="button" class="mxu-pe__more" data-act="again">' + T('Повторить') + '</button></div>';
+        peHead(ft);
       });
     };
     ask(false);
+    if (!was && !ft.eps[n]) bones();
+  }
+
+  /** The plates are laid over the page once it is on the screen. */
+  function peBones(ft, tries) {
+    if (!ft.list.querySelector('.is-bone')) return;
+    if (ft.list.isConnected && ft.list.offsetWidth) window.MxBones.cover(ft.list);
+    else if (tries < 40) setTimeout(safe(function () { peBones(ft, tries + 1); }), 50);
+  }
+
+  /** The episodes take the place of the plates, or of another season's: softly. */
+  function peCome(ft) {
+    clearTimeout(ft.wait);
+    var soft = !!ft.list.firstChild;
+    ft.list.classList.remove('is-old');
+    peList(ft);
+    if (soft && ft.list.animate && !reducedMotion()) ft.list.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
   }
 
   /** The part of a long season that is shown: the episode to go on with is the second of it. */
@@ -3809,6 +3967,8 @@
 
   // ------------------------------------------------------------------ search: genres under an empty query
 
+  var genresBox = null;
+
   function searchGenres() {
     if (tv && !pc) return;
     var results = document.querySelector('.main-search .search .search__results');
@@ -3817,8 +3977,13 @@
     // a phone, a computer: the query decides (phone.css, pc.css show the genres and «Недавние» without one, the
     // results with one)
     var empty = phone || pc || !!results.querySelector('.search-looking, .search-history-empty') || !results.textContent.trim();
+    if (!box && genresBox && !genresBox.querySelector('img:not(.is-loaded)')) { // Lampa builds its search anew each time: the pictures came in anew too
+      box = genresBox;
+      each(qa('.focus', box), function (el) { el.classList.remove('focus'); });
+      results.parentNode.insertBefore(box, results.nextSibling);
+    }
     if (!box) {
-      box = make('div', 'mxu-genres');
+      box = genresBox = make('div', 'mxu-genres');
       box.innerHTML = '<h3 class="mxu-genres__title">' + T('Жанры') + '</h3><div class="mxu-genres__grid">' + tilesHtml(GENRES) + '</div>';
       box.addEventListener('click', safe(function (e) {
         var t = e.target.closest ? e.target.closest('.mxu-tile') : null;
@@ -3826,12 +3991,48 @@
         var g = GENRES[+t.getAttribute('data-i')];
         if (window.MxBack) window.MxBack.leave();
         try { Lampa.Search.close(); } catch (x) { /* closed */ }
-        setTimeout(function () { openGenre(g); }, 50);
+        if (window.MxMove && window.MxMove.on()) openGenre(g);
+        else setTimeout(function () { openGenre(g); }, 50);
       }));
       results.parentNode.insertBefore(box, results.nextSibling);
       fillTiles(box, GENRES, 'genres');
     }
     box.style.display = empty ? '' : 'none';
+  }
+
+  /** A phone's search opens on the last words and the genres: the keyboard, which Lampa brings at once, hid half of
+   *  them and shook the page. It comes when the field is touched, or by the tab pressed once more. */
+  function searchQuiet() {
+    var S = Lampa.Search;
+    var open = S && S.open;
+    if (!open || open.mxu) return;
+    S.open = function () {
+      var P = window.HTMLElement.prototype;
+      var focus = P.focus;
+      P.focus = function () {
+        if (!this.classList.contains('simple-keyboard-input')) return focus.apply(this, arguments);
+      };
+      try {
+        return open.apply(this, arguments);
+      } finally {
+        P.focus = focus;
+      }
+    };
+    S.open.mxu = true;
+    // and it goes as soon as the results are scrolled
+    document.addEventListener('touchmove', function (e) {
+      var el = document.activeElement;
+      if (el && el.classList.contains('simple-keyboard-input') && e.target.closest && e.target.closest('.main-search .search__results, .main-search .mxu-genres')) el.blur();
+    }, { passive: true });
+  }
+
+  /** The genres' pictures are here before the search is opened. */
+  function genresAhead() {
+    var net = navigator.connection || {};
+    if (net.saveData || /(^|-)2g$/.test(net.effectiveType || '') || document.hidden || filmOn()) return;
+    genreImages(GENRES, 'genres', function (paths) {
+      each(GENRES, function (g) { if (paths[g.genre]) new Image().src = image(paths[g.genre], tablet ? 'w780' : 'w500'); });
+    });
   }
 
   // ------------------------------------------------------------------ search: a query typed on the wrong layout
@@ -4330,6 +4531,9 @@
       var key = t.getAttribute('data-key');
       if (key.indexOf('menu:') === 0) {
         var m = sections[+key.slice(5)];
+        if (window.MxMove && window.MxMove.on()) { // (all of it at once: «Ещё» goes, not the page under it)
+          return window.MxMove.go('push', safe(function () { closeLayers(); sectionFor('more', m); }));
+        }
         closeLayers();
         setTimeout(safe(function () { sectionFor('more', m); }), 0);
       } else if (key === 'about') {
@@ -4896,9 +5100,9 @@
     else if (c === 'movixio_downloads') lastTab = 'downloads';
     else if (MINE.indexOf(c) >= 0) lastTab = 'mine';
     else if (act && act.activity) { // a page of no tab stays with the one it was opened from, after «Назад» as well
+      if (window.MxBack && window.MxBack.searched(act)) act.activity.__mxuTab = 'search'; // «Назад» goes there
       if (act.activity.__mxuTab) lastTab = act.activity.__mxuTab;
       else act.activity.__mxuTab = lastTab;
-      if (window.MxBack && window.MxBack.searched(act)) return 'search'; // «Назад» goes there
     }
     return lastTab;
   }
@@ -5069,6 +5273,36 @@
     else sheet(T('Загрузки'), tablet ? T('Скачивание фильмов и серий работает в приложении Movixio и в браузере планшета.') : T('Скачивание фильмов и серий работает в приложении Movixio и в браузере телефона.'));
   }
 
+  /** A tab's page that is open under others comes back as it was left, what lay over it goes: Lampa built it anew on top
+   *  of them each time. false: there is none (or it is the one on the screen). */
+  function tabBack(tab) {
+    if (!phone || !(window.MxMove && window.MxMove.on())) return false;
+    var is = function (o) {
+      if (tab === 'main') return o.component === 'main' && o.source === Lampa.Storage.field('source');
+      // (the tab's own page, not a list of it: from a title one came to that, and had no way to the whole)
+      return tab === 'mine' ? o.component === 'bookmarks' : tab === 'downloads' && o.component === 'movixio_downloads' && !o.group;
+    };
+    var all = Lampa.Activity.all();
+    var i = all.length - 1;
+    if (is(all[i])) return false;
+    while (i >= 0 && !is(all[i])) i--;
+    if (i < 0) return false;
+    var el = all[i].activity && all[i].activity.render(true);
+    if (tab === 'main' && el && el.querySelector('.empty') && !el.querySelector('.items-line')) return false; // it did not load: once more
+    if (window.MxBack) window.MxBack.forget(all.slice(0, i + 1));
+    var gone = all.splice(i + 1, all.length - i - 2); // the last one goes by Lampa's own «Back»
+    Lampa.Activity.backward();
+    setTimeout(safe(function () {
+      each(gone, function (o) {
+        if (o.activity) o.activity.destroy();
+        Lampa.Listener.send('activity', { component: o.component, type: 'destroy', object: o });
+      });
+    }), 200);
+    lastTab = tab;
+    return true;
+  }
+  window.MxTabs = { back: function (tab) { try { return tabBack(tab); } catch (e) { return false; } } }; // for player-ui's bar
+
   function tabPress(tab) {
     if (tab === 'more') return openMore();
     if (tab === 'search' && layerOpen('search--open')) {
@@ -5078,6 +5312,7 @@
     }
     var under = layerOpen('selectbox--open') || layerOpen('settings--open') || layerOpen('search--open');
     closeLayers();
+    if (tabBack(tab)) return syncTabs();
     if (tab === 'search') {
       try { Lampa.Search.open(); } catch (e) { /* older Lampa */ }
     } else if (tab === 'downloads') {
@@ -5175,6 +5410,7 @@
     }
     var act = activeBody();
     var sc = act && act.querySelector('.scroll, .mxd-root');
+    if (phone && !sc) bodyClass('mxu-named', false); // (the downloads draw themselves later: the last page's name stayed)
     bodyClass('mxu-scrolled', !!sc && (phone ? underHead(sc) : sc.scrollTop > 40));
     headName();
     scan();
@@ -5839,10 +6075,13 @@
     var name = d.original_name || d.original_title;
     if (!name || !Lampa.Timeline || !Lampa.Timeline.filename) return null;
     var all = Lampa.Storage.get(Lampa.Timeline.filename(), '{}') || {};
-    return window.MxWatchCore.lastEpisode(d.number_of_seasons, function (s, e) {
+    var last = window.MxWatchCore.lastEpisode(d.number_of_seasons, function (s, e) {
       var v = all[Lampa.Utils.hash([s, s > 10 ? ':' : '', e, name].join(''))];
       return typeof v === 'number' ? { percent: v } : v;
     });
+    var is = last && window.MxPairs.of(d, last.s);
+    var file = is && last.v.duration >= is.p.min && is.p.files[last.e - 1];
+    return file ? { s: last.s, e: file[0], t: file[1], v: last.v } : last;
   }
 
   function wideLine(d) {
@@ -10128,7 +10367,7 @@
       var act = Lampa.Activity.active() || {};
       return act.component + ':' + (act.id || act.url || '') + ' ' +
         (document.body.className.match(/\b(?:selectbox|settings|search|menu|player)--(?:open|viewing)\b/g) || []).join() + ' ' +
-        qa('body > .modal, .mxd-sheet, .mxu-sheet').length;
+        qa('body > .modal, .mxd-sheet-host:not(.is-out) .mxd-sheet, .mxu-sheet').length;
     }
     window.addEventListener('click', safe(function (e) {
       if (!e.isTrusted || !e.clientX) return; // a key, a script
@@ -10397,19 +10636,24 @@
     bodyClass('mxu-phone', phone);
     if (phone) {
       safe(cssWords)();
+      safe(onePress)(); // before move.js hears the clicks: a double tap pressed what had just opened under it
       sizeLook();
       window.addEventListener('resize', safe(sizeLook));
       try { Lampa.Listener.follow('resize_end', safe(sizeLook)); } catch (e) { /* old Lampa */ } // it has just put its own classes
     }
     if (window.MxBones) {
-      var env = { version: window.__movixio_ui, tvBox: tvBox, lite: lite, pc: pc, desk: desk, phone: phone, title: ghostTitle, cardOf: cardOf, picture: pagePicture, playing: filmOn };
+      var env = { version: window.__movixio_ui, tvBox: tvBox, lite: lite, pc: pc, desk: desk, phone: phone, height: phone ? fullHeight : null, title: ghostTitle, cardOf: cardOf, picture: pagePicture, playing: filmOn };
       env.logo = function (card) {
         if (window.MxLogo) window.MxLogo.rest(card, pageRoom(), tv ? tvUnit() : 1);
       };
       window.MxBones.start(env);
       if (window.MxLogo) window.MxLogo.start({ image: image, tmdb: tmdb, lang: function () { return window.MxT.lang(); }, playing: filmOn, store: store, keep: keep });
       if (window.MxAhead) window.MxAhead.start(env);
-      if (window.MxOpen) {
+      var moves = phone && window.MxMove && window.MxMove.start({
+        settle: safe(function () { updatePage(); syncTabs(); window.dispatchEvent(new Event('mx-settle')); }), // (player-ui's bar)
+        waits: function () { return !!document.querySelector('.mxb-again') || (layerOpen('search--open') && window.MxBack.bare()); }
+      });
+      if (window.MxOpen && !moves) {
         window.MxOpen.start({
           tvBox: tvBox, lite: lite, unit: tvUnit, fit: FT_FIT, picture: pagePicture,
           logo: function (card, object) { return !!(window.MxLogo && window.MxLogo.chosen(card, object)); },
@@ -10423,7 +10667,7 @@
           }
         });
       }
-      if (window.MxBack) window.MxBack.start({ phone: phone, box: tvBox, keys: function () { return tvBox || (pc && pcKbd()); }, settled: function () { if (desk) deskSettled(); } });
+      if (window.MxBack) window.MxBack.start({ phone: phone, box: tvBox, genres: safe(searchGenres), keys: function () { return tvBox || (pc && pcKbd()); }, settled: function () { if (desk) deskSettled(); } });
     }
     safe(quietBackground)();
     if (tv) {
@@ -10499,7 +10743,7 @@
     safe(windowsWatch)();
     headerLogo();
     safe(backHome)();
-    if (!tvBox) safe(onePress)();
+    if (pc) safe(onePress)();
     safe(trailerWatch)();
     safe(episodeDates)();
     try {
@@ -10535,9 +10779,12 @@
     try { Lampa.Listener.follow('full', safe(fullPage)); } catch (e) { /* old Lampa */ }
     try { Lampa.Listener.follow('full', safe(fullOptions)); } catch (e) { /* old Lampa */ }
     if (phone) {
-      // a swipe to the right at the beginning of a row was the browser's «back»
-      document.documentElement.style.overscrollBehaviorX = 'none';
-      document.body.style.overscrollBehaviorX = 'none';
+      safe(searchQuiet)();
+      setTimeout(safe(genresAhead), 6000);
+      // a swipe to the right at the beginning of a row was the browser's «back»; pulled past its end the page stretched
+      // like jelly (Android 12+), pulled at its top it was loaded anew
+      document.documentElement.style.overscrollBehavior = 'none';
+      document.body.style.overscrollBehavior = 'none';
       try {
         Lampa.Listener.follow('state:changed', safe(function (e) { if (e && e.target === 'favorite') heroBooks(); }));
       } catch (e) { /* old Lampa */ }
