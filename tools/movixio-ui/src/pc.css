@@ -328,7 +328,7 @@ body.mxu.mxu-pc:not(.mxu-kbd) .mxu-pcard.focus .mxu-pcard__sub {
 }
 
 body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-tab.focus {
-  color: #8b8698;
+  color: var(--mxu-text-3);
 }
 
 body.mxu.mxu-pc:not(.mxu-kbd) .mxu-ft-tab.focus.is-on {

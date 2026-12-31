@@ -277,6 +277,7 @@
     var said = tvBox && Lampa.Storage.field('mxu_lite');
     lite = tvBox && (said === 'on' || (said !== 'off' && weakTv()));
     bodyClass('mxu-lite', lite);
+    if (window.MxAir) window.MxAir.changed();
   }
 
   function liteParam() {
@@ -1608,8 +1609,21 @@
     box.appendChild(page);
     setTimeout(safe(function () { // the page's class is on the body by then
       if (!page.isConnected) return;
-      if (tv) ftFit({ start: start, page: page });
-      window.MxBones.cover(box);
+      var title = start.querySelector('.full-start-new__title');
+      var high = 0;
+      var lay = function () {
+        if (tv) ftFit({ start: start, page: page });
+        window.MxBones.cover(box);
+        high = title.offsetHeight;
+      };
+      lay();
+      // the room kept for a logo turns out higher than what comes (MxLogo): what stands under it moves up, its plates too
+      if (!window.ResizeObserver) return;
+      var eye = new ResizeObserver(safe(function () {
+        if (!page.isConnected) eye.disconnect();
+        else if (title.offsetHeight !== high) lay();
+      }));
+      eye.observe(title);
     }), 0);
     return true;
   }
@@ -1981,6 +1995,7 @@
     var back = ready && page.querySelector('.full-start__background');
     if (back && back.src !== ready) back.src = ready;
     ftBackdrop(ft);
+    if (window.MxAir) window.MxAir.page(page, movie);
     ftLow(ft);
     ftWheel(ft);
     if (pc) ftBackButton(ft);
@@ -4978,6 +4993,26 @@
         }, fail);
       };
     }
+  }
+
+  /** «Цвет фильма» (air.js); a TV left without its effects («Облегчённый вид») has none. */
+  function airParam() {
+    var api = Lampa.SettingsApi;
+    if (!api || typeof api.addParam !== 'function' || !window.MxAir) return;
+    api.addParam({
+      component: 'interface',
+      param: { name: 'mxu_air', type: 'select', values: { bright: T('Ярко'), mid: T('Средне'), soft: T('Слабо'), off: T('Выключено') }, 'default': 'bright' },
+      field: { name: T('Цвет фильма'), description: T('Страница фильма или сериала окрашивается в цвета его кадра') },
+      onRender: function (item) {
+        if (desk) return; // (deskLookParams)
+        setTimeout(safe(function () {
+          var size = item.parent().find('[data-name="interface_size"]');
+          if (!size.length) size = item.parent().find('.settings-param').first();
+          if (size.length && size[0] !== item[0]) item.insertAfter(size.first());
+        }), 0);
+      },
+      onChange: safe(function () { window.MxAir.changed(); })
+    });
   }
 
   function hideWatchedParam() {
@@ -8776,7 +8811,7 @@
     // the desk look's own switches first, under their own heading (Lampa puts a plugin's at the end, here under
     // «Быстродействие»)
     var size = comp.querySelector('.settings-param[data-name="interface_size"]');
-    var mine = qa('.settings-param[data-name^="mxu_desk"]', comp);
+    var mine = qa('.settings-param[data-name^="mxu_desk"], .settings-param[data-name="mxu_air"]', comp);
     if (size && mine.length && !comp.querySelector('.mxu-desk-look')) {
       var at = size.nextSibling;
       size.parentNode.insertBefore(make('div', 'settings-param-title mxu-desk-look', '<span>' + T('Вид для ПК') + '</span>'), at);
@@ -10670,6 +10705,13 @@
       if (window.MxBack) window.MxBack.start({ phone: phone, box: tvBox, genres: safe(searchGenres), keys: function () { return tvBox || (pc && pcKbd()); }, settled: function () { if (desk) deskSettled(); } });
     }
     safe(quietBackground)();
+    if (window.MxAir) {
+      window.MxAir.start({
+        tv: tv && !desk, phone: phone, image: image,
+        much: function () { return lite ? 'off' : Lampa.Storage.get('mxu_air', 'bright'); },
+        open: function () { return component() === 'full'; }
+      });
+    }
     if (tv) {
       tvRail();
       safe(tvPosters)();
@@ -10763,6 +10805,7 @@
     safe(hideWatchedApi)();
     safe(deviceParam)();
     if (tvBox) safe(liteParam)(); // before «Скрывать просмотренное», which goes in over it: both under the size
+    safe(airParam)();
     safe(hideWatchedParam)();
     if (tvBox) requestAnimationFrame(safe(headHeight)); // the frame lays the page out anyway: not once more for this
     else headHeight();

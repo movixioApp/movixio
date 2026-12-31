@@ -567,6 +567,33 @@ body.mxu.mxu-desk .mxu-ft-page {
   box-sizing: border-box;
 }
 
+/* the film's colours under its whole page (src/air.js): the picture melts into them by its own mask, not into the page's
+   black. Without them («Цвет фильма» off) the page is as it was */
+body.mxu.mxu-tv.mxu-desk.mxu-aired .mxu-ft-page > .mxu-ft-shade {
+  background: linear-gradient(90deg, rgba(9, 8, 13, 0.5) 0, rgba(9, 8, 13, 0) calc(1100 * var(--u)));
+  -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent);
+  mask-image: linear-gradient(180deg, #000 55%, transparent);
+}
+
+body.mxu.mxu-tv.mxu-desk.mxu-aired .mxu-ft-page > .full-start__background {
+  -webkit-mask-image: linear-gradient(180deg, #000 46%, rgba(0, 0, 0, 0.1) 80%, transparent 97%), linear-gradient(90deg, transparent 0, rgba(0, 0, 0, 0.4) calc(336 * var(--u)), #000 calc(796 * var(--u)));
+  mask-image: linear-gradient(180deg, #000 46%, rgba(0, 0, 0, 0.1) 80%, transparent 97%), linear-gradient(90deg, transparent 0, rgba(0, 0, 0, 0.4) calc(336 * var(--u)), #000 calc(796 * var(--u)));
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+
+/* the band the tabs stay on: the colours go on through it */
+body.mxu.mxu-tv.mxu-pc.mxu-desk.mxu-aired:not(.mvx-noglass) .mxu-ft-page .mxu-ft-tabs::before {
+  background: rgba(9, 8, 13, 0.62);
+  -webkit-backdrop-filter: blur(28px);
+  backdrop-filter: blur(28px);
+}
+
+body.mvx-noglass .mxu-air__c,
+body.mvx-motion-off .mxu-air__c {
+  transition: none;
+}
+
 /* ------------------------------------------------------------------ search under the top bar */
 
 /* the bar stays over search (its pill lit), the page starts under it at the bar's margin */

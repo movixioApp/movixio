@@ -1886,6 +1886,50 @@ body.mxu.mxu-tv .mxu-ft-page > .mxu-ft-shade {
     linear-gradient(90deg, #09080d 0, #09080d calc(470 * var(--u)), rgba(9, 8, 13, 0.6) calc(800 * var(--u)), rgba(9, 8, 13, 0) calc(1260 * var(--u)));
 }
 
+/* the film's colours (src/air.js) lie over the gradients, on the rail's side too, and stand still. They come when the
+   picture has come to its place on black (tvopen.js), and go first */
+body.mxu.mxu-tv .mxu-ft-page > .mxu-air {
+  position: absolute;
+  left: calc(-1 * var(--mxu-rail, 0px));
+  width: 100vw;
+  z-index: -1;
+}
+
+/* the band the tabs stay on goes on under the rail: on black its end was not seen */
+body.mxu.mxu-tv .mxu-ft-page > .mxu-air::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: calc(172 * var(--u));
+  background: linear-gradient(180deg, #09080d 0, #09080d 84%, rgba(9, 8, 13, 0) 100%);
+  opacity: 0;
+}
+
+body.mxu.mxu-tv .mxu-ft-page.mxu-ft-stuck > .mxu-air::after {
+  opacity: 1;
+}
+
+/* the settings stand beside the rail: no colour is left behind it */
+body.mxu.mxu-tv.settings--open:not(.mxu-desk) .mxu-air__c.is-on {
+  opacity: 0;
+}
+
+body.mxu.mxu-tv .mxu-ft-page > .mxu-air .mxu-air__c {
+  position: absolute;
+  will-change: opacity;
+}
+
+.mxo-hold .mxu-air__c {
+  opacity: 0 !important;
+}
+
+.mxo-gone .mxu-air__c {
+  opacity: 0 !important;
+  transition-duration: 110ms;
+}
+
 body.mxu.mxu-tv .mxu-ft-page > .scroll {
   -webkit-mask-image: none;
   mask-image: none;
@@ -1927,7 +1971,7 @@ body.mxu.mxu-tv .mxu-ft-page .full-start-new__reactions {
 body.mxu.mxu-tv .mxu-ft-page .full-start-new__head {
   margin: 0 0 calc(14 * var(--u));
   font: 600 calc(24 * var(--u)) / calc(32 * var(--u)) var(--mxu-text-font);
-  color: #a8a3b4;
+  color: var(--mxu-text-2);
   opacity: 1;
 }
 
@@ -2001,7 +2045,7 @@ body.mxu.mxu-tv .mxu-ft-page .full-start__rate > div:not(:first-child) {
   margin-left: calc(8 * var(--u));
   font-weight: 500;
   font-size: calc(17 * var(--u));
-  color: #a8a3b4;
+  color: var(--mxu-text-2);
   text-transform: none;
 }
 
@@ -2217,7 +2261,7 @@ body.mxu.mxu-tv .mxu-ft-page .full-start__button.focus {
   margin-right: calc(44 * var(--u, 1px));
   padding-bottom: calc(12 * var(--u, 1px));
   font: 700 calc(28 * var(--u, 1px)) / 1.2 var(--mxu-text-font);
-  color: #8b8698;
+  color: var(--mxu-text-3, #8b8698);
   transition: color 150ms var(--mxu-ease);
 }
 

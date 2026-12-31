@@ -627,6 +627,10 @@ body.mxu.mxu-phone.mxu-tablet .full-start-new__right {
   background: linear-gradient(180deg, rgba(9, 8, 13, 0) 0, #09080d 166px) !important;
 }
 
+body.mxu.mxu-phone.mxu-tablet.mxu-aired .full-start-new__right {
+  background: none !important;
+}
+
 body.mxu.mxu-phone.mxu-tablet .full-start-new__title {
   max-width: 720px;
 }
@@ -801,6 +805,17 @@ body.mxu.mxu-phone.mxu-tablet .explorer__files .torrent-list {
     background:
       linear-gradient(90deg, #09080d 0%, rgba(9, 8, 13, 0.7) 22%, rgba(9, 8, 13, 0) 60%),
       linear-gradient(180deg, rgba(9, 8, 13, 0.5) 0%, rgba(9, 8, 13, 0) 22%, rgba(9, 8, 13, 0) 60%, #09080d calc(100% - 4px));
+  }
+
+  body.mxu.mxu-phone.mxu-tablet.mxu-aired .full-start-new__poster {
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.3) 22%, #000 60%), linear-gradient(180deg, #000 60%, transparent calc(100% - 4px));
+    mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.3) 22%, #000 60%), linear-gradient(180deg, #000 60%, transparent calc(100% - 4px));
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+
+  body.mxu.mxu-phone.mxu-tablet.mxu-aired .full-start-new__poster::after {
+    background: linear-gradient(180deg, rgba(9, 8, 13, 0.5) 0%, rgba(9, 8, 13, 0) 22%);
   }
 
   body.mxu.mxu-phone.mxu-tablet .full-start-new__right {

@@ -92,7 +92,7 @@ const skeleton = readFileSync(join(here, 'src', 'skeleton.js'), 'utf8');
 if (!skeleton.includes("'__BONES__'")) throw new Error('the place for bones.json is missing');
 
 // the texts' language first (window.MxT), the memory's pure part (window.MxWatchCore), the files with several episodes (window.MxPairs), the skeletons (window.MxBones), the titles' logos (window.MxLogo), what comes ahead (window.MxAhead,
-// needs them), the way back (window.MxBack), a TV's rows (window.MxRows), its way from a card to a page (window.MxOpen), a phone's from page to page (window.MxMove), a TV left alone (window.MxRest), the look, then the memory (src/watch.js needs the first and the look)
+// needs them), the way back (window.MxBack), a TV's rows (window.MxRows), its way from a card to a page (window.MxOpen), a phone's from page to page (window.MxMove), a film's colours over its page (window.MxAir), a TV left alone (window.MxRest), the look, then the memory (src/watch.js needs the first and the look)
 const js = [
   readFileSync(join(here, '..', 'i18n', 'i18n.js'), 'utf8'),
   readFileSync(join(here, 'src', 'watch-core.js'), 'utf8'),
@@ -104,6 +104,7 @@ const js = [
   readFileSync(join(here, 'src', 'tvrows.js'), 'utf8'),
   readFileSync(join(here, 'src', 'tvopen.js'), 'utf8'),
   readFileSync(join(here, 'src', 'move.js'), 'utf8'),
+  readFileSync(join(here, 'src', 'air.js'), 'utf8'),
   readFileSync(join(here, 'src', 'tvrest.js'), 'utf8'),
   src.replace("'__CSS__'", () => JSON.stringify(css)).replace('__VERSION__', version),
   readFileSync(join(here, 'src', 'watch.js'), 'utf8')

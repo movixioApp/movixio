@@ -138,6 +138,11 @@ A tab whose page is open under others brings that page back as it was left (`tab
 `window.MxTabs`): Lampa built it anew on top of them. Where the browser itself moves the pages after the finger
 (`hasUAVisualTransition`), a copy of the search stands over the new one until that is whole (`back.js`, `uncover`).
 A browser without them (Safari before 18, a WebView before 111) keeps `tvopen.js` and `back.js`.
+
+A title's page takes on the colours of its picture (`src/air.js`, `window.MxAir`; «Цвет фильма» in the interface settings:
+vivid by default, medium, soft, off). It is one still canvas of 96×54, blurred by hand and stretched over the page. A
+computer and a phone have it under the page and the picture melts into it by masks; a TV has it over the page's black
+gradients, since its graphics chip has no strength for masks, and only when the picture has come to its place.
 The first screen of a title (`ghostTitle`) has the page's own measures and its real buttons: one pressed before the page
 is whole is carried out when it is (`ghostPress`). The search opens on its genres without the keyboard (`searchQuiet`): the
 field, or the tab once more, brings it. «Серии»: the first season's episodes are asked for together with the page, plates
@@ -231,7 +236,7 @@ A film on its way (Lampa's `.media-loading`: the preload of a torrent) says its 
 size of the screen it is on; its picture comes in the size of the window. A program's error (Lampa's `Noty` with a stack
 in it) goes to the console, not over the page (`quietErrors`); on a TV a message is a dark plate in the middle.
 
-Build: `node build.mjs` → `dist/movixio-ui.js` (`watch-core.js` + `logo.js` + `skeleton.js` + `ahead.js` + `back.js` + `tvrows.js` + `tvopen.js` + `move.js` + `tvrest.js` + `movixio-ui.js` with
+Build: `node build.mjs` → `dist/movixio-ui.js` (`watch-core.js` + `logo.js` + `skeleton.js` + `ahead.js` + `back.js` + `tvrows.js` + `tvopen.js` + `move.js` + `air.js` + `tvrest.js` + `movixio-ui.js` with
 `movixio-ui.css`, `phone.css`, `tv.css`, `pc.css`, `desk.css`, `old.css`, `skeleton.css` and `bones.json` inlined + `watch.js`) and `dist/movixio-ui/` (fonts, wordmark, mark). No
 dependencies. The styles go in as pieces by the look they are for (the body class in their selectors: a phone, a TV, a
 computer, or everyone), and a device puts only its own on the page: half of them. The build stops when a piece is cut in

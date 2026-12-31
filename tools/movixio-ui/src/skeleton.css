@@ -72,6 +72,13 @@ body.mxu.mxu-phone .mxb-layer {
   background: var(--mxu-bg);
 }
 
+/* (where the browser carries the pages itself — move.js — nothing lies under: a film's colours are there from the first) */
+@supports (view-transition-name: none) {
+  body.mxu.mxu-phone.mxu-aired.mxu-full .mxb-layer {
+    background: none;
+  }
+}
+
 .mxb-layer > .mxb {
   transition: opacity 200ms ease-out;
 }
