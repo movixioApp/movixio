@@ -62,28 +62,35 @@ public static class TmdbPictures
                 _ = Fetch(source, path, proxy, timeoutSeconds);
         }
 
+        int no = 0;   // how many said there is no such picture
+
         if (chosen != null)
         {
             var got = await Fetch(chosen, path, proxy, timeoutSeconds).ConfigureAwait(false);
-            if (got.bytes != null)
+            if (got.bytes?.Length > 0)
                 return got;
+            if (got.bytes != null)
+                no++;
         }
 
         // it failed or hasn't got this one: all the others at once, the first whole picture is taken
         var tries = all.Where(i => i != chosen).Select(i => Fetch(i, path, proxy, timeoutSeconds)).ToList();
-        while (tries.Count > 0)
+        while (tries.Count > 0 && no < 3)   // three are enough: the silent ones aren't waited for
         {
             var first = await Task.WhenAny(tries).ConfigureAwait(false);
             tries.Remove(first);
 
             var got = await first.ConfigureAwait(false);
-            if (got.bytes != null)
+            if (got.bytes?.Length > 0)
                 return got;
+            if (got.bytes != null)
+                no++;
         }
 
         return default;
     }
 
+    /// <returns>The picture; empty: this source has no such picture; null: it failed.</returns>
     static async Task<(byte[] bytes, string type)> Fetch(Source source, string path, WebProxy proxy, int timeoutSeconds)
     {
         string url = source.Url(path);
@@ -106,7 +113,7 @@ public static class TmdbPictures
 
             // it works, but has no such picture (403 is another thing: some of TMDB's addresses refuse whole countries)
             if (res.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
-                return default;
+                return ([], null);
 
             string type = res.Content.Headers.ContentType?.MediaType;
             if (res.StatusCode != HttpStatusCode.OK || type?.StartsWith("text/", StringComparison.OrdinalIgnoreCase) == true)
