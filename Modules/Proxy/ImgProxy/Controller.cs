@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
 using Shared;
-using Shared.Models.Base;
 using Shared.Services;
 using Shared.Services.Utilities;
 using System;
@@ -16,17 +15,10 @@ namespace ImgProxy;
 
 public class ImgProxyController : BaseController
 {
-    // Old UA to steer TMDB toward image/jpeg rather than webp (matches TmdbProxy's headersImg intent).
-    static readonly IReadOnlyList<HeadersModel> headersImg = HeadersModel.Init(
-        ("Accept", "image/jpeg,image/png,image/webp,image/*;q=0.8,*/*;q=0.5"),
-        ("User-Agent", "Mozilla/5.0 (Windows NT 6.2; WOW64) AppleWebKit/534.57.2 (KHTML, like Gecko) Version/5.1.7 Safari/534.57.2")
-    );
-
     /// <summary>
     /// GET /imgproxy/&lt;tmdb image path&gt;  e.g.  /imgproxy/t/p/w300/abc.jpg
     /// HIT  -> stream the cached file (zero-copy SendFileAsync).
-    /// MISS -> fetch once (official image.tmdb.org via the clean-IP relay, else the imagetmdb.com mirror),
-    ///         store in the 2-day disk cache, serve.
+    /// MISS -> fetch once from the first source that gives it whole, store in the disk cache, serve.
     /// </summary>
     [HttpGet, AllowAnonymous]
     [Route("imgproxy/{*suffix}")]
@@ -82,14 +74,15 @@ public class ImgProxyController : BaseController
         }
         #endregion
 
-        #region cache MISS -> fetch (official via relay, else mirror) + store
+        #region cache MISS -> fetch + store
         Response.Headers["X-Cache-Status"] = "MISS";
 
         byte[] bytes = await FetchImage(conf, path).ConfigureAwait(false);
 
         if (bytes == null || bytes.Length == 0)
         {
-            // every route failed: the picture is missing (the viewer is never sent to an outside host)
+            // no source has it: the picture is missing (the viewer is never sent to an outside host)
+            Response.Headers[HeaderNames.CacheControl] = "no-store";
             Response.StatusCode = 404;
             return;
         }
@@ -137,48 +130,20 @@ public class ImgProxyController : BaseController
     }
 
     /// <summary>
-    /// Prefer the OFFICIAL image.tmdb.org through the clean-IP relay (TMDB ToS + our own credentials); fall
-    /// back to the imagetmdb.com mirror fetched directly (works before the relay is set up, or if it's down).
-    /// Http.Download returns null on any non-200, so a relay 403/502 cleanly triggers the fallback.
+    /// The official image.tmdb.org through the relay, when there is one; then the chosen source; then the others
+    /// (<see cref="TmdbPictures"/>): a source that is down or stops halfway leaves no hole on the page.
     /// </summary>
-    async Task<byte[]> FetchImage(ModuleConf conf, string path)
+    static async Task<byte[]> FetchImage(ModuleConf conf, string path)
     {
-        // 1) OFFICIAL image.tmdb.org via the relay.
+        var sources = new List<TmdbPictures.Source>();
+
         if (!string.IsNullOrEmpty(conf.relay))
-        {
-            string relayUrl = conf.relay + Uri.EscapeDataString($"{conf.origin}/{path}");
-            var relayHeaders = HeadersModel.Init(
-                ("x-cors-api-key", conf.relay_key ?? string.Empty),
-                ("Accept", "image/jpeg,image/png,image/webp,image/*;q=0.8,*/*;q=0.5")
-            );
-            try
-            {
-                var b = await Http.Download(relayUrl, timeoutSeconds: conf.timeout, headers: relayHeaders).ConfigureAwait(false);
-                if (b != null && b.Length > 0) return b;
-            }
-            catch { }
-        }
+            sources.Add(new(conf.relay, conf.relay_key ?? string.Empty, conf.origin));
 
-        // 2) Fallback: imagetmdb.com mirror, direct.
-        try
-        {
-            var b = await Http.Download($"{conf.fallback}/{path}", timeoutSeconds: conf.timeout, headers: headersImg).ConfigureAwait(false);
-            if (b != null && b.Length > 0) return b;
-        }
-        catch { }
+        sources.Add(new(conf.fallback?.TrimEnd('/')));
+        foreach (string other in conf.mirrors ?? TmdbPictures.Known)
+            sources.Add(new(other?.TrimEnd('/')));
 
-        // 3) The mirror hasn't got it: the official origin itself. From a network where it is blocked this goes
-        //    through the init's globalproxy whose pattern covers tmdb.org.
-        if (!string.IsNullOrEmpty(conf.origin) && !conf.origin.Equals(conf.fallback, StringComparison.OrdinalIgnoreCase))
-        {
-            try
-            {
-                var b = await Http.Download($"{conf.origin}/{path}", timeoutSeconds: conf.timeout, headers: headersImg).ConfigureAwait(false);
-                if (b != null && b.Length > 0) return b;
-            }
-            catch { }
-        }
-
-        return null;
+        return (await TmdbPictures.Get(path, sources, timeoutSeconds: conf.timeout).ConfigureAwait(false)).bytes;
     }
 }

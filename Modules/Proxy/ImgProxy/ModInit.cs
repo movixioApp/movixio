@@ -15,8 +15,8 @@ namespace ImgProxy;
 
 /// <summary>
 /// ImgProxy — server-side image proxy + disk cache. All poster/backdrop requests go through
-/// /imgproxy/... on our server; the server downloads each image once from imagetmdb.com (which it can reach,
-/// unlike blocked TMDB / an unreliable client network), stores it in cache/imgproxy/ and serves it from there.
+/// /imgproxy/... on our server; the server downloads each image once (from TMDB or a mirror
+/// that answers, see TmdbPictures), stores it in cache/imgproxy/ and serves it from there.
 /// Uses the framework's CacheFileWatcher (bucketed disk cache) with a sweeper of its own (<see cref="Sweep"/>).
 /// </summary>
 public class ModInit : IModuleLoaded

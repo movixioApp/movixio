@@ -12,7 +12,7 @@ public class ModuleConf : ModuleBaseConf
 
     /// <summary>
     /// A relay that fetches the official origin for us, where it is blocked. Format: a "…/fetch?url=" prefix — we append the URL-encoded official image URL.
-    /// Empty = skip the relay and fetch <see cref="fallback"/> directly.
+    /// Empty = no relay.
     /// </summary>
     public string relay { get; set; } = "";
 
@@ -20,10 +20,16 @@ public class ModuleConf : ModuleBaseConf
     public string relay_key { get; set; } = "";
 
     /// <summary>
-    /// Direct fallback mirror used when the relay is not configured or fails. imagetmdb.com is reachable
-    /// where TMDB is blocked. "https://image.tmdb.org" = the official host directly.
+    /// The chosen source of pictures: asked first (after the relay, when there is one).
+    /// "https://image.tmdb.org" = the official host directly.
     /// </summary>
     public string fallback { get; set; } = "https://imagetmdb.com";
+
+    /// <summary>
+    /// The sources asked when the chosen one is down, cuts pictures or hasn't got this one.
+    /// null = the known ones (TmdbPictures.Known), [] = nobody else is asked.
+    /// </summary>
+    public List<string> mirrors { get; set; }
 
     /// <summary>Disk cache TTL in MINUTES, counted from the last time a picture was shown. -1 = never expire, 0 = keep nothing.</summary>
     public int cache_time { get; set; } = 60 * 24 * 2;

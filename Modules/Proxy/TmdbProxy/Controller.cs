@@ -24,17 +24,9 @@ public class TmdbProxyController : BaseController
 {
     #region static
     static readonly HttpClient http2ApiClient = FriendlyHttp.CreateHttp2Client();
-    static readonly HttpClient http2ImgClient = FriendlyHttp.CreateHttp2Client();
 
     const string tmdbApiHost = "api.themoviedb.org";
     const string tmdbImgHost = "image.tmdb.org";
-
-    static readonly IReadOnlyList<HeadersModel> headersImg = HeadersModel.Init(
-        // используем старый ua что-бы гарантировать image/jpeg вместо image/webp
-        ("Accept", "image/jpeg,image/png,image/*;q=0.8,*/*;q=0.5"),
-        ("User-Agent", "Mozilla/5.0 (Windows NT 6.2; WOW64) AppleWebKit/534.57.2 (KHTML, like Gecko) Version/5.1.7 Safari/534.57.2"),
-        ("Cache-Control", "max-age=0")
-    );
     #endregion
 
     #region tmdbproxy.js
@@ -234,76 +226,38 @@ public class TmdbProxyController : BaseController
     [Route("tmdb/img/{*suffix}")]
     async public Task TmdbIMG()
     {
-        ReadOnlySpan<char> path = RequestPath(HttpContext.Request.Path.Value, "/tmdb/img/");
         string imgHost = string.IsNullOrWhiteSpace(ModInit.conf.imghost) ? tmdbImgHost : ModInit.conf.imghost;
-        string uri = RequestUri(imgHost, path, HttpContext.Request.Query);
-
-        string officialUri = ModInit.conf.official && !imgHost.Equals(tmdbImgHost, StringComparison.OrdinalIgnoreCase)
-            ? RequestUri(tmdbImgHost, path, HttpContext.Request.Query)
-            : null;
 
         var proxyManager = ModInit.conf.proxyimg?.useproxy == true
             ? new ProxyManager("tmdb_img", ModInit.conf.proxyimg)
             : null;
 
-        bool started = false;
-
-        var result = await Http.BaseGetReaderAsync(
-            e => { started = true; return CopyStream(BodyWriter, e.stream, e.ct); },
-            url: uri,
-            headers: headersImg,
-            timeoutSeconds: 15,
-            httpversion: ModInit.conf.httpversion,
-            proxy: proxyManager?.Get(),
-            httpClient: ModInit.conf.httpversion == 2
-                ? http2ImgClient
-                : null
+        var (bytes, type) = await TmdbPictures.Get(
+            RequestPath(HttpContext.Request.Path.Value, "/tmdb/img/").ToString(),
+            ModInit.conf.official ? TmdbPictures.Known.Prepend($"https://{imgHost}") : [$"https://{imgHost}"],
+            proxyManager?.Get()
         ).ConfigureAwait(false);
 
-        // the mirror hasn't got the picture or is down: TMDB itself, through the globalproxy that covers tmdb.org
-        if (!result.success && !started && officialUri != null)
-        {
-            result = await Http.BaseGetReaderAsync(
-                e => { started = true; return CopyStream(BodyWriter, e.stream, e.ct); },
-                url: officialUri,
-                headers: headersImg,
-                timeoutSeconds: 20
-            ).ConfigureAwait(false);
-        }
-
-        if (result.success)
-        {
-            if (result.response.StatusCode == HttpStatusCode.OK)
-            {
-                proxyManager?.Success();
-
-                if (ModInit.conf.cache_img > 0)
-                    HttpContext.Features.Set(new StatiCacheEntry(DateTimeOffset.Now.AddMinutes(ModInit.conf.cache_img)));
-            }
-            else
-                proxyManager?.Refresh();
-
-            if (result.response.Content.Headers.ContentLength.HasValue)
-                HttpContext.Response.ContentLength = result.response.Content.Headers.ContentLength.Value;
-
-            if (result.response.Content.Headers.TryGetValues("Content-Type", out var _contentType))
-                HttpContext.Response.ContentType = _contentType?.FirstOrDefault();
-            else
-            {
-                string p = HttpContext.Request.Path.Value;
-                HttpContext.Response.ContentType = p.Contains(".png", StringComparison.OrdinalIgnoreCase)
-                    ? "image/png"
-                    : p.Contains(".svg", StringComparison.OrdinalIgnoreCase)
-                        ? "image/svg+xml"
-                        : "image/jpeg";
-            }
-        }
-        else
+        if (bytes == null)
         {
             // no sending the viewer to an outside host: the picture is just missing
             proxyManager?.Refresh();
             HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
         }
+
+        proxyManager?.Success();
+
+        if (ModInit.conf.cache_img > 0)
+            HttpContext.Features.Set(new StatiCacheEntry(DateTimeOffset.Now.AddMinutes(ModInit.conf.cache_img)));
+
+        string p = HttpContext.Request.Path.Value;
+        HttpContext.Response.ContentLength = bytes.Length;
+        HttpContext.Response.ContentType = type
+            ?? (p.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png"
+              : p.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) ? "image/svg+xml" : "image/jpeg");
+
+        BodyWriter.Write(bytes);
     }
     #endregion
 
@@ -362,16 +316,6 @@ public class TmdbProxyController : BaseController
             uri.Append(firstArg ? '?' : '&').Append("api_key=").Append(Uri.EscapeDataString(apiKey));
 
         return uri.ToString();
-    }
-
-    async static Task CopyStream(IBufferWriter<byte> bodyWriter, Stream stream, CancellationToken ct)
-    {
-        using (var byteBuf = new BufferPool())
-        {
-            int bytesRead;
-            while ((bytesRead = await stream.ReadAsync(byteBuf.Memory, ct)) > 0)
-                bodyWriter.Write(byteBuf.Span.Slice(0, bytesRead));
-        }
     }
     #endregion
 }

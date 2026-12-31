@@ -1,6 +1,7 @@
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Shared;
+using Shared.Services;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -465,7 +466,7 @@ public static class Settings
                 return await Task.WhenAll(hosts.Where(i => !string.IsNullOrEmpty(i)).Distinct().Select(i => Tmdb(i, key)));
 
             case "images":
-                var places = new List<string> { "https://image.tmdb.org", "https://imagetmdb.com", "https://imagetmdb.cub.black" };
+                var places = TmdbPictures.Known.ToList();
                 if (!string.IsNullOrEmpty(value) && url.IsMatch(value))
                     places.Add(value.TrimEnd('/'));
                 return await Task.WhenAll(places.Distinct().Select(Picture));

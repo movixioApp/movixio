@@ -37,9 +37,10 @@ public class ModuleConf : ModuleBaseConf
     public string imghost { get; set; } = "image.tmdb.org";
 
     /// <summary>
-    /// With a mirror as apihost/imghost: ask TMDB itself (api.themoviedb.org, image.tmdb.org) for what the mirror
-    /// answers as blocked at a rights holder's request ({"blocked":true}), fails on (5xx) or when it is down. From a
-    /// network where TMDB is blocked this needs a globalproxy whose pattern covers themoviedb.org and tmdb.org.
+    /// With a mirror as apihost: ask TMDB itself (api.themoviedb.org) for what the mirror answers as blocked at a
+    /// rights holder's request ({"blocked":true}), fails on (5xx) or when it is down. From a network where TMDB is
+    /// blocked this needs a globalproxy whose pattern covers themoviedb.org and tmdb.org.
+    /// For pictures: when imghost is down or hasn't got one, the other known sources are asked (TmdbPictures.Known).
     /// </summary>
     public bool official { get; set; } = true;
 

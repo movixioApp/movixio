@@ -4,7 +4,7 @@ import { duration } from './format';
 import { Button, Icon, Select, Text } from './ui';
 
 export const tmdb: [string, string][] = [['api.themoviedb.org', 'Официальный, api.themoviedb.org'], ['apitmdb.cub.black', 'Зеркало apitmdb.cub.black']];
-export const pictures: [string, string][] = [['https://image.tmdb.org', 'Официальный, image.tmdb.org'], ['https://imagetmdb.com', 'Зеркало imagetmdb.com'], ['https://imagetmdb.cub.black', 'Зеркало cub.black']];
+export const pictures: [string, string][] = [['https://image.tmdb.org', 'Официальный, image.tmdb.org'], ['https://imagetmdb.com', 'Зеркало imagetmdb.com'], ['https://imagetmdb.cub.black', 'Зеркало cub.black'], ['https://nl.imagetmdb.com', 'Зеркало nl.imagetmdb.com']];
 
 /** One of the known addresses or one's own. */
 export function Address({ options, value, onChange, placeholder, label }: { options: [string, string][]; value: string; onChange: (v: string, picked: boolean) => void; placeholder: string; label: string }) {

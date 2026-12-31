@@ -522,8 +522,8 @@ ask_images() {
   state="$(image_state "$IMAGE_HOST")"
   case "$state" in
     full) ok "Постеры: $IMAGE_HOST"; return ;;
-    cut)  warn "$IMAGE_HOST обрывает большие картинки: постеры будут, а фоны останутся пустыми" ;;
-    *)    warn "$IMAGE_HOST сейчас не отвечает" ;;
+    cut)  warn "$IMAGE_HOST обрывает большие картинки: такие сервер возьмёт у других источников" ;;
+    *)    warn "$IMAGE_HOST сейчас не отвечает: картинки сервер возьмёт у других источников" ;;
   esac
   if [ ${#IMAGE_STATES[@]} = 0 ]; then check_image_hosts; fi
   best="$(best_images)"

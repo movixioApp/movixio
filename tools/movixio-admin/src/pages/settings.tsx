@@ -68,7 +68,7 @@ export function Settings() {
           note={<>Без своего ключа работает общий, он встроен в приложение Lampa. Им пользуются все, и он может перестать отвечать. Свой ключ бесплатный: <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">themoviedb.org</a>, поле «API Key».{text('tmdbHost') !== 'api.themoviedb.org' && <b> Владелец зеркала сможет увидеть ваш ключ.</b>}</>}>
           <Secret label="Ключ TMDB" saved={v.tmdbKey} value={changes.tmdbKey as string | undefined} onChange={x => set('tmdbKey', x)} empty="общий ключ" clear="пусто: общий ключ" invalid={!!errors.tmdbKey} />
         </Row>
-        <Row title="Откуда брать картинки" note="Некоторые провайдеры обрывают большие картинки: постеры есть, а фоны пустые. Проверка это покажет. Сроки и место на диске настраиваются в разделе «Кеш»." error={error('images')}>
+        <Row title="Откуда брать картинки" note="Этот источник спрашивается первым. Если он не отвечает или обрывает картинку, сервер сам берёт её у остальных. Проверка покажет, какие открываются отсюда. Сроки и место на диске настраиваются в разделе «Кеш»." error={error('images')}>
           <Address label="Откуда брать картинки" options={pictures} value={text('images')} onChange={x => set('images', x)} placeholder="https://images.example.com" />
           <Check what="images" value={text('images')} names={pictures} />
         </Row>
