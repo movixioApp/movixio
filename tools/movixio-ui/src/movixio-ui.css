@@ -68,6 +68,11 @@ body.mxu .lpx .lpx-pill--count {
   opacity: var(--o);
 }
 
+/* the app draws its video under the page (player-ui, mx-native): the colours would lie over the film */
+html.mx-native .mxu-air {
+  display: none;
+}
+
 /* on a colour the grey words need more light than on black */
 body.mxu.mxu-aired .mxu-ft-page,
 body.mxu.mxu-phone.mxu-aired.mxu-full {
