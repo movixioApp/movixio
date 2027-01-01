@@ -98,6 +98,11 @@ body.mxu.mxu-tv.selectbox--open .mxu-clock {
   opacity: 0;
 }
 
+/* the app draws its video under the page (player-ui, mx-native): the page's clock would lie over the film */
+html.mx-native body.mxu.mxu-tv .mxu-clock {
+  display: none;
+}
+
 /* ------------------------------------------------------------------ the rail (Lampa's menu--always) */
 
 /* The canvas's rail: 192 wide over the page (a dark gradient), the mark on top, the sections from 214 down (64
