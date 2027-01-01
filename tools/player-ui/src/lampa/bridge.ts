@@ -154,7 +154,7 @@ export interface Snapshot {
   /** null: the Watch Together plugin isn't loaded. */
   together: Together | null;
   /** A one-off message for a toast. */
-  notice: { text: string; n: number } | null;
+  notice: { text: string; n: number; /** More than a few words. */ long?: boolean } | null;
   hop: Hop | null;
 }
 
@@ -952,7 +952,7 @@ export function remoteState(p: { time: number; duration: number; paused: boolean
 /** Cast state and messages, from the cast module. */
 export function publish(p: Partial<Snapshot>) { set(p); }
 
-export function notify(text: string) { set({ notice: { text, n: Date.now() } }); }
+export function notify(text: string, long?: boolean) { set({ notice: { text, n: Date.now(), long } }); }
 
 function readTogether(): Together | null {
   const wt = W.WatchTogether;

@@ -241,6 +241,14 @@ export const Size = () => (
   </Svg>
 );
 
+/** The frame with its black bars above and below. */
+export const Bars = () => (
+  <Svg>
+    <rect x="3" y="5" width="18" height="14" rx="2.6" {...stroke} strokeWidth={1.8} />
+    <path d="M3.9 8.6h16.2M3.9 15.4h16.2" {...stroke} strokeWidth={1.8} />
+  </Svg>
+);
+
 /** Developer statistics: a line chart in a frame. */
 export const Stats = () => (
   <Svg>

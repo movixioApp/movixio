@@ -2262,6 +2262,77 @@ body.lpx-open .remote-helper {
   animation: lpx-toast 1.6s var(--ease) both;
 }
 
+.lpx-toast--long {
+  max-width: 80%;
+  white-space: normal;
+  text-align: center;
+  text-wrap: balance;
+  animation-duration: 4.6s;
+}
+
+/* ---- the picture's size: two fingers, and back (ui/pinch.ts) */
+
+.lpx--touch .lpx-hit,
+.lpx--touch .lpx-top,
+.lpx--touch .lpx-center,
+.lpx--touch .lpx-bottom {
+  touch-action: none;
+}
+
+.lpx-size,
+.lpx-unzoom {
+  position: absolute;
+  left: 50%;
+  top: calc(1.1em + env(safe-area-inset-top));
+  z-index: 2;
+  border-radius: 100px;
+  background: rgba(20, 20, 20, 0.85);
+  font-size: 0.9375em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.lpx-size {
+  padding: 0.55em 1.1em;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.lpx-size.is-on {
+  opacity: 1;
+  transition: none;
+}
+
+/* under the title, with the controls */
+.lpx button.lpx-unzoom {
+  top: calc(5.2em + env(safe-area-inset-top));
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  min-height: 2.6em;
+  padding: 0 0.75em 0 1.1em;
+  background: rgba(20, 20, 20, 0.85);
+  font-size: 0.9375em;
+  font-weight: 600;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.3s, visibility 0s linear 0.3s;
+}
+
+.lpx--visible button.lpx-unzoom {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.3s;
+}
+
+.lpx-unzoom .lpx-ico {
+  width: 1.15em;
+  height: 1.15em;
+}
+
 /* sheets */
 .lpx--phone .lpx-pop {
   left: 0;
@@ -3444,6 +3515,126 @@ html.mx-pip .player-video__subtitles {
 /* a switch on a lit row */
 .lpx--tv .lpx-item[data-tv-on] .lpx-switch:not(.is-on) {
   background: rgba(0, 0, 0, 0.22);
+}
+
+/* ---- the picture's size by the arrows: low over the picture, which is what one looks at */
+
+.lpx-tune {
+  position: absolute;
+  left: 50%;
+  bottom: 2.4em;
+  z-index: 3;
+  width: 35em;
+  box-sizing: border-box;
+  padding: 1.1em 1.5em 1.15em;
+  border-radius: 1em;
+  background: rgba(22, 22, 22, 0.94);
+  transform: translateX(-50%);
+  animation: lpx-tune 0.2s var(--ease);
+}
+
+@keyframes lpx-tune {
+  from { opacity: 0; transform: translate(-50%, 1em); }
+}
+
+.lpx-tune__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-weight: 600;
+}
+
+.lpx-tune__head b {
+  font-size: 1.4em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.lpx-tune__track {
+  position: relative;
+  height: 0.3em;
+  margin: 1em 0 0.95em;
+  border-radius: 1em;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.lpx-tune__track i,
+.lpx-tune__track s,
+.lpx-tune__track u {
+  position: absolute;
+  top: 0;
+}
+
+.lpx-tune__track i {
+  left: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+/* where a stop is */
+.lpx-tune__track s {
+  top: -0.25em;
+  width: 0.16em;
+  height: 0.8em;
+  margin-left: -0.08em;
+  border-radius: 0.1em;
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.lpx-tune__track u {
+  top: -0.35em;
+  width: 1em;
+  height: 1em;
+  margin-left: -0.5em;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.lpx-tune__name {
+  min-height: 1.25em;
+  font-size: 0.9em;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.lpx-tune__keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em 1.4em;
+  margin-top: 0.9em;
+  font-size: 0.8em;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.lpx-tune__keys span {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.lpx-tune__keys kbd {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.7em;
+  height: 1.7em;
+  margin-right: 0.35em;
+  padding: 0 0.45em;
+  box-sizing: border-box;
+  border-radius: 0.4em;
+  background: rgba(255, 255, 255, 0.16);
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+}
+
+.lpx-tune__keys kbd .lpx-ico {
+  width: 1em;
+  height: 1em;
+}
+
+.lpx-tune__keys kbd:last-of-type {
+  margin-right: 0.6em;
 }
 
 /* ---- watching together: its buttons and people are lit like rows */

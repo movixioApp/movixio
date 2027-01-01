@@ -4,10 +4,11 @@ import {
   openPanelMenu, episodeOnScreen, goToEpisode, ownMenu, pick, pickTrack, playEpisode, playingEpisode, runExtra, searchEpisode, seasonMeta, seasonsKnown, stay, storage,
   t, takeVoice, voices, watchedPercent, type Episode, type Menu, type MenuItem, type SeasonMeta, type Snapshot, type Voice,
 } from '../lampa/bridge';
+import { barsNow, setBars, view, type Bars } from '../lampa/bars';
 import { day, EPISODES, langName, N, num, placeText, T, Tn } from '../i18n';
 import { stopCast } from '../lampa/cast';
 import { setStats, statsOn } from '../stats';
-import { Cast, Check, ChevronLeft, ChevronRight, Close, Flow, More, Play, Quality, Size, Speed, Spinner, Stats, Together } from './icons';
+import { Bars as BarsIcon, Cast, Check, ChevronLeft, ChevronRight, Close, Flow, More, Play, Quality, Size, Speed, Spinner, Stats, Together } from './icons';
 import { pictureLabel, qualityValue, qualityView, type QualityRow } from './quality';
 import { cls } from './util';
 
@@ -309,12 +310,36 @@ function speedMenu(): Menu {
   });
 }
 
-function sizeMenu(): Menu {
-  const sel = storage('player_size', 'default');
+/** The viewer's own size ('': none). */
+function ownSize(zoom: number): string {
+  return zoom > 0 ? Math.round(zoom * 100) + '\u00a0%' : '';
+}
+
+function sizeMenu(zoom: number, onTune?: () => void): Menu {
+  const sel = zoom > 0 ? 'own' : storage('player_size', 'default');
+  const v = onTune ? view() : null;
   return ownMenu({
     title: t('player_video_size', T('Размер видео')),
-    items: SIZES.map((v) => ({ title: sizeLabel(v), subtitle: t('player_size_' + v + '_descr', ''), value: v, selected: v === sel })),
-    onSelect: (a: any) => actions.size(a.value),
+    items: [
+      ...(v && v.free ? [{ title: T('Подобрать стрелками'), subtitle: T('Картинка меняется сразу, на ваших глазах'), value: 'own', selected: sel === 'own' }] : []),
+      ...SIZES.map((x) => ({ title: sizeLabel(x), subtitle: t('player_size_' + x + '_descr', ''), value: x, selected: x === sel })),
+    ],
+    onSelect: (a: any) => (a.value === 'own' && onTune ? onTune() : actions.size(a.value)),
+  });
+}
+
+const BARS: [Bars, string, string][] = [
+  ['cut', N('Убирать'), N('Картинка крупнее, её пропорции те же')],
+  ['here', N('Вернуть в этом видео'), N('Если плеер обрезал лишнее')],
+  ['never', N('Никогда не убирать'), N('Во всех видео, как в файле')],
+];
+
+function barsMenu(): Menu {
+  const sel = barsNow();
+  return ownMenu({
+    title: T('Чёрные полосы'),
+    items: BARS.map(([value, title, subtitle]) => ({ title: T(title), subtitle: T(subtitle), value, selected: value === sel })),
+    onSelect: (a: any) => setBars(a.value),
   });
 }
 
@@ -336,7 +361,7 @@ function qualityMenu(): Menu | null {
   return m ? { ...m, kind: 'quality' } : null;
 }
 
-function buildRows(panelQuality: string, hasFlow: boolean): Row[] {
+function buildRows(panelQuality: string, hasFlow: boolean, zoom: number, onTune?: () => void): Row[] {
   const rows: Row[] = [];
   const quality = qualityMenu();
   if (quality) {
@@ -347,7 +372,9 @@ function buildRows(panelQuality: string, hasFlow: boolean): Row[] {
     if (flow) rows.push({ id: 'flow', icon: <Flow />, label: t('player_flow', T('Поток')), value: selectedTitle(flow), open: () => openPanelMenu('flow') });
   }
   rows.push({ id: 'speed', icon: <Speed />, label: T('Скорость'), value: speedLabel(storage('player_speed', 'default')), open: speedMenu });
-  rows.push({ id: 'size', icon: <Size />, label: t('player_video_size', T('Размер видео')), value: sizeLabel(storage('player_size', 'default')), open: sizeMenu });
+  rows.push({ id: 'size', icon: <Size />, label: t('player_video_size', T('Размер видео')), value: ownSize(zoom) || sizeLabel(storage('player_size', 'default')), open: () => sizeMenu(zoom, onTune) });
+  const bars = barsNow();
+  if (bars) rows.push({ id: 'bars', icon: <BarsIcon />, label: T('Чёрные полосы'), value: bars === 'cut' ? T('Убраны') : T('На месте'), open: barsMenu });
   extras().forEach((x) => {
     rows.push({
       id: x.id,
@@ -369,17 +396,19 @@ function goTo(stack: Menu[], m: Menu): Menu[] {
   return i >= 0 ? [...stack.slice(0, i), { ...m, kind: stack[i].kind }] : [...stack, m];
 }
 
-export function SettingsPopup({ quality, releases, hasFlow, onDone, tvBack }: {
-  quality: string; /** Snapshot.releases */ releases: number; hasFlow: boolean; onDone(): void;
+export function SettingsPopup({ quality, releases, hasFlow, zoom, onDone, tvBack, onTune }: {
+  quality: string; /** Snapshot.releases */ releases: number; hasFlow: boolean; /** The viewer's own size of the picture, 0: none. */ zoom: number; onDone(): void;
   /** TV: the remote's Back goes up a menu first (true), and closes the popup only from its root (false). */
   tvBack?: { current: (() => boolean) | null };
+  /** TV: the size by the remote's arrows; this popup goes. */
+  onTune?(): void;
 }) {
   const [stack, setStack] = useState<Menu[]>([]);
   const [version, setVersion] = useState(0);
   // which way the last move went: a menu we come back to slides in from the left
   const [dir, setDir] = useState<'in' | 'back'>('in');
   // rows read Lampa's current values: rebuilt whenever we come back to the root
-  const rows = useMemo(() => buildRows(quality, hasFlow), [version, quality, hasFlow, releases]);
+  const rows = useMemo(() => buildRows(quality, hasFlow, zoom, onTune), [version, quality, hasFlow, zoom, releases]);
   const top = stack.length ? stack[stack.length - 1] : null;
 
   // the server has checked one more release: its row takes the place of an empty one

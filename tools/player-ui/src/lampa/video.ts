@@ -5,7 +5,7 @@
 // AC3/E-AC3/DTS/TrueHD sound, every track of an MKV) and gives the small window (picture-in-picture).
 
 import { intl, T } from '../i18n';
-import { partOf, type Light, type Part } from './bars';
+import { openWith, type Light, type Part } from './bars';
 import { voiceAt } from './voice';
 
 declare const Lampa: any;
@@ -28,6 +28,8 @@ interface Api {
   peek?(id: number): void;
   /** the share of the frame that is picture, the rest being bars of the file */
   part?(id: number, w: number, h: number, smooth: boolean): void;
+  /** a size of the viewer's own, the whole frame inside the screen being 1 (0: by fit), moved by shares of the screen (1.0.9 on) */
+  zoom?(id: number, z: number, x: number, y: number, ms: number): void;
   audio(id: number, g: number, i: number): void;
   text(id: number, g: number, i: number): void;
   close(id: number): void;
@@ -304,7 +306,7 @@ function make(): any {
     if (!src) return;
     if (given && given === src) { given = ''; return; }
     begin(++seq, startAt > 0 ? startAt : 0);
-    a.open(JSON.stringify({ ...asked(src), id, fit, part: partOf(src), start: Math.max(0, startAt), volume: muted ? 0 : vol, rate, play: !paused }));
+    a.open(JSON.stringify({ ...asked(src), id, fit, ...openWith(src), start: Math.max(0, startAt), volume: muted ? 0 : vol, rate, play: !paused }));
     startAt = -1;
     fire('loadstart');
   };
@@ -339,7 +341,7 @@ function make(): any {
     rate = was.rate;
     paused = hush = was.paused;
     begin(n, Number(data && data.t) || 0);
-    a.open(JSON.stringify({ ...asked(src), id, take: id, fit, part: partOf(src, Number(data && data.w), Number(data && data.h)), start: t, volume: muted ? 0 : vol, rate, play: !paused }));
+    a.open(JSON.stringify({ ...asked(src), id, take: id, fit, ...openWith(src, Number(data && data.w), Number(data && data.h)), start: t, volume: muted ? 0 : vol, rate, play: !paused }));
     status(data);
     loaded = true;
     ready = 4;
@@ -384,6 +386,7 @@ function make(): any {
 
   let looked: ((l: Light) => void) | null = null;
   el.__mxPart = (p: Part, smooth: boolean) => { if (ok() && a.part) a.part(id, p.w, p.h, smooth); };
+  el.__mxView = a.zoom && ((z: number, x: number, y: number, ms: number) => { if (ok() && a.zoom) a.zoom(id, z, x, y, ms); });
   el.__mxPeek = (done: (l: Light) => void) => { looked = done; if (ok() && a.peek) a.peek(id); };
 
   el.speed = (r: number) => setRate(Number(r) || 1);
@@ -777,6 +780,13 @@ export function nativePart(v: any, p: Part, smooth: boolean): boolean {
   if (!v || !v.__mxPart) return false;
   v.__mxPart(p, smooth);
   return true;
+}
+
+/** The app can show its picture at any size. */
+export const nativeZooms = (v: any): boolean => !!(v && v.__mxView);
+
+export function nativeView(v: any, z: number, x: number, y: number, ms: number) {
+  if (nativeZooms(v)) v.__mxView(z, x, y, ms);
 }
 
 export function nativePeek(v: any, done: (l: Light) => void): boolean {

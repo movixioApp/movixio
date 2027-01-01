@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { isTv } from '../dl/util';
 import { N, T } from '../i18n';
+import { choose, setView, stepsOf, unzoom, view, watchView, type Stop, type View } from '../lampa/bars';
 import { actions, field, keysAllowed, storage, store, type Hop, type Snapshot } from '../lampa/bridge';
 import { startCast } from '../lampa/cast';
 import type { Hold } from './hold';
 import * as I from './icons';
+import { Pinch } from './pinch';
 import { AudioSubsPopup, CastPopup, EpisodesPopup, EpisodesTv, SettingsPopup, TogetherPopup, warmEpisodes, type ShareDevice } from './Popups';
 import { Timeline } from './Timeline';
 import { claim, find, focusables, held, mark, next as nextFocus, release, reveal, sinceKey, type Dir, type TvKey } from './tv';
@@ -16,7 +18,14 @@ type TvPanel = 'episodes' | 'audio' | 'settings' | 'together';
 /** TV: what the last key did, in the middle of the picture for a moment. */
 type Pulse = 'play' | 'pause' | 'back' | 'forward';
 
+/** The remote is choosing the picture's size: how it was, and how it is. */
+interface Tune { was: View; own: boolean; now: View }
+
 const IDLE_MS = 3000;
+/** What the fingers have made of the picture is told a moment longer than they are there. */
+const SIZE_MS = 900;
+/** A TV's picture is never needed bigger than this. */
+const MOST_TV = 2;
 /** A TV is watched from a sofa: the controls stay a little longer after the last key. */
 const IDLE_TV_MS = 5000;
 /** A held arrow with no more word from the remote (its key up got lost) counts as let go. */
@@ -392,6 +401,44 @@ function TvBar({ s, tracks, onOpen }: { s: Snapshot; tracks: boolean; onOpen(kin
   );
 }
 
+// ------------------------------------------------------------------ the picture's size
+
+const percent = (at: number) => Math.round(at * 100) + '\u00a0%';
+
+/** A stop by its name; the size itself between them. */
+function sizeName(at: number, stop: Stop | null, v: View): string {
+  if (!stop) return percent(at);
+  return stop === 'fill' ? T('Заполнить экран') : stop === 'frame' && v.bars ? T('С чёрными полосами') : T('Кадр целиком');
+}
+
+/** TV: the size under the remote's arrows. The film plays on, and the picture is what they change. */
+function TuneBar({ tune }: { tune: Tune }) {
+  const { now } = tune;
+  const stop = now.stops.find((s) => Math.abs(s.at - now.at) < 0.005);
+  const to = (at: number) => Math.min(1, Math.max(0, (at - 1) / (MOST_TV - 1))) * 100 + '%';
+  return (
+    <div className="lpx-tune" role="status">
+      <div className="lpx-tune__head">
+        <span>{T('Размер картинки')}</span>
+        <b>{percent(now.at)}</b>
+      </div>
+      <div className="lpx-tune__track">
+        <i style={{ width: to(now.at) }} />
+        {now.stops.map((s) => <s key={s.name} style={{ left: to(s.at) }} />)}
+        <u style={{ left: to(now.at) }} />
+      </div>
+      <div className="lpx-tune__name">{stop ? sizeName(now.at, stop.name, now) : T('Свой размер')}</div>
+      <div className="lpx-tune__keys">
+        <span><ChevronKeys />{T('меньше и больше')}</span>
+        <span><kbd>OK</kbd>{T('оставить так')}</span>
+        <span><kbd>{T('Назад')}</kbd>{T('вернуть как было')}</span>
+      </div>
+    </div>
+  );
+}
+
+const ChevronKeys = () => <><kbd><I.ChevronLeft /></kbd><kbd><I.ChevronRight /></kbd></>;
+
 // ------------------------------------------------------------------ root
 
 export function App() {
@@ -404,7 +451,11 @@ export function App() {
   const [overControls, setOverControls] = useState(false);
   const [volFlash, setVolFlash] = useState(0);
   const [jumps, setJumps] = useState<Jumps | null>(null);
-  const [toast, setToast] = useState<{ text: string; n: number } | null>(null);
+  const [toast, setToast] = useState<{ text: string; n: number; long?: boolean } | null>(null);
+  // the picture's size: of the viewer's own (0: none), under the fingers now, under the remote's arrows now
+  const [zoom, setZoom] = useState({ at: 0 });
+  const [sizing, setSizing] = useState<{ text: string; on: boolean } | null>(null);
+  const [tune, setTune] = useState<Tune | null>(null);
   const [nextHidden, setNextHidden] = useState(false);
   const [tv] = useState(isTv);
   const [touch] = useState(() => !tv && touchDevice());
@@ -435,8 +486,11 @@ export function App() {
   const jumpsRef = useRef<Jumps | null>(null);
   const jumpTimer = useRef(0);
   const popupRef = useRef<PopupKind>(null);
+  const tuneRef = useRef<Tune | null>(null);
+  const sizeTimer = useRef(0);
   const phoneRef = useRef(phone);
   popupRef.current = popup;
+  tuneRef.current = tune;
   leavingRef.current = leaving;
   phoneRef.current = phone;
 
@@ -467,8 +521,11 @@ export function App() {
     setNextHidden(false);
     setTvHidden(false);
     endHold(false);
+    endTune(false);
     wake();
   }, [session, wake, openPopup]);
+
+  useEffect(() => watchView((at) => setZoom({ at })), []);
 
   // another source of what plays: a menu that lists the last one's things goes, the rest stays as it is
   useEffect(() => { openPopup(null); }, [s.turn, openPopup]);
@@ -489,11 +546,12 @@ export function App() {
     clearTimeout(clickTimer.current);
     clearTimeout(leaveTimer.current);
     clearTimeout(jumpTimer.current);
+    clearTimeout(sizeTimer.current);
     clearInterval(holdWatch.current);
   }, []);
 
   // a receiver playing: the screen here is its remote, the controls stay
-  const visible = s.open && !(tv && tvHidden) && (awake || s.paused || !!popup || scrub || !!hold || overControls || s.remote);
+  const visible = s.open && !(tv && tvHidden) && !tune && !(sizing && sizing.on) && (awake || s.paused || !!popup || scrub || !!hold || overControls || s.remote);
   visibleRef.current = visible;
   pace.current = tv ? (visible && popup !== 'episodes' ? 'second' : 'rare') : phone ? 'second' : 'all';
 
@@ -542,6 +600,7 @@ export function App() {
     openPopup(null);
     setNextHidden(true);
     endHold(false);
+    endTune(false);
     if (tv) return undefined;
     // the phone's and the browser's Back, Esc and Enter mean the wait now, not the player under it
     claim((k) => hopKey(k), () => actions.hopCancel());
@@ -550,7 +609,7 @@ export function App() {
 
   // messages from the cast module (a receiver that couldn't open the video, a failed connection)
   useEffect(() => {
-    if (s.notice) setToast({ text: s.notice.text, n: s.notice.n });
+    if (s.notice) setToast({ text: s.notice.text, n: s.notice.n, long: s.notice.long });
   }, [s.notice]);
 
   // ---------------------------------------------------------------- keyboard
@@ -713,6 +772,39 @@ export function App() {
     holdWatch.current = window.setInterval(() => { if (sinceKey() > HOLD_LOST_MS) endHold(true); }, 200);
   };
 
+  /** «Подобрать стрелками»: the panel and the controls go, the arrows size the picture. */
+  const startTune = () => {
+    const now = choose.begin();
+    closePopup();
+    if (now) setTune({ was: now, own: zoom.at > 0, now });
+  };
+
+  const endTune = (stay: boolean) => {
+    const t = tuneRef.current;
+    if (!t) return;
+    if (stay) choose.keep(); else choose.drop(t.was, t.own);
+    tuneRef.current = null;
+    setTune(null);
+    hideTv();
+  };
+
+  const tuneKey = (k: TvKey): boolean => {
+    const t = tuneRef.current;
+    const now = t && view();
+    if (!t || !now) { endTune(false); return true; }
+    if (k === 'enter') endTune(true);
+    else if (k === 'back') endTune(false);
+    else if (k === 'playpause') turn();
+    else if (k === 'left' || k === 'right') {
+      const steps = stepsOf(now.stops, MOST_TV);
+      const at = k === 'right' ? steps.find((x) => x > now.at + 0.005) : steps.reverse().find((x) => x < now.at - 0.005);
+      if (at) setView(at, 0, 0, 160);
+      const then = view();
+      if (then) setTune({ ...t, now: then });
+    }
+    return true;
+  };
+
   const move = (dir: Dir) => {
     if (popNav.current && popupRef.current === 'episodes') { popNav.current(dir); return; }
     const sc = scope();
@@ -756,6 +848,7 @@ export function App() {
     const root = rootRef.current;
     if (!st.open || !root || k === 'stop') return false;
     if (st.hop) return hopKey(k);
+    if (tuneRef.current) return tuneKey(k);
     // another key while an arrow is down: Back calls the move off, the rest take the video there first
     if (holdRef.current && !held()) {
       endHold(k !== 'back');
@@ -834,6 +927,28 @@ export function App() {
     if (!on || on.getAttribute('data-tv') !== focus.current.key || (on as HTMLButtonElement).disabled) refocus();
   });
 
+  const [pinch] = useState(() => new Pinch({
+    began() {
+      clearTimeout(clickTimer.current);
+      clearTimeout(sizeTimer.current);
+      clearTimeout(idle.current);
+      lastTap.current = { t: 0, x: 0 };
+      setAwake(false);
+      setToast(null);
+    },
+    shows: (at, stop, v) => setSizing((old) => {
+      const text = sizeName(at, stop, v);
+      return old && old.on && old.text === text ? old : { text, on: true };
+    }),
+    ended() {
+      clearTimeout(sizeTimer.current);
+      sizeTimer.current = window.setTimeout(() => {
+        setSizing((old) => old && { ...old, on: false });
+        sizeTimer.current = window.setTimeout(() => setSizing(null), 200);
+      }, SIZE_MS);
+    },
+  }));
+
   const closeRef = useRef(closeTv);
   closeRef.current = closeTv;
   const closeEpisodes = useCallback(() => closeRef.current(), []);
@@ -876,6 +991,7 @@ export function App() {
   const onHitPointerUp = (e: RPointerEvent) => {
     if (e.pointerType === 'mouse') return;
     if (swallow.current) { swallow.current = false; return; }
+    if (pinch.busy) return;
     const now = Date.now();
     const part = e.clientX / ((e.currentTarget as HTMLElement).clientWidth || 1);
     const side = part < 0.4 ? -1 : part > 0.6 ? 1 : 0;
@@ -904,6 +1020,14 @@ export function App() {
     wake();
   };
 
+  // two fingers on the picture (ui/pinch.ts); what lies over it keeps its own fingers
+  const fingers = (e: RPointerEvent) => e.pointerType === 'touch' && !tv && !s.remote && !hopping;
+  const onFingerDown = (e: RPointerEvent) => {
+    if (!fingers(e)) { pinch.busy = false; return; }
+    if (popup || (e.target as Element).closest('.lpx-seek, .lpx-pop, .lpx-scrim')) return;
+    pinch.down(e.pointerId, e.clientX, e.clientY);
+  };
+
   const remaining = s.duration > 0 ? s.duration - s.time : Infinity;
   const credits = !!s.skip && s.skip.type === 'credits';
   const showNext = s.canNext && !hopping && !nextHidden && s.duration > 0 && (credits || remaining <= 20) && !s.ended;
@@ -923,6 +1047,11 @@ export function App() {
         'lpx', visible && 'lpx--visible', touch && 'lpx--touch', phone && 'lpx--phone', tv && 'lpx--tv', s.paused && 'lpx--paused',
         s.loading && 'lpx--loading', hopping && 'lpx--hop', leaving && (phone ? 'lpx--sheet-out' : 'lpx--pop-out'), tv && popup === 'episodes' && !leaving && 'lpx--tvep',
       )}
+      onPointerDownCapture={onFingerDown}
+      onPointerMoveCapture={(e) => pinch.move(e.pointerId, e.clientX, e.clientY)}
+      onPointerUpCapture={(e) => pinch.up(e.pointerId)}
+      onPointerCancelCapture={(e) => pinch.up(e.pointerId)}
+      onClickCapture={(e) => { if (pinch.busy) { e.stopPropagation(); e.preventDefault(); } }}
       onPointerDown={onPointerDown}
       onPointerMove={(e) => { if (e.pointerType === 'mouse') wake(); }}
       // a TV's key turns Lampa's pointer events off, and the page reads that as the mouse leaving: the remote decides there
@@ -952,7 +1081,15 @@ export function App() {
       )}
       {hold && <div className="lpx-pulse lpx-pulse--hold"><I.Run forward={hold.dir > 0} /></div>}
 
-      {toast && <div key={toast.n} className="lpx-toast" onAnimationEnd={() => setToast(null)}>{toast.text}</div>}
+      {toast && <div key={toast.n} className={cls('lpx-toast', toast.long && 'lpx-toast--long')} onAnimationEnd={() => setToast(null)}>{toast.text}</div>}
+      {sizing && <div className={cls('lpx-size', sizing.on && 'is-on')} role="status">{sizing.text}</div>}
+      {tune && <TuneBar tune={tune} />}
+      {/* a picture bigger than the screen: one press and it is as it was */}
+      {touch && zoom.at > 0 && !s.remote && !(sizing && sizing.on) && (
+        <button type="button" tabIndex={-1} className="lpx-unzoom" aria-label={T('Вернуть обычный размер')} onClick={(e) => { e.stopPropagation(); unzoom(); wake(); }}>
+          {percent(zoom.at)}<I.Close />
+        </button>
+      )}
 
       {touch && (
         <div className="lpx-center">
@@ -1028,7 +1165,7 @@ export function App() {
         <div className={cls('lpx-scrim', leaving && 'is-leaving')} onClick={(e) => { e.stopPropagation(); closePopup(); }} />
       )}
       {popup === 'audio' && <AudioSubsPopup lists={s.lists} releases={s.releases} onClose={tv ? closeTv : closePopup} />}
-      {popup === 'settings' && <SettingsPopup quality={s.quality} releases={s.releases} hasFlow={s.hasFlow} onDone={tv ? closeTv : closePopup} tvBack={tv ? popBack : undefined} />}
+      {popup === 'settings' && <SettingsPopup zoom={zoom.at} quality={s.quality} releases={s.releases} hasFlow={s.hasFlow} onDone={tv ? closeTv : closePopup} tvBack={tv ? popBack : undefined} onTune={tv ? startTune : undefined} />}
       {popup === 'episodes' && (tv ? <EpisodesTv title={s.title} onDone={closeEpisodes} nav={popNav} /> : <EpisodesPopup title={s.title} onDone={closePopup} />)}
       {popup === 'cast' && <CastPopup s={s} onClose={closePopup} />}
       {popup === 'together' && <TogetherPopup s={s} device={device} onClose={tv ? closeTv : closePopup} />}
